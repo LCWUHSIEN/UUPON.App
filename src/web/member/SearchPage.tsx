@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, searchStatusLabels, type SearchResult, type SearchStatus } from "../../shared/search";
+import {
+  DEFAULT_LOCATION_ID,
+  DEFAULT_RADIUS_KM,
+  searchStatusLabels,
+  type SearchIntent,
+  type SearchResult,
+  type SearchStatus,
+} from "../../shared/search";
 import { api } from "../api";
-import { Alert, Badge, Button, ButtonLink, Card, Field, Input, Muted, Row, Select, Stack } from "../ui";
+import { Alert, Badge, Button, ButtonLink, Card, Chips, Field, Input, Muted, Row, Select, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 
 interface SearchResponse {
@@ -11,7 +18,21 @@ interface SearchResponse {
   displayTime: string;
   balance: number;
   results: SearchResult[];
+  ai?: {
+    provider: string;
+    simulated: boolean;
+    understood: boolean;
+    intent: SearchIntent;
+  };
 }
+
+interface SearchOptions {
+  locations: { id: string; name: string }[];
+  radiusOptions: number[];
+  ai: { provider: string; simulated: boolean };
+}
+
+type Mode = "ai" | "keyword";
 
 const statusTones: Record<SearchStatus, "ok" | "warn" | "neutral"> = {
   "now-available": "ok",
@@ -51,33 +72,66 @@ function ResultCard({ result }: { result: SearchResult }) {
   );
 }
 
-/** 折抵搜尋（關鍵字）。搜尋條件存在網址參數，方便重現同一題搜尋。 */
+function intentText(intent: SearchIntent): string {
+  const parts = [
+    intent.category && `類別「${intent.category}」`,
+    intent.keywords.length > 0 && `關鍵字「${intent.keywords.join("、")}」`,
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
+
+/** 折抵搜尋：AI 搜尋與關鍵字搜尋兩種模式。搜尋條件存在網址參數，方便重現同一題搜尋。 */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
+  const requested = params.get("mode");
+  const mode: Mode = requested === "ai" || requested === "keyword" ? requested : params.has("q") ? "keyword" : "ai";
   const q = params.get("q") ?? "";
+  const ask = params.get("ask") ?? "";
   const location = params.get("location") ?? DEFAULT_LOCATION_ID;
   const radius = params.get("radius") ?? String(DEFAULT_RADIUS_KM);
-  const [keyword, setKeyword] = useState(q);
+  const [text, setText] = useState(mode === "ai" ? ask : q);
   const [loc, setLoc] = useState(location);
   const [rad, setRad] = useState(radius);
-  useEffect(() => { setKeyword(q); setLoc(location); setRad(radius); }, [q, location, radius]);
+  useEffect(() => { setText(mode === "ai" ? ask : q); setLoc(location); setRad(radius); }, [mode, q, ask, location, radius]);
 
-  const options = useLoad(
-    () => api<{ locations: { id: string; name: string }[]; radiusOptions: number[] }>("/member/search/options"), [],
-  );
-  const query = new URLSearchParams({ q, location, radius }).toString();
-  const search = useLoad(() => api<SearchResponse>(`/member/search?${query}`), [query]);
+  const options = useLoad(() => api<SearchOptions>("/member/search/options"), []);
+  const query = mode === "ai"
+    ? (ask ? `/member/search/ai?${new URLSearchParams({ question: ask, location, radius })}` : null)
+    : `/member/search?${new URLSearchParams({ q, location, radius })}`;
+  const search = useLoad(() => (query ? api<SearchResponse>(query) : Promise.resolve(null)), [query]);
 
-  const submit = () => setParams({ q: keyword.trim(), location: loc, radius: rad });
+  const switchMode = (next: Mode) => setParams({ mode: next, location: loc, radius: rad });
+  const submit = () =>
+    setParams(mode === "ai"
+      ? { mode, ask: text.trim(), location: loc, radius: rad }
+      : { mode, q: text.trim(), location: loc, radius: rad });
+
+  const ai = search.data?.ai;
+  const notUnderstood = mode === "ai" && ai && !ai.understood;
 
   return (
     <Stack gap={16}>
       <h1>折抵搜尋</h1>
+      <Chips
+        label="搜尋方式"
+        value={mode}
+        onChange={switchMode}
+        items={[{ value: "ai", label: "AI 搜尋" }, { value: "keyword", label: "關鍵字" }]}
+      />
+      {mode === "ai" && options.data?.ai.simulated && (
+        <Alert tone="warn">目前為模擬 AI（規則對照），只驗證操作流程，不代表真實模型的成效。</Alert>
+      )}
       <form onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <Stack>
-          <Field label="關鍵字">
-            <Input value={keyword} placeholder="例如：拿鐵、咖啡、大安" onChange={(e) => setKeyword(e.target.value)} />
-          </Field>
+          {mode === "ai" ? (
+            <Field label="想找什麼？">
+              <Input value={text} placeholder="例如：我現在附近哪裡可以用點數折抵咖啡？" onChange={(e) => setText(e.target.value)} />
+            </Field>
+          ) : (
+            <Field label="關鍵字">
+              <Input value={text} placeholder="例如：拿鐵、咖啡、大安" onChange={(e) => setText(e.target.value)} />
+            </Field>
+          )}
           <Row gap={12}>
             <Field label="測試位置">
               <Select
@@ -100,15 +154,27 @@ export function SearchPage() {
         </Stack>
       </form>
 
-      {search.error && <Alert tone="danger">{search.error}</Alert>}
-      {!search.data && !search.error && <Muted>搜尋中…</Muted>}
+      {search.error && (
+        <Stack>
+          <Alert tone="danger">{search.error}</Alert>
+          {mode === "ai" && <Button onClick={() => switchMode("keyword")}>改用關鍵字搜尋</Button>}
+        </Stack>
+      )}
+      {mode === "ai" && !ask && <Muted>用一句話描述你想找的折抵優惠。</Muted>}
+      {query && !search.data && !search.error && <Muted>搜尋中…</Muted>}
       {search.data && (
         <Stack>
           <Muted>
             {search.data.location.name} · {search.data.radiusKm} 公里內 · 展示時間 {search.data.displayTime.replace("T", " ")} · 點數餘額 {search.data.balance} 點
           </Muted>
-          {search.data.results.length === 0 ? (
-            <Alert tone="warn">找不到符合條件的折抵優惠。可以換個關鍵字、擴大搜尋範圍，或換一個測試位置。</Alert>
+          {ai?.understood && <Muted>AI 理解為：{intentText(ai.intent)}</Muted>}
+          {notUnderstood ? (
+            <Stack>
+              <Alert tone="warn">AI 無法從這個問句找到可以搜尋的條件，請換個說法，或改用關鍵字搜尋。</Alert>
+              <Button onClick={() => switchMode("keyword")}>改用關鍵字搜尋</Button>
+            </Stack>
+          ) : search.data.results.length === 0 ? (
+            <Alert tone="warn">找不到符合條件的折抵優惠。可以換個說法或關鍵字、擴大搜尋範圍，或換一個測試位置。</Alert>
           ) : (
             search.data.results.map((r) => <ResultCard key={`${r.itemId}-${r.store.id}`} result={r} />)
           )}

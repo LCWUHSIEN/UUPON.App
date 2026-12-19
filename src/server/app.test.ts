@@ -1025,3 +1025,86 @@ describe("折抵搜尋（關鍵字）", () => {
     expect(res.body.radiusOptions).toEqual([1, 3, 5, 10]);
   });
 });
+
+describe("折抵搜尋（AI 搜尋，模擬 AI：規則對照）", () => {
+  const ask = (question: string, extra = "location=xinyi&radius=3") =>
+    call("GET", `/api/member/search/ai?question=${encodeURIComponent(question)}&${extra}`);
+  const rows = (body: { results: { itemId: string; status: string; store: { id: string } }[] }) =>
+    body.results.map((r) => [r.itemId, r.store.id, r.status]);
+  const fullQuestion = "我現在附近哪裡可以用點數折抵咖啡？";
+
+  it("完整問句「我現在附近哪裡可以用點數折抵咖啡？」理解為咖啡類別，並標明是模擬 AI", async () => {
+    const res = await ask(fullQuestion);
+    expect(res.status).toBe(200);
+    expect(res.body.ai).toMatchObject({ provider: "mock", simulated: true, understood: true, intent: { category: "咖啡", keywords: [] } });
+    expect(rows(res.body)).toEqual([
+      [beans, "store-cloudbean-xinyi", "needs-ticket"],
+      [latte, "store-cloudbean-xinyi", "needs-ticket"],
+      [latte, "store-cloudbean-daan", "needs-ticket"],
+    ]);
+  });
+
+  it("沿用同一套資格規則：兌券後現在可用排第一，週一大安店打烊只標示門市打烊中", async () => {
+    credit(50);
+    await redeem();
+    expect(rows((await ask(fullQuestion)).body)[0]).toEqual([latte, "store-cloudbean-xinyi", "now-available"]);
+    await setTime("2026-12-21T12:00");
+    const monday = rows((await ask(fullQuestion)).body);
+    expect(monday).toContainEqual([latte, "store-cloudbean-daan", "store-closed"]);
+    expect(monday).not.toContainEqual([latte, "store-cloudbean-daan", "now-available"]);
+  });
+
+  it("點數不足、票券已使用時，AI 搜尋也不會標示為現在可用", async () => {
+    const statuses = async () => rows((await ask(fullQuestion)).body).map(([, , status]) => status);
+    expect(await statuses()).not.toContain("now-available");
+    credit(50);
+    await redeem();
+    expect(await statuses()).toContain("now-available");
+    db.prepare("UPDATE tickets SET status = 'used'").run();
+    expect(await statuses()).not.toContain("now-available");
+  });
+
+  it("問句中的商品名稱轉成關鍵字", async () => {
+    const res = await ask("我想用點數換一杯拿鐵");
+    expect(res.body.ai.intent).toEqual({ category: null, keywords: ["拿鐵"] });
+    expect(rows(res.body).map(([item]) => item)).toEqual([latte, latte]);
+  });
+
+  it("理解了問句但沒有合格的優惠時，回傳空清單", async () => {
+    const res = await ask("附近哪裡可以折抵麵包？");
+    expect(res.body.ai).toMatchObject({ understood: true, intent: { category: "烘焙甜點" } });
+    expect(res.body.results).toEqual([]);
+  });
+
+  it("問句裡沒有認得的詞時，標示為無法理解，不會列出全部優惠", async () => {
+    const res = await ask("附近有壽司嗎？");
+    expect(res.status).toBe(200);
+    expect(res.body.ai).toMatchObject({ understood: false });
+    expect(res.body.results).toEqual([]);
+  });
+
+  it("空白問句會被拒絕", async () => {
+    expect((await ask("   ")).status).toBe(422);
+  });
+
+  it("管理端開啟「模擬 AI 失敗」時，AI 搜尋回 503，關鍵字搜尋仍可使用", async () => {
+    expect((await call("PUT", "/api/settings/ai-failure", { enabled: true })).status).toBe(200);
+    expect((await call("GET", "/api/settings")).body.aiFailure).toBe(true);
+    const res = await ask(fullQuestion);
+    expect(res.status).toBe(503);
+    expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
+    expect((await call("GET", "/api/member/search?q=拿鐵&location=xinyi&radius=3")).status).toBe(200);
+    await call("PUT", "/api/settings/ai-failure", { enabled: false });
+    expect((await ask(fullQuestion)).status).toBe(200);
+  });
+
+  it("AI 回傳的格式不符時視為 AI 失敗", async () => {
+    app = createApp(db, undefined, { searchIntent: { name: "test", simulated: true, parse: async () => ({ category: 123 }) } });
+    expect((await ask(fullQuestion)).status).toBe(503);
+  });
+
+  it("AI 回傳不存在的類別時視為 AI 失敗", async () => {
+    app = createApp(db, undefined, { searchIntent: { name: "test", simulated: true, parse: async () => ({ category: "火星美食", keywords: [] }) } });
+    expect((await ask(fullQuestion)).status).toBe(503);
+  });
+});

@@ -31,10 +31,11 @@ async function earnAndRedeem(request: APIRequestContext) {
 test("關鍵字搜尋：兌券前需先兌券，兌券後現在可用，週一大安店打烊", async ({ page, request }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "折抵搜尋", exact: true }).click();
+  await page.getByRole("button", { name: "關鍵字", exact: true }).click();
   await page.getByLabel("關鍵字", { exact: true }).fill("拿鐵");
   await page.getByLabel("測試位置", { exact: true }).selectOption({ label: "信義區（松仁路附近）" });
   await page.getByLabel("搜尋範圍", { exact: true }).selectOption({ label: "3 公里內" });
-  await page.getByRole("button", { name: "搜尋" }).click();
+  await page.getByRole("button", { name: "搜尋", exact: true }).click();
 
   const xinyi = page.getByTestId(`result-${latte}-store-cloudbean-xinyi`);
   const daan = page.getByTestId(`result-${latte}-store-cloudbean-daan`);
@@ -67,9 +68,9 @@ test("關鍵字搜尋：兌券前需先兌券，兌券後現在可用，週一�
 });
 
 test("沒有符合條件的結果時顯示明確提示", async ({ page }) => {
-  await page.goto("/search");
+  await page.goto("/search?mode=keyword");
   await page.getByLabel("關鍵字", { exact: true }).fill("壽司");
-  await page.getByRole("button", { name: "搜尋" }).click();
+  await page.getByRole("button", { name: "搜尋", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("找不到符合條件的折抵優惠");
   await page.screenshot({ path: `${shots}/4-no-results.png`, fullPage: true });
 });

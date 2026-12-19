@@ -60,6 +60,8 @@ export interface SearchTicket extends OfferContent {
 
 export interface SearchInput {
   keyword: string;
+  /** 品牌類別名稱；省略或 null 表示不限。AI 搜尋用結構化的類別，不靠猜關鍵字 */
+  category?: string | null;
   location: { lat: number; lng: number };
   radiusKm: number;
   /** 展示時間（YYYY-MM-DDTHH:MM） */
@@ -67,6 +69,17 @@ export interface SearchInput {
   balance: number;
   offers: SearchOffer[];
   tickets: SearchTicket[];
+}
+
+/** AI 搜尋的條件：類別與關鍵字（格式由 searchIntentSchema 檢查） */
+export interface SearchIntent {
+  category: string | null;
+  keywords: string[];
+}
+
+/** AI 至少認得一個條件，才算理解問句；沒有條件時不能把範圍內的全部優惠當成答案 */
+export function intentHasCriteria(intent: SearchIntent): boolean {
+  return intent.category !== null || intent.keywords.length > 0;
 }
 
 export interface SearchResult {
@@ -119,6 +132,7 @@ export function searchOffers(input: SearchInput): SearchResult[] {
     const offer = offers.get(itemId);
     const tickets = usableTickets.filter((t) => t.itemId === itemId);
     const content: OfferContent = offer ?? tickets[0];
+    if (input.category && content.brand.categoryName !== input.category) continue;
     // 可兌換的門市（目前商城）與持券可用的門市（票券快照），都必須仍屬於該品牌
     const redeemableAt = new Set(offer?.stores.filter((s) => s.brandId === offer.brand.id).map((s) => s.id));
     const ticketAt = (storeId: string) =>

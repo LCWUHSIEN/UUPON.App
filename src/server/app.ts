@@ -9,6 +9,8 @@ import {
   campaignDraftSchema,
   displayTimeSchema,
   productSchema,
+  aiFailureSchema,
+  aiSearchQuerySchema,
   redemptionRequestSchema,
   searchQuerySchema,
   storeSchema,
@@ -33,8 +35,9 @@ import { DEMO_MEMBER_ID } from "./members";
 import { brandDirectory, brandPage, memberHome, storePage } from "./member";
 import { memberPoints, pointBalance } from "./points";
 import { adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, redemptionItems } from "./redemptions";
-import { memberSearch } from "./search";
-import { getDisplayTime, setDisplayTime } from "./settings";
+import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
+import { memberAiSearch, memberSearch } from "./search";
+import { getAiFailure, getDisplayTime, setAiFailure, setDisplayTime } from "./settings";
 import { campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
 const campaignWriteSchema = z.object({ actor: actorSchema, draft: campaignDraftSchema });
@@ -57,7 +60,13 @@ async function parse<T extends z.ZodType>(c: Context, schema: T): Promise<z.infe
   return validate(schema, await c.req.json().catch(() => undefined));
 }
 
-export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
+export interface AppOptions {
+  /** 折抵搜尋的 AI；預設為規則對照的模擬 AI */
+  searchIntent?: SearchIntentProvider;
+}
+
+export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions = {}) {
+  const searchIntent = options.searchIntent ?? ruleBasedSearchIntent;
   const app = new Hono().basePath("/api");
   const catalog = createCatalog(db);
 
@@ -70,7 +79,12 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
   });
 
   // 共用設定
-  app.get("/settings", (c) => c.json({ displayTime: getDisplayTime(db) }));
+  app.get("/settings", (c) => c.json({ displayTime: getDisplayTime(db), aiFailure: getAiFailure(db) }));
+  app.put("/settings/ai-failure", async (c) => {
+    const { enabled } = await parse(c, aiFailureSchema);
+    setAiFailure(db, enabled);
+    return c.json({ aiFailure: enabled });
+  });
   app.put("/settings/display-time", async (c) => {
     const { displayTime } = await parse(c, z.object({ displayTime: displayTimeSchema }));
     setDisplayTime(db, displayTime);
@@ -143,8 +157,11 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
   app.get("/member/search/options", (c) => c.json({
     locations: testLocations.map(({ id, name }) => ({ id, name })),
     radiusOptions,
+    ai: { provider: searchIntent.name, simulated: searchIntent.simulated },
   }));
   app.get("/member/search", (c) => c.json(memberSearch(db, memberId, validate(searchQuerySchema, c.req.query()))));
+  app.get("/member/search/ai", async (c) =>
+    c.json(await memberAiSearch(db, memberId, searchIntent, validate(aiSearchQuerySchema, c.req.query()))));
   app.get("/member/redemption-items", (c) => c.json({ items: redemptionItems(db, c.req.query("category")) }));
   app.get("/member/redemption-items/:id", (c) => c.json(memberRedemptionItem(db, memberId, c.req.param("id"))));
   app.post("/member/redemptions", async (c) => {
