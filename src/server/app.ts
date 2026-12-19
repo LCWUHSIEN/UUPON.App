@@ -9,6 +9,7 @@ import {
   campaignDraftSchema,
   displayTimeSchema,
   productSchema,
+  redemptionRequestSchema,
   storeSchema,
   surveySubmissionSchema,
 } from "../shared/schemas";
@@ -29,6 +30,7 @@ import { HttpError } from "./errors";
 import { DEMO_MEMBER_ID } from "./members";
 import { brandDirectory, brandPage, memberHome, storePage } from "./member";
 import { memberPoints, pointBalance } from "./points";
+import { adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, redemptionItems } from "./redemptions";
 import { getDisplayTime, setDisplayTime } from "./settings";
 import { campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
@@ -122,12 +124,27 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
 
   app.get("/admin/campaigns/:id/task-records", (c) => c.json(campaignTaskRecords(db, c.req.param("id"))));
 
+  app.get("/admin/redemptions", (c) => c.json({ redemptions: adminRedemptions(db) }));
+
   // 會員端
   app.get("/member/home", (c) => c.json({
     ...memberHome(db, c.req.query("category")),
     balance: pointBalance(db, memberId),
+    featuredRedemptionItems: redemptionItems(db, c.req.query("category"), true),
   }));
   app.get("/member/points", (c) => c.json(memberPoints(db, memberId)));
+  app.get("/member/redemption-items", (c) => c.json({ items: redemptionItems(db, c.req.query("category")) }));
+  app.get("/member/redemption-items/:id", (c) => c.json(memberRedemptionItem(db, memberId, c.req.param("id"))));
+  app.post("/member/redemptions", async (c) => {
+    const result = redeemItem(db, memberId, await parse(c, redemptionRequestSchema));
+    return c.json(result, result.replayed ? 200 : 201);
+  });
+  app.get("/member/tickets", (c) => c.json({ tickets: memberTickets(db, memberId) }));
+  app.get("/member/tickets/:id", (c) => {
+    const [ticket] = memberTickets(db, memberId, c.req.param("id"));
+    if (!ticket) throw new HttpError(404, "找不到票券。");
+    return c.json({ ticket });
+  });
   app.get("/member/tasks/:id", (c) => c.json(memberTask(db, memberId, c.req.param("id"))));
   app.post("/member/tasks/:id/survey", async (c) => {
     const body = await c.req.json().catch(() => { throw new HttpError(422, "請提交有效的 JSON"); });

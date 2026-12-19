@@ -9,6 +9,12 @@ export const surveySubmissionSchema = z.strictObject({
   })).max(MAX_SURVEY_QUESTIONS),
 });
 
+export const redemptionRequestSchema = z.strictObject({
+  itemId: z.string().min(1).max(128),
+  requestId: z.uuid(),
+  expectedPoints: z.number().int().positive(),
+});
+
 const optionalText = z.string().trim().nullable().transform((v) => (v === "" ? null : v));
 const optionalInt = z.number().int().nullable();
 

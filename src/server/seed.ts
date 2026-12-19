@@ -11,6 +11,11 @@ export const DEMO_DISPLAY_TIME = "2026-12-20T10:00";
 export function seedDemo(db: Db): void {
   db.transaction(() => {
     for (const table of [
+      "ticket_stores",
+      "tickets",
+      "redemptions",
+      "redemption_item_stores",
+      "redemption_items",
       "point_transactions",
       "task_verifications",
       "survey_responses",
@@ -54,6 +59,19 @@ export function seedDemo(db: Db): void {
       25.0330, 121.5436, JSON.stringify(daanHours));
     store.run("store-wheatfield-zhongshan", "brand-wheatfield", "麥穗烘焙所 中山店", "台北市中山區南京東路二段 50 號",
       25.0522, 121.5320, JSON.stringify(everyDay("08:00", "21:00")));
+
+    const offer = db.prepare(
+      `INSERT INTO redemption_items (id, product_id, kind, title, point_cost, featured_rank, ticket_expires_on)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    offer.run("redemption-cloudbean-latte", "product-cloudbean-latte", "coupon", "雲豆咖啡燕麥拿鐵兌換券",
+      40, 1, "2027-01-31");
+    offer.run("redemption-cloudbean-beans", "product-cloudbean-beans", "product", "雲豆咖啡季節單品豆",
+      60, null, "2027-01-31");
+    const offerStore = db.prepare("INSERT INTO redemption_item_stores (item_id, store_id) VALUES (?, ?)");
+    offerStore.run("redemption-cloudbean-latte", "store-cloudbean-xinyi");
+    offerStore.run("redemption-cloudbean-latte", "store-cloudbean-daan");
+    offerStore.run("redemption-cloudbean-beans", "store-cloudbean-xinyi");
 
     // 保留已發布的烘焙活動，並提供雲豆咖啡草稿走完整送審及累點流程。
     const now = wallClock();

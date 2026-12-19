@@ -1,0 +1,99 @@
+export const REDEMPTION_SOURCE = "redemption";
+
+export const redemptionKindLabels = { product: "商品", coupon: "優惠券" } as const;
+export const ticketStatusLabels = { unused: "未使用", used: "已使用", expired: "失效" } as const;
+
+type RedemptionKind = keyof typeof redemptionKindLabels;
+export type StoredTicketStatus = "unused" | "used";
+export type TicketStatus = keyof typeof ticketStatusLabels;
+
+interface NamedLink {
+  id: string;
+  name: string;
+}
+
+interface ApplicableStore extends NamedLink {
+  brandId: string;
+}
+
+export interface RedemptionItem {
+  id: string;
+  kind: RedemptionKind;
+  title: string;
+  description: string;
+  pointCost: number;
+  expiresOn: string | null;
+  brand: NamedLink;
+  stores: ApplicableStore[];
+}
+
+export interface RedemptionRequest {
+  itemId: string;
+  requestId: string;
+  expectedPoints: number;
+}
+
+export interface RedemptionResult {
+  redemptionId: string;
+  ticketId: string;
+  pointTransactionId: string;
+  pointsSpent: number;
+  balance: number;
+  replayed: boolean;
+}
+
+export interface MemberTicket {
+  id: string;
+  redemptionId: string;
+  itemId: string;
+  title: string;
+  brand: NamedLink;
+  stores: ApplicableStore[];
+  status: TicketStatus;
+  expiresOn: string | null;
+  pointsSpent: number;
+  at: string;
+}
+
+export interface AdminRedemption {
+  redemptionId: string;
+  ticketId: string;
+  memberId: string;
+  brandName: string;
+  itemName: string;
+  pointsSpent: number;
+  status: TicketStatus;
+  at: string;
+}
+
+type Offer = Pick<RedemptionItem, "pointCost" | "expiresOn" | "brand" | "stores"> & { active: boolean };
+
+export const redemptionRejectionLabels = {
+  "item-unavailable": "此項目目前無法兌換。",
+  "cost-changed": "所需點數已變更，請重新確認。",
+  "insufficient-points": "兌換未成立，點數不足。",
+  "request-conflict": "此請求編號已用於不同的兌換。",
+} as const;
+
+function isExpired(expiresOn: string | null, today: string): boolean {
+  return expiresOn !== null && today > expiresOn;
+}
+
+export function ticketStatus(status: StoredTicketStatus, expiresOn: string | null, today: string): TicketStatus {
+  return status === "unused" && isExpired(expiresOn, today) ? "expired" : status;
+}
+
+export function isRedemptionItemAvailable(item: Offer, today: string): boolean {
+  return item.active
+    && Number.isSafeInteger(item.pointCost) && item.pointCost > 0
+    && item.stores.length > 0 && item.stores.every((store) => store.brandId === item.brand.id)
+    && !isExpired(item.expiresOn, today);
+}
+
+export function redemptionRejection(item: Offer, today: string, expectedPoints: number, balance: number):
+keyof typeof redemptionRejectionLabels | null {
+  if (!isRedemptionItemAvailable(item, today)) return "item-unavailable";
+  if (item.pointCost !== expectedPoints) return "cost-changed";
+  if (balance < item.pointCost) return "insufficient-points";
+  return null;
+}
