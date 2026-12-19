@@ -22,8 +22,8 @@ export function BrandPage() {
       </Stack>
       <section aria-labelledby="brand-campaigns">
         <Stack>
-          <h2 id="brand-campaigns">上架中的活動</h2>
-          {campaigns.length === 0 && <Muted>目前沒有上架中的活動。</Muted>}
+          <h2 id="brand-campaigns">進行中的活動</h2>
+          {campaigns.length === 0 && <Muted>目前沒有進行中的活動。</Muted>}
           {campaigns.map((c) => <CampaignCard key={c.id} campaign={c} />)}
         </Stack>
       </section>

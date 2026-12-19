@@ -26,6 +26,7 @@ export const displayTimeSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2
 
 const hoursOfDay = z
   .object({ open: z.string().regex(/^\d{2}:\d{2}$/), close: z.string().regex(/^\d{2}:\d{2}$/) })
+  .refine((h) => h.close > h.open, "打烊時間必須晚於開店時間（首版不支援跨夜營業）")
   .nullable();
 
 export const brandSchema = z.object({

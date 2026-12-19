@@ -1,7 +1,13 @@
 /** 存在資料庫的活動狀態。「已結束」由展示時間推算，不另外存。 */
 export type StoredStatus = "draft" | "pending" | "published" | "cancelled" | "taken-down";
 export type DisplayStatus = StoredStatus | "published-not-started" | "ended";
-export type CampaignAction = "submit" | "approve-and-publish" | "return" | "cancel" | "take-down";
+export const campaignActions = ["submit", "approve-and-publish", "return", "cancel", "take-down"] as const;
+export type CampaignAction = (typeof campaignActions)[number];
+
+/** 點鑽管理端的角色。首版不做登入，角色只決定畫面上可做的事。 */
+export type Role = "staff" | "reviewer";
+export const roleLabels: Record<Role, string> = { staff: "點鑽人員", reviewer: "審核者" };
+export const isRole = (v: unknown): v is Role => v === "staff" || v === "reviewer";
 
 export const statusLabels: Record<DisplayStatus, string> = {
   draft: "草稿",
@@ -42,6 +48,21 @@ export function applyAction(from: StoredStatus, action: CampaignAction): ActionR
 
 export function canEdit(status: StoredStatus): boolean {
   return status === "draft" || status === "pending";
+}
+
+/** 草稿由點鑽人員或審核者修改；待審核只有審核者能修改。 */
+export function canEditAs(status: StoredStatus, role: Role): boolean {
+  return status === "draft" || (status === "pending" && role === "reviewer");
+}
+
+const roleActions: Record<Role, CampaignAction[]> = {
+  staff: ["submit", "cancel", "take-down"],
+  reviewer: ["approve-and-publish", "return", "cancel", "take-down"],
+};
+
+/** 角色在目前狀態可以執行的動作 */
+export function availableActions(status: StoredStatus, role: Role): CampaignAction[] {
+  return roleActions[role].filter((a) => applyAction(status, a).ok);
 }
 
 interface Timed {

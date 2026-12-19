@@ -6,7 +6,7 @@ const everyDay = (open: string, close: string): Hours => Array.from({ length: 7 
 
 export const DEMO_DISPLAY_TIME = "2026-12-20T10:00";
 
-/** 清空並建立示範資料：虛構咖啡品牌、烘焙品牌及其門市。 */
+/** 清空並建立示範資料：虛構咖啡品牌、烘焙品牌及其門市。品牌類別由 migration 建立。 */
 export function seedDemo(db: Db): void {
   db.transaction(() => {
     for (const table of [
@@ -17,22 +17,12 @@ export function seedDemo(db: Db): void {
       "products",
       "audiences",
       "brands",
-      "categories",
       "settings",
     ]) {
       db.prepare(`DELETE FROM ${table}`).run();
     }
 
     db.prepare("INSERT INTO settings (key, value) VALUES ('display_time', ?)").run(DEMO_DISPLAY_TIME);
-
-    const category = db.prepare("INSERT INTO categories (id, name, sort_order) VALUES (?, ?, ?)");
-    [
-      ["coffee", "咖啡"],
-      ["dining", "餐飲"],
-      ["bakery", "烘焙甜點"],
-      ["drinks", "飲料"],
-      ["retail", "生活零售"],
-    ].forEach(([id, name], i) => category.run(id, name, i));
 
     const brand = db.prepare("INSERT INTO brands (id, name, category_id, description) VALUES (?, ?, ?, ?)");
     brand.run("brand-cloudbean", "雲豆咖啡", "coffee", "以淺焙單品與季節特調為主的虛構咖啡品牌，僅供展示。");

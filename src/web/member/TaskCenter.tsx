@@ -1,3 +1,4 @@
+import { placements } from "../../shared/campaign";
 import { api, type MemberCampaign } from "../api";
 import { Alert, Muted, Stack } from "../ui";
 import { useLoad } from "../useLoad";
@@ -14,7 +15,7 @@ export function TaskCenter() {
       {home.error && <Alert tone="danger">{home.error}</Alert>}
       <section aria-labelledby="pinned-title">
         <Stack>
-          <h2 id="pinned-title">置頂活動</h2>
+          <h2 id="pinned-title">{placements["task-center-top"]}</h2>
           {home.data && pinned.length === 0 && <Muted>目前沒有置頂活動。</Muted>}
           {pinned.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}
         </Stack>

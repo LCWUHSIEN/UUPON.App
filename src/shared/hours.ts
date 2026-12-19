@@ -2,6 +2,9 @@
 export type WeeklyHours = ({ open: string; close: string } | null)[];
 
 export const weekdayLabels = ["日", "一", "二", "三", "四", "五", "六"];
+/** 由星期一開始列出時的索引順序 */
+export const weekdayDisplayOrder = [1, 2, 3, 4, 5, 6, 0];
+export const defaultDayHours = { open: "09:00", close: "18:00" };
 
 /** 展示時間（YYYY-MM-DDTHH:MM）是否在營業時間內；打烊時間當下視為已打烊。 */
 export function isOpenAt(hours: WeeklyHours, displayTime: string): boolean {

@@ -1,28 +1,51 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { CampaignDraft, Placement } from "../../shared/campaign";
-import { actionLabels, actionsRequiringReason, applyAction, canEdit, type CampaignAction } from "../../shared/lifecycle";
+import {
+  actionLabels,
+  actionsRequiringReason,
+  availableActions,
+  canEditAs,
+  type CampaignAction,
+} from "../../shared/lifecycle";
+import type { TemplateField } from "../../shared/templates";
 import { api, ApiError, type Brand, type CampaignDetail, type Store, type TemplateInfo } from "../api";
 import { logActionLabel, statusLabel, statusTone } from "../labels";
-import { Alert, Badge, Button, Card, Field, Input, Muted, Row, Select, Stack, Table, TextArea } from "../ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Field,
+  Fieldset,
+  Input,
+  Muted,
+  Row,
+  Select,
+  Stack,
+  Table,
+  TextArea,
+  type ButtonVariant,
+} from "../ui";
 import { useLoad } from "../useLoad";
-import { useOperator, type Role } from "./operator";
+import { useOperator } from "./operator";
 
 const emptyDraft: CampaignDraft = {
   name: "", brandId: null, storeIds: [], templateId: null, templateFields: {}, copy: "",
   startDate: null, endDate: null, reward: null, quota: null, budget: null, placement: null,
 };
 
-const toDraft = (c: CampaignDraft): CampaignDraft => ({
-  name: c.name, brandId: c.brandId, storeIds: c.storeIds, templateId: c.templateId, templateFields: c.templateFields,
-  copy: c.copy, startDate: c.startDate, endDate: c.endDate, reward: c.reward, quota: c.quota, budget: c.budget,
-  placement: c.placement,
-});
+/** 從活動取出草稿欄位（去掉狀態、時間等） */
+const toDraft = (c: CampaignDraft): CampaignDraft =>
+  Object.fromEntries(Object.keys(emptyDraft).map((k) => [k, c[k as keyof CampaignDraft]])) as unknown as CampaignDraft;
 
-/** 各角色在各狀態可以做的動作 */
-const roleActions: Record<Role, CampaignAction[]> = {
-  staff: ["submit", "cancel", "take-down"],
-  reviewer: ["approve-and-publish", "return", "cancel", "take-down"],
+const actionVariant: Record<CampaignAction, ButtonVariant> = {
+  submit: "primary",
+  "approve-and-publish": "primary",
+  return: "default",
+  cancel: "danger",
+  "take-down": "danger",
 };
 
 const num = (v: string) => (v === "" ? null : Number(v));
@@ -32,6 +55,33 @@ interface Refs {
   stores: Store[];
   templates: TemplateInfo[];
   placements: { id: Placement; name: string }[];
+}
+
+function TemplateFieldInput({ field, fields, onChange }: {
+  field: TemplateField;
+  fields: Record<string, unknown>;
+  onChange: (fields: Record<string, unknown>) => void;
+}) {
+  const value = fields[field.key];
+  if (field.kind === "lines") {
+    return (
+      <Field label={field.label}>
+        <TextArea
+          value={Array.isArray(value) ? value.join("\n") : ""}
+          onChange={(e) => onChange({ ...fields, [field.key]: e.target.value.split("\n") })}
+        />
+      </Field>
+    );
+  }
+  return (
+    <Field label={field.label}>
+      <Input
+        type="number"
+        value={typeof value === "number" ? value : ""}
+        onChange={(e) => onChange({ ...fields, [field.key]: num(e.target.value) })}
+      />
+    </Field>
+  );
 }
 
 export function CampaignEditor() {
@@ -50,7 +100,7 @@ export function CampaignEditor() {
   const [draft, setDraft] = useState<CampaignDraft>(emptyDraft);
   const [dirty, setDirty] = useState(false);
   const [reason, setReason] = useState("");
-  const [message, setMessage] = useState<{ tone: "ok" | "danger"; text: string; list?: string[] } | null>(null);
+  const [message, setMessage] = useState<{ tone: "ok" | "danger"; text: string; items?: string[] } | null>(null);
 
   useEffect(() => {
     if (!id) {
@@ -66,14 +116,14 @@ export function CampaignEditor() {
   }, [id]);
 
   const status = detail?.campaign.status ?? "draft";
-  const editable = !detail || (status === "draft" || (status === "pending" && op.role === "reviewer")) && canEdit(status);
+  const editable = canEditAs(status, op.role);
   const update = (patch: Partial<CampaignDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
     setDirty(true);
   };
 
   const fail = (e: unknown) => {
-    if (e instanceof ApiError) setMessage({ tone: "danger", text: e.message, list: e.violations.map((v) => v.message) });
+    if (e instanceof ApiError) setMessage({ tone: "danger", text: e.message, items: e.violations.map((v) => v.message) });
     else setMessage({ tone: "danger", text: String(e) });
   };
 
@@ -117,9 +167,8 @@ export function CampaignEditor() {
   const { brands, stores, templates, placements } = refs.data;
   const brandStores = stores.filter((s) => s.brandId === draft.brandId);
   const template = templates.find((t) => t.id === draft.templateId);
-  const questions = Array.isArray(draft.templateFields.questions) ? (draft.templateFields.questions as string[]) : [];
   const cost = draft.reward !== null && draft.quota !== null ? draft.reward * draft.quota : null;
-  const available = detail ? roleActions[op.role].filter((a) => applyAction(status, a).ok) : [];
+  const actions = detail ? availableActions(status, op.role) : [];
 
   return (
     <Stack gap={16}>
@@ -130,21 +179,16 @@ export function CampaignEditor() {
         )}
       </Row>
 
-      {message && (
-        <Alert tone={message.tone}>
-          {message.text}
-          {message.list && message.list.length > 0 && <ul>{message.list.map((m) => <li key={m}>{m}</li>)}</ul>}
-        </Alert>
-      )}
+      {message && <Alert tone={message.tone} items={message.items}>{message.text}</Alert>}
       {detail?.campaign.status === "draft" && detail.campaign.returnReason && (
         <Alert tone="warn">退回原因：{detail.campaign.returnReason}</Alert>
       )}
 
       <Card>
-        <fieldset disabled={!editable} style={{ border: 0, padding: 0, margin: 0 }}>
+        <Fieldset disabled={!editable}>
           <Stack>
             <h2>活動內容</h2>
-            {!editable && detail && <Muted>此狀態或角色不能修改活動內容。</Muted>}
+            {!editable && <Muted>此狀態或角色不能修改活動內容。</Muted>}
             <Field label="活動名稱">
               <Input value={draft.name} onChange={(e) => update({ name: e.target.value })} />
             </Field>
@@ -156,22 +200,19 @@ export function CampaignEditor() {
                 options={brands.map((b) => ({ value: b.id, label: b.name }))}
               />
             </Field>
-            <fieldset style={{ border: 0, padding: 0 }}>
-              <legend className="ui-muted">適用門市</legend>
+            <Fieldset legend="適用門市">
               {brandStores.length === 0 && <Muted>請先選擇品牌。</Muted>}
               {brandStores.map((s) => (
-                <label key={s.id} style={{ display: "block" }}>
-                  <input
-                    type="checkbox"
-                    checked={draft.storeIds.includes(s.id)}
-                    onChange={(e) =>
-                      update({ storeIds: e.target.checked ? [...draft.storeIds, s.id] : draft.storeIds.filter((x) => x !== s.id) })
-                    }
-                  />{" "}
-                  {s.name}
-                </label>
+                <Checkbox
+                  key={s.id}
+                  label={s.name}
+                  checked={draft.storeIds.includes(s.id)}
+                  onChange={(checked) =>
+                    update({ storeIds: checked ? [...draft.storeIds, s.id] : draft.storeIds.filter((x) => x !== s.id) })
+                  }
+                />
               ))}
-            </fieldset>
+            </Fieldset>
             <Field label="任務模板">
               <Select
                 placeholder="請選擇"
@@ -181,26 +222,19 @@ export function CampaignEditor() {
               />
             </Field>
             {template && (
-              <Muted>
-                {template.name}：獎勵 {template.minReward}–{template.maxReward} 點，活動最長 {template.maxDays} 天。
-              </Muted>
-            )}
-            {draft.templateId === "survey" && (
-              <Field label="問卷題目（一行一題，最多 10 題）">
-                <TextArea
-                  value={questions.join("\n")}
-                  onChange={(e) => update({ templateFields: { questions: e.target.value.split("\n") } })}
-                />
-              </Field>
-            )}
-            {draft.templateId === "purchase" && (
-              <Field label="最低消費金額（元）">
-                <Input
-                  type="number"
-                  value={typeof draft.templateFields.minSpend === "number" ? draft.templateFields.minSpend : ""}
-                  onChange={(e) => update({ templateFields: { minSpend: num(e.target.value) } })}
-                />
-              </Field>
+              <>
+                <Muted>
+                  {template.name}：獎勵 {template.minReward}–{template.maxReward} 點，活動最長 {template.maxDays} 天。
+                </Muted>
+                {template.fields.map((f) => (
+                  <TemplateFieldInput
+                    key={f.key}
+                    field={f}
+                    fields={draft.templateFields}
+                    onChange={(templateFields) => update({ templateFields })}
+                  />
+                ))}
+              </>
             )}
             <Field label="活動文案">
               <TextArea value={draft.copy} onChange={(e) => update({ copy: e.target.value })} />
@@ -241,7 +275,7 @@ export function CampaignEditor() {
               </Row>
             )}
           </Stack>
-        </fieldset>
+        </Fieldset>
       </Card>
 
       {detail && (
@@ -251,28 +285,20 @@ export function CampaignEditor() {
             {detail.violations.length === 0 ? (
               <Alert tone="ok">已通過所有審核規則。</Alert>
             ) : (
-              <Alert tone="warn">
-                尚未通過：
-                <ul>{detail.violations.map((v, i) => <li key={i}>{v.message}</li>)}</ul>
-              </Alert>
+              <Alert tone="warn" items={detail.violations.map((v) => v.message)}>尚未通過：</Alert>
             )}
-            {available.length > 0 && (
+            {actions.length > 0 && (
               <>
                 <h2>操作（{op.name}）</h2>
-                {available.some((a) => actionsRequiringReason.includes(a)) && (
+                {actions.some((a) => actionsRequiringReason.includes(a)) && (
                   <Field label="原因（退回、取消、下架時必填）">
                     <Input value={reason} onChange={(e) => setReason(e.target.value)} />
                   </Field>
                 )}
                 {dirty && <Muted>請先儲存修改，再進行操作。</Muted>}
                 <Row>
-                  {available.map((a) => (
-                    <Button
-                      key={a}
-                      variant={a === "approve-and-publish" || a === "submit" ? "primary" : a === "return" ? "default" : "danger"}
-                      disabled={dirty}
-                      onClick={() => run(a)}
-                    >
+                  {actions.map((a) => (
+                    <Button key={a} variant={actionVariant[a]} disabled={dirty} onClick={() => run(a)}>
                       {actionLabels[a]}
                     </Button>
                   ))}
@@ -301,4 +327,3 @@ export function CampaignEditor() {
     </Stack>
   );
 }
-

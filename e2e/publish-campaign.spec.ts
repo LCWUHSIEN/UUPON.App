@@ -57,11 +57,17 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await expect(page.getByRole("heading", { name: "雲豆咖啡" })).toBeVisible();
   await expect(page.getByText("咖啡", { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: `${shots}/4-brand-page.png`, fullPage: true });
-  await page.getByRole("link", { name: /雲豆咖啡 信義店/ }).click();
+  const storesSection = page.locator("section", { has: page.getByRole("heading", { name: "門市" }) });
+  await storesSection.getByRole("link", { name: /雲豆咖啡 信義店/ }).click();
   await expect(page.getByRole("heading", { name: "雲豆咖啡 信義店" })).toBeVisible();
   await expect(page.getByText("台北市信義區松仁路 100 號")).toBeVisible();
   await expect(page.getByText("營業中")).toBeVisible();
   await page.screenshot({ path: `${shots}/5-store-page.png`, fullPage: true });
+
+  // 也可以從活動卡的適用門市直接前往門市頁
+  await page.goto("/");
+  await featured.getByRole("link", { name: "雲豆咖啡 信義店" }).click();
+  await expect(page.getByRole("heading", { name: "雲豆咖啡 信義店" })).toBeVisible();
 });
 
 test("超出預算的活動核准並發布時被擋下並列出原因", async ({ page }) => {
@@ -91,6 +97,6 @@ test("超出預算的活動核准並發布時被擋下並列出原因", async ({
   await page.screenshot({ path: `${shots}/6-approve-blocked-over-budget.png`, fullPage: true });
 
   await page.goto("/tasks");
-  await expect(page.getByRole("heading", { name: "置頂活動" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "任務中心置頂" })).toBeVisible();
   await expect(page.getByText("超支測試活動")).toHaveCount(0);
 });

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Outlet } from "react-router-dom";
+import { isRole, roleLabels } from "../../shared/lifecycle";
 import { api } from "../api";
-import { Button } from "../ui";
-import { OperatorProvider, roleLabels, useOperator, type Role } from "./operator";
+import { Button, InlineField, Input, NavLinks, Row, Select, TopBar, WideLayout } from "../ui";
+import { OperatorProvider, useOperator } from "./operator";
 
-function TopBar({ onDisplayTimeChange }: { onDisplayTimeChange: () => void }) {
+function AdminTopBar({ onDisplayTimeChange }: { onDisplayTimeChange: () => void }) {
   const op = useOperator();
   const [displayTime, setDisplayTime] = useState("");
   useEffect(() => {
@@ -15,28 +16,35 @@ function TopBar({ onDisplayTimeChange }: { onDisplayTimeChange: () => void }) {
     onDisplayTimeChange();
   };
   return (
-    <div className="topbar">
-      <nav className="ui-row" aria-label="點鑽管理端導覽">
+    <TopBar>
+      <Row>
         <strong>點鑽管理端</strong>
-        <NavLink to="/admin" end>活動</NavLink>
-        <NavLink to="/admin/catalog">品牌與門市</NavLink>
-        <Link to="/">前往會員端</Link>
-      </nav>
-      <div className="ui-row">
-        <label>操作者 <input className="ui-input" aria-label="操作者" value={op.name} onChange={(e) => op.setName(e.target.value)} size={8} /></label>
-        <label>
-          角色{" "}
-          <select className="ui-input" aria-label="角色" value={op.role} onChange={(e) => op.setRole(e.target.value as Role)}>
-            {Object.entries(roleLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </label>
-        <label>
-          展示時間{" "}
-          <input className="ui-input" aria-label="展示時間" type="datetime-local" value={displayTime} onChange={(e) => setDisplayTime(e.target.value)} />
-        </label>
+        <NavLinks
+          label="點鑽管理端導覽"
+          links={[
+            { to: "/admin", text: "活動", end: true },
+            { to: "/admin/catalog", text: "品牌與門市" },
+            { to: "/", text: "前往會員端" },
+          ]}
+        />
+      </Row>
+      <Row>
+        <InlineField label="操作者">
+          <Input size="sm" value={op.name} onChange={(e) => op.setName(e.target.value)} />
+        </InlineField>
+        <InlineField label="角色">
+          <Select
+            value={op.role}
+            onChange={(e) => isRole(e.target.value) && op.setRole(e.target.value)}
+            options={Object.entries(roleLabels).map(([value, label]) => ({ value, label }))}
+          />
+        </InlineField>
+        <InlineField label="展示時間">
+          <Input type="datetime-local" value={displayTime} onChange={(e) => setDisplayTime(e.target.value)} />
+        </InlineField>
         <Button onClick={apply}>套用</Button>
-      </div>
-    </div>
+      </Row>
+    </TopBar>
   );
 }
 
@@ -44,10 +52,10 @@ export function AdminLayout() {
   const [version, setVersion] = useState(0);
   return (
     <OperatorProvider>
-      <TopBar onDisplayTimeChange={() => setVersion((v) => v + 1)} />
-      <main className="layout-admin" key={version}>
+      <AdminTopBar onDisplayTimeChange={() => setVersion((v) => v + 1)} />
+      <WideLayout key={version}>
         <Outlet />
-      </main>
+      </WideLayout>
     </OperatorProvider>
   );
 }

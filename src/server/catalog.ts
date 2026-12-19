@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CampaignError } from "./campaigns";
+import { HttpError } from "./errors";
 import type { Db } from "./db";
 
 type Kind = "brand" | "product" | "audience" | "store";
@@ -40,15 +40,15 @@ export function createCatalog(db: Db) {
     );
   const get = (kind: Kind, id: string) => {
     const row = db.prepare(`SELECT * FROM ${specs[kind].table} WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
-    if (!row) throw new CampaignError(404, "找不到資料");
+    if (!row) throw new HttpError(404, "找不到資料");
     return toItem(kind, row);
   };
   const checkRefs = (data: Record<string, unknown>) => {
     if ("brandId" in data && !db.prepare("SELECT 1 FROM brands WHERE id = ?").get(data.brandId)) {
-      throw new CampaignError(422, "找不到品牌");
+      throw new HttpError(422, "找不到品牌");
     }
     if ("categoryId" in data && !db.prepare("SELECT 1 FROM categories WHERE id = ?").get(data.categoryId)) {
-      throw new CampaignError(422, "找不到品牌類別");
+      throw new HttpError(422, "找不到品牌類別");
     }
   };
 

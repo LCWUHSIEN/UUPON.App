@@ -9,7 +9,8 @@ import {
   type StoredStatus,
 } from "../shared/lifecycle";
 import type { Db } from "./db";
-import { getDisplayTime, wallClock } from "./settings";
+import { HttpError } from "./errors";
+import { displayDate, wallClock } from "./settings";
 
 interface CampaignRow {
   id: string;
@@ -38,20 +39,6 @@ export interface Campaign extends CampaignDraft {
   updatedAt: string;
 }
 
-export class CampaignError extends Error {
-  constructor(
-    readonly status: 404 | 409 | 422,
-    message: string,
-    readonly violations: Violation[] = [],
-  ) {
-    super(message);
-  }
-}
-
-const draftFields: (keyof CampaignDraft)[] = [
-  "name", "brandId", "storeIds", "templateId", "templateFields", "copy",
-  "startDate", "endDate", "reward", "quota", "budget", "placement",
-];
 
 const fieldLabels: Record<keyof CampaignDraft, string> = {
   name: "活動名稱", brandId: "品牌", storeIds: "適用門市", templateId: "任務模板",
@@ -88,7 +75,7 @@ function toCampaign(db: Db, row: CampaignRow): Campaign {
 
 export function findCampaign(db: Db, id: string): Campaign {
   const row = db.prepare("SELECT * FROM campaigns WHERE id = ?").get(id) as CampaignRow | undefined;
-  if (!row) throw new CampaignError(404, "找不到活動");
+  if (!row) throw new HttpError(404, "找不到活動");
   return toCampaign(db, row);
 }
 
@@ -106,7 +93,7 @@ function brandStores(db: Db): Record<string, string[]> {
 }
 
 export function reviewStored(db: Db, campaign: CampaignDraft): Violation[] {
-  return reviewCampaign(campaign, { today: getDisplayTime(db).slice(0, 10), brandStores: brandStores(db) });
+  return reviewCampaign(campaign, { today: displayDate(db), brandStores: brandStores(db) });
 }
 
 function log(db: Db, campaignId: string, actor: string, action: string, detail = "") {
@@ -131,10 +118,10 @@ function writeFields(db: Db, id: string, draft: CampaignDraft) {
 
 function checkReferences(db: Db, draft: CampaignDraft) {
   if (draft.brandId && !db.prepare("SELECT 1 FROM brands WHERE id = ?").get(draft.brandId)) {
-    throw new CampaignError(422, "找不到品牌");
+    throw new HttpError(422, "找不到品牌");
   }
   for (const storeId of draft.storeIds) {
-    if (!db.prepare("SELECT 1 FROM stores WHERE id = ?").get(storeId)) throw new CampaignError(422, "找不到門市");
+    if (!db.prepare("SELECT 1 FROM stores WHERE id = ?").get(storeId)) throw new HttpError(422, "找不到門市");
   }
 }
 
@@ -152,10 +139,10 @@ export function createCampaign(db: Db, actor: string, draft: CampaignDraft): Cam
 
 export function updateCampaign(db: Db, id: string, actor: string, draft: CampaignDraft): Campaign {
   const before = findCampaign(db, id);
-  if (!canEdit(before.status)) throw new CampaignError(409, "只有草稿和待審核的活動可以修改");
+  if (!canEdit(before.status)) throw new HttpError(409, "只有草稿和待審核的活動可以修改");
   checkReferences(db, draft);
   const normalized = { ...draft, storeIds: [...new Set(draft.storeIds)].sort() };
-  const changed = draftFields.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(normalized[f]));
+  const changed = (Object.keys(fieldLabels) as (keyof CampaignDraft)[]).filter((f) => JSON.stringify(before[f]) !== JSON.stringify(normalized[f]));
   if (changed.length === 0) return before;
   db.transaction(() => {
     writeFields(db, id, normalized);
@@ -167,23 +154,30 @@ export function updateCampaign(db: Db, id: string, actor: string, draft: Campaig
 export function performAction(db: Db, id: string, actor: string, action: CampaignAction, reason?: string): Campaign {
   const campaign = findCampaign(db, id);
   const result = applyAction(campaign.status, action);
-  if (!result.ok) throw new CampaignError(409, result.message);
+  if (!result.ok) throw new HttpError(409, result.message);
   const trimmed = reason?.trim() ?? "";
-  if (actionsRequiringReason.includes(action) && trimmed === "") throw new CampaignError(422, "請填寫原因");
+  if (actionsRequiringReason.includes(action) && trimmed === "") throw new HttpError(422, "請填寫原因");
   if (action === "approve-and-publish") {
     const violations = reviewStored(db, campaign);
-    if (violations.length > 0) throw new CampaignError(422, "未通過審核規則", violations);
+    if (violations.length > 0) throw new HttpError(422, "未通過審核規則", violations);
   }
   db.transaction(() => {
     db.prepare("UPDATE campaigns SET status = ?, return_reason = ?, updated_at = ? WHERE id = ?").run(
       result.status,
-      action === "return" ? trimmed : action === "submit" ? null : campaign.returnReason,
+      nextReturnReason(action, trimmed, campaign.returnReason),
       wallClock(),
       id,
     );
     log(db, id, actor, action, trimmed);
   })();
   return findCampaign(db, id);
+}
+
+/** 退回時記下原因，重新送審時清除，其他動作保留 */
+function nextReturnReason(action: CampaignAction, reason: string, current: string | null): string | null {
+  if (action === "return") return reason;
+  if (action === "submit") return null;
+  return current;
 }
 
 export interface LogEntry {
@@ -198,5 +192,5 @@ export function campaignLog(db: Db, id: string): LogEntry[] {
 }
 
 export function withDisplayStatus(db: Db, c: Campaign) {
-  return { ...c, displayStatus: displayStatus(c, getDisplayTime(db).slice(0, 10)) };
+  return { ...c, displayStatus: displayStatus(c, displayDate(db)) };
 }

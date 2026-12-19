@@ -1,8 +1,7 @@
 import { useState } from "react";
-import type { WeeklyHours } from "../../shared/hours";
-import { weekdayLabels } from "../../shared/hours";
+import { defaultDayHours, weekdayDisplayOrder, weekdayLabels, type WeeklyHours } from "../../shared/hours";
 import { api, ApiError, type Audience, type Brand, type Category, type Product, type Store } from "../api";
-import { Alert, Button, Card, Chips, Field, Input, Muted, Row, Select, Stack, Table, TextArea } from "../ui";
+import { Alert, Button, Card, Checkbox, Chips, Field, Fieldset, Input, Muted, Row, Select, Stack, Table, TextArea } from "../ui";
 import { useLoad } from "../useLoad";
 
 type Tab = "brands" | "products" | "audiences" | "stores";
@@ -13,7 +12,7 @@ const tabs: { value: Tab; label: string }[] = [
   { value: "stores", label: "門市" },
 ];
 
-const defaultHours = (): WeeklyHours => Array.from({ length: 7 }, () => ({ open: "09:00", close: "18:00" }));
+const defaultHours = (): WeeklyHours => Array.from({ length: 7 }, () => ({ ...defaultDayHours }));
 
 interface Data {
   categories: Category[];
@@ -156,26 +155,23 @@ export function CatalogPage() {
 function HoursEditor({ value, onChange }: { value: WeeklyHours; onChange: (v: WeeklyHours) => void }) {
   const setDay = (d: number, h: WeeklyHours[number]) => onChange(value.map((x, i) => (i === d ? h : x)));
   return (
-    <fieldset style={{ border: 0, padding: 0 }}>
-      <legend className="ui-muted">營業時間</legend>
-      {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+    <Fieldset legend="營業時間">
+      {weekdayDisplayOrder.map((d) => {
         const h = value[d];
+        const day = `星期${weekdayLabels[d]}`;
         return (
           <Row key={d}>
-            <span style={{ width: 56 }}>星期{weekdayLabels[d]}</span>
-            <label>
-              <input type="checkbox" checked={h === null} onChange={(e) => setDay(d, e.target.checked ? null : { open: "09:00", close: "18:00" })} /> 公休
-            </label>
+            <Checkbox label={`${day}公休`} checked={h === null} onChange={(closed) => setDay(d, closed ? null : { ...defaultDayHours })} />
             {h && (
               <>
-                <input className="ui-input" style={{ width: 120 }} type="time" aria-label={`星期${weekdayLabels[d]}開店`} value={h.open} onChange={(e) => setDay(d, { ...h, open: e.target.value })} />
+                <Input size="sm" type="time" aria-label={`${day}開店`} value={h.open} onChange={(e) => setDay(d, { ...h, open: e.target.value })} />
                 –
-                <input className="ui-input" style={{ width: 120 }} type="time" aria-label={`星期${weekdayLabels[d]}打烊`} value={h.close} onChange={(e) => setDay(d, { ...h, close: e.target.value })} />
+                <Input size="sm" type="time" aria-label={`${day}打烊`} value={h.close} onChange={(e) => setDay(d, { ...h, close: e.target.value })} />
               </>
             )}
           </Row>
         );
       })}
-    </fieldset>
+    </Fieldset>
   );
 }

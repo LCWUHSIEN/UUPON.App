@@ -251,3 +251,30 @@ describe("維護品牌、產品或服務、目標客群與門市", () => {
     expect(res.body.violations.map((v: { code: string }) => v.code)).toContain("store-not-in-brand");
   });
 });
+
+describe("審查後補充", () => {
+  it("未建立示範資料的資料庫也有品牌類別清單，可以新增品牌", async () => {
+    app = createApp(openDatabase(":memory:"));
+    const categories = await call("GET", "/api/categories");
+    expect(categories.body.categories.map((c: { name: string }) => c.name)).toEqual(["咖啡", "餐飲", "烘焙甜點", "飲料", "生活零售"]);
+    expect((await call("POST", "/api/admin/brands", { name: "新品牌", categoryId: "coffee" })).status).toBe(201);
+  });
+
+  it("打烊時間不晚於開店時間的門市營業時間會被拒絕", async () => {
+    const hours = Array.from({ length: 7 }, () => ({ open: "18:00", close: "02:00" }));
+    const res = await call("POST", "/api/admin/stores", { brandId: "brand-cloudbean", name: "夜間店", address: "台北市", hours });
+    expect(res.status).toBe(422);
+  });
+
+  it("會員首頁的活動附上適用門市，讓會員從活動前往門市頁", async () => {
+    const id = await createDraft({ storeIds: ["store-cloudbean-xinyi", "store-cloudbean-daan"] });
+    await act(id, "submit");
+    await act(id, "approve-and-publish");
+    const home = await call("GET", "/api/member/home");
+    const shown = home.body.campaigns.find((c: { id: string }) => c.id === id);
+    expect(shown.stores).toEqual([
+      { id: "store-cloudbean-daan", name: "雲豆咖啡 大安店" },
+      { id: "store-cloudbean-xinyi", name: "雲豆咖啡 信義店" },
+    ]);
+  });
+});

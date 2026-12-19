@@ -1,6 +1,7 @@
 import type { CampaignDraft, Violation } from "../shared/campaign";
 import type { DisplayStatus, StoredStatus } from "../shared/lifecycle";
 import type { WeeklyHours } from "../shared/hours";
+import type { TemplateField } from "../shared/templates";
 
 export class ApiError extends Error {
   constructor(message: string, readonly violations: Violation[] = []) {
@@ -24,7 +25,7 @@ export interface Brand { id: string; name: string; categoryId: string; descripti
 export interface Product { id: string; brandId: string; name: string; description: string }
 export interface Audience { id: string; name: string; description: string }
 export interface Store { id: string; brandId: string; name: string; address: string; lat: number | null; lng: number | null; hours: WeeklyHours }
-export interface TemplateInfo { id: string; name: string; maxDays: number; minReward: number; maxReward: number }
+export interface TemplateInfo { id: string; name: string; maxDays: number; minReward: number; maxReward: number; fields: TemplateField[] }
 
 export interface Campaign extends CampaignDraft {
   id: string;
@@ -47,7 +48,7 @@ export interface MemberCampaign {
   startDate: string;
   endDate: string;
   placement: CampaignDraft["placement"];
-  storeIds: string[];
+  stores: { id: string; name: string }[];
   brand: MemberBrand;
 }
 export interface MemberStore { id: string; brandId: string; name: string; address: string; hours: WeeklyHours; openNow: boolean }

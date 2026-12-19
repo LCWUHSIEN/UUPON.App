@@ -2,7 +2,7 @@ import { isVisibleToMembers } from "../shared/lifecycle";
 import { isOpenAt, type WeeklyHours } from "../shared/hours";
 import { listCampaigns, type Campaign } from "./campaigns";
 import type { Db } from "./db";
-import { getDisplayTime } from "./settings";
+import { displayDate, getDisplayTime } from "./settings";
 
 interface BrandRow {
   id: string;
@@ -23,7 +23,7 @@ const toBrand = (r: BrandRow) => ({
 });
 
 function visibleCampaigns(db: Db): Campaign[] {
-  const today = getDisplayTime(db).slice(0, 10);
+  const today = displayDate(db);
   return listCampaigns(db).filter((c) => isVisibleToMembers(c, today));
 }
 
@@ -38,7 +38,7 @@ function memberCampaign(db: Db, c: Campaign) {
     startDate: c.startDate,
     endDate: c.endDate,
     placement: c.placement,
-    storeIds: c.storeIds,
+    stores: c.storeIds.map((id) => db.prepare("SELECT id, name FROM stores WHERE id = ?").get(id) as { id: string; name: string }),
     brand: toBrand(brand),
   };
 }

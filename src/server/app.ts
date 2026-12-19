@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { placements } from "../shared/campaign";
-import type { CampaignAction } from "../shared/lifecycle";
+import { campaignActions } from "../shared/lifecycle";
 import {
   actorSchema,
   audienceSchema,
@@ -13,7 +13,6 @@ import {
 } from "../shared/schemas";
 import { taskTemplates } from "../shared/templates";
 import {
-  CampaignError,
   campaignLog,
   createCampaign,
   findCampaign,
@@ -25,13 +24,14 @@ import {
 } from "./campaigns";
 import { createCatalog } from "./catalog";
 import type { Db } from "./db";
+import { HttpError } from "./errors";
 import { brandDirectory, brandPage, memberHome, storePage } from "./member";
 import { getDisplayTime, setDisplayTime } from "./settings";
 
 const campaignWriteSchema = z.object({ actor: actorSchema, draft: campaignDraftSchema });
 const actionSchema = z.object({
   actor: actorSchema,
-  action: z.enum(["submit", "approve-and-publish", "return", "cancel", "take-down"]),
+  action: z.enum(campaignActions),
   reason: z.string().optional(),
 });
 
@@ -39,7 +39,7 @@ async function parse<T extends z.ZodType>(c: Context, schema: T): Promise<z.infe
   const body = await c.req.json().catch(() => undefined);
   const result = schema.safeParse(body);
   if (!result.success) {
-    throw new CampaignError(422, result.error.issues.map((i) => i.message).join("；"));
+    throw new HttpError(422, result.error.issues.map((i) => i.message).join("；"));
   }
   return result.data;
 }
@@ -49,7 +49,7 @@ export function createApp(db: Db) {
   const catalog = createCatalog(db);
 
   app.onError((err, c) => {
-    if (err instanceof CampaignError) {
+    if (err instanceof HttpError) {
       return c.json({ error: err.message, violations: err.violations }, err.status);
     }
     console.error(err);
@@ -112,7 +112,7 @@ export function createApp(db: Db) {
   });
   app.post("/admin/campaigns/:id/actions", async (c) => {
     const { actor, action, reason } = await parse(c, actionSchema);
-    performAction(db, c.req.param("id"), actor, action as CampaignAction, reason);
+    performAction(db, c.req.param("id"), actor, action, reason);
     return c.json(detail(c.req.param("id")));
   });
 

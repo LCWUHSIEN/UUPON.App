@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { placements } from "../../shared/campaign";
 import { api, type Category, type MemberCampaign } from "../api";
 import { Alert, Chips, Muted, Stack } from "../ui";
 import { useLoad } from "../useLoad";
@@ -25,7 +26,7 @@ export function MemberHome() {
       />
       <section aria-labelledby="featured-title">
         <Stack>
-          <h2 id="featured-title">首頁精選</h2>
+          <h2 id="featured-title">{placements["home-featured"]}</h2>
           {home.error && <Alert tone="danger">{home.error}</Alert>}
           {home.data && featured.length === 0 && <Muted>目前沒有精選活動。</Muted>}
           {featured.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}

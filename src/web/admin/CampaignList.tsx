@@ -1,20 +1,18 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { DisplayStatus } from "../../shared/lifecycle";
+import { statusLabels, type DisplayStatus } from "../../shared/lifecycle";
 import { api, type Brand, type Campaign } from "../api";
 import { placementName, statusLabel, statusTone } from "../labels";
-import { Alert, Badge, Chips, Row, Stack, Table } from "../ui";
+import { Alert, Badge, ButtonLink, Chips, Row, Stack, Table } from "../ui";
 import { useLoad } from "../useLoad";
 
 type Filter = "all" | "draft" | "pending" | "published" | "ended" | "cancelled" | "taken-down";
 const filters: { value: Filter; label: string }[] = [
   { value: "all", label: "全部" },
-  { value: "draft", label: "草稿" },
-  { value: "pending", label: "待審核" },
-  { value: "published", label: "已發布" },
-  { value: "ended", label: "已結束" },
-  { value: "cancelled", label: "已取消" },
-  { value: "taken-down", label: "已下架" },
+  ...(["draft", "pending", "published", "ended", "cancelled", "taken-down"] as const).map((s) => ({
+    value: s,
+    label: statusLabels[s],
+  })),
 ];
 const matches = (f: Filter, s: DisplayStatus) =>
   f === "all" || s === f || (f === "published" && s === "published-not-started");
@@ -29,7 +27,7 @@ export function CampaignList() {
     <Stack gap={16}>
       <Row>
         <h1>活動</h1>
-        <Link className="ui-button ui-button--primary" to="/admin/campaigns/new">新增活動</Link>
+        <ButtonLink variant="primary" to="/admin/campaigns/new">新增活動</ButtonLink>
       </Row>
       <Chips label="活動狀態" value={filter} onChange={setFilter} items={filters} />
       {list.error && <Alert tone="danger">{list.error}</Alert>}

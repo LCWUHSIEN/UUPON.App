@@ -8,7 +8,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import "./ui.css";
 
 /* 自寫的介面元件。頁面只使用這裡的元件，之後導入 Astryx 時主要替換這個資料夾。 */
@@ -34,7 +34,7 @@ export function Card({ children, to, featured, testId }: { children: ReactNode; 
   );
 }
 
-type ButtonVariant = "default" | "primary" | "danger";
+export type ButtonVariant = "default" | "primary" | "danger";
 export function Button({ variant = "default", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
   return <button type="button" {...props} className={`ui-button ui-button--${variant}`} />;
 }
@@ -50,8 +50,8 @@ export function Field({ label, children }: { label: string; children: ReactEleme
   );
 }
 
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className="ui-input" />;
+export function Input({ size: width, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "size"> & { size?: "sm" | "md" }) {
+  return <input {...props} className={`ui-input${width ? ` ui-input--${width}` : ""}`} />;
 }
 
 export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
@@ -92,8 +92,13 @@ export function Chips<T extends string>({ items, value, onChange, label }: {
   );
 }
 
-export function Alert({ tone, children }: { tone: "danger" | "warn" | "ok"; children: ReactNode }) {
-  return <div role={tone === "danger" ? "alert" : "status"} className={`ui-alert ui-alert--${tone}`}>{children}</div>;
+export function Alert({ tone, children, items }: { tone: "danger" | "warn" | "ok"; children: ReactNode; items?: string[] }) {
+  return (
+    <div role={tone === "danger" ? "alert" : "status"} className={`ui-alert ui-alert--${tone}`}>
+      {children}
+      {items && items.length > 0 && <BulletList items={items} />}
+    </div>
+  );
 }
 
 export function Table({ head, children }: { head: string[]; children: ReactNode }) {
@@ -107,4 +112,70 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
 
 export function Grid({ children }: { children: ReactNode }) {
   return <div className="ui-grid">{children}</div>;
+}
+
+export function ButtonLink({ to, children, variant = "default" }: { to: string; children: ReactNode; variant?: ButtonVariant }) {
+  return <Link className={`ui-button ui-button--${variant}`} to={to}>{children}</Link>;
+}
+
+export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="ui-checkbox">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> {label}
+    </label>
+  );
+}
+
+/** 一組欄位。disabled 時其中所有輸入元件都不能操作。 */
+export function Fieldset({ legend, disabled, children }: { legend?: string; disabled?: boolean; children: ReactNode }) {
+  return (
+    <fieldset className="ui-fieldset" disabled={disabled}>
+      {legend && <legend className="ui-muted">{legend}</legend>}
+      {children}
+    </fieldset>
+  );
+}
+
+export function BulletList({ items }: { items: string[] }) {
+  return <ul className="ui-list">{items.map((item, i) => <li key={i}>{item}</li>)}</ul>;
+}
+
+/* 版面 */
+
+export function TopBar({ children }: { children: ReactNode }) {
+  return <div className="ui-topbar">{children}</div>;
+}
+
+/** 頂端列上的小型輸入欄，標籤在前 */
+export function InlineField({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
+  const id = useId();
+  return (
+    <span className="ui-inline-field">
+      <label htmlFor={id}>{label}</label>
+      {cloneElement(children, { id })}
+    </span>
+  );
+}
+
+export function NavLinks({ label, links }: { label: string; links: { to: string; text: string; end?: boolean }[] }) {
+  return (
+    <nav className="ui-row" aria-label={label}>
+      {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end}>{l.text}</NavLink>)}
+    </nav>
+  );
+}
+
+export function PhoneLayout({ children, tabs }: { children: ReactNode; tabs: { to: string; text: string; end?: boolean }[] }) {
+  return (
+    <>
+      <main className="ui-phone">{children}</main>
+      <nav className="ui-tabbar" aria-label="會員端導覽">
+        {tabs.map((t) => <NavLink key={t.to} to={t.to} end={t.end}>{t.text}</NavLink>)}
+      </nav>
+    </>
+  );
+}
+
+export function WideLayout({ children }: { children: ReactNode }) {
+  return <main className="ui-wide">{children}</main>;
 }

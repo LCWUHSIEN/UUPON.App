@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, canEdit, displayStatus, isVisibleToMembers, type StoredStatus } from "./lifecycle";
+import { applyAction, availableActions, canEdit, canEditAs, displayStatus, isVisibleToMembers, type StoredStatus } from "./lifecycle";
 
 describe("活動狀態轉換", () => {
   it.each([
@@ -47,5 +47,22 @@ describe("會員端可見性與顯示狀態", () => {
 
   it.each(["draft", "pending", "cancelled", "taken-down"] as const)("%s 的活動在活動期間內也看不到", (status) => {
     expect(isVisibleToMembers({ status, ...period }, "2027-01-15")).toBe(false);
+  });
+});
+
+describe("角色可以做的事", () => {
+  it("點鑽人員可以修改草稿，但不能修改待審核的活動；審核者兩者都可以", () => {
+    expect(canEditAs("draft", "staff")).toBe(true);
+    expect(canEditAs("pending", "staff")).toBe(false);
+    expect(canEditAs("pending", "reviewer")).toBe(true);
+    expect(canEditAs("published", "reviewer")).toBe(false);
+  });
+
+  it("各角色在各狀態可以執行的動作", () => {
+    expect(availableActions("draft", "staff")).toEqual(["submit", "cancel"]);
+    expect(availableActions("pending", "staff")).toEqual(["cancel"]);
+    expect(availableActions("pending", "reviewer")).toEqual(["approve-and-publish", "return", "cancel"]);
+    expect(availableActions("published", "staff")).toEqual(["take-down"]);
+    expect(availableActions("taken-down", "reviewer")).toEqual([]);
   });
 });
