@@ -1,0 +1,81 @@
+import { randomUUID } from "node:crypto";
+import { CampaignError } from "./campaigns";
+import type { Db } from "./db";
+
+type Kind = "brand" | "product" | "audience" | "store";
+
+interface Spec {
+  table: string;
+  /** API 欄位 → 資料表欄位 */
+  columns: Record<string, string>;
+  json?: string[];
+  order: string;
+}
+
+const specs: Record<Kind, Spec> = {
+  brand: { table: "brands", columns: { name: "name", categoryId: "category_id", description: "description" }, order: "name" },
+  product: { table: "products", columns: { brandId: "brand_id", name: "name", description: "description" }, order: "brand_id, name" },
+  audience: { table: "audiences", columns: { name: "name", description: "description" }, order: "name" },
+  store: {
+    table: "stores",
+    columns: { brandId: "brand_id", name: "name", address: "address", lat: "lat", lng: "lng", hours: "hours" },
+    json: ["hours"],
+    order: "brand_id, name",
+  },
+};
+
+/** 點鑽管理端維護的品牌、產品或服務、目標客群與門市。 */
+export function createCatalog(db: Db) {
+  const toItem = (kind: Kind, row: Record<string, unknown>) => {
+    const spec = specs[kind];
+    const item: Record<string, unknown> = { id: row.id };
+    for (const [key, col] of Object.entries(spec.columns)) {
+      item[key] = spec.json?.includes(key) ? JSON.parse(row[col] as string) : row[col];
+    }
+    return item;
+  };
+  const values = (kind: Kind, data: Record<string, unknown>) =>
+    Object.keys(specs[kind].columns).map((key) =>
+      specs[kind].json?.includes(key) ? JSON.stringify(data[key]) : (data[key] ?? null),
+    );
+  const get = (kind: Kind, id: string) => {
+    const row = db.prepare(`SELECT * FROM ${specs[kind].table} WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
+    if (!row) throw new CampaignError(404, "找不到資料");
+    return toItem(kind, row);
+  };
+  const checkRefs = (data: Record<string, unknown>) => {
+    if ("brandId" in data && !db.prepare("SELECT 1 FROM brands WHERE id = ?").get(data.brandId)) {
+      throw new CampaignError(422, "找不到品牌");
+    }
+    if ("categoryId" in data && !db.prepare("SELECT 1 FROM categories WHERE id = ?").get(data.categoryId)) {
+      throw new CampaignError(422, "找不到品牌類別");
+    }
+  };
+
+  return {
+    categories: () => db.prepare("SELECT id, name FROM categories ORDER BY sort_order").all(),
+    list: (kind: Kind) =>
+      (db.prepare(`SELECT * FROM ${specs[kind].table} ORDER BY ${specs[kind].order}`).all() as Record<string, unknown>[]).map(
+        (r) => toItem(kind, r),
+      ),
+    create: (kind: Kind, data: Record<string, unknown>) => {
+      checkRefs(data);
+      const id = `${kind}-${randomUUID().slice(0, 8)}`;
+      const cols = Object.values(specs[kind].columns);
+      db.prepare(
+        `INSERT INTO ${specs[kind].table} (id, ${cols.join(", ")}) VALUES (?, ${cols.map(() => "?").join(", ")})`,
+      ).run(id, ...values(kind, data));
+      return get(kind, id);
+    },
+    update: (kind: Kind, id: string, data: Record<string, unknown>) => {
+      get(kind, id);
+      checkRefs(data);
+      const cols = Object.values(specs[kind].columns);
+      db.prepare(`UPDATE ${specs[kind].table} SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`).run(
+        ...values(kind, data),
+        id,
+      );
+      return get(kind, id);
+    },
+  };
+}

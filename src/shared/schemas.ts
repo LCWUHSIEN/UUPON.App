@@ -1,0 +1,55 @@
+import { z } from "zod";
+import { placements } from "./campaign";
+
+const optionalText = z.string().trim().nullable().transform((v) => (v === "" ? null : v));
+const optionalInt = z.number().int().nullable();
+
+/** 活動草稿的輸入格式。欄位可以留空，必要欄位留到審核時才檢查。 */
+export const campaignDraftSchema = z.object({
+  name: z.string().default(""),
+  brandId: optionalText.default(null),
+  storeIds: z.array(z.string()).default([]),
+  templateId: optionalText.default(null),
+  templateFields: z.record(z.string(), z.unknown()).default({}),
+  copy: z.string().default(""),
+  startDate: optionalText.pipe(z.iso.date().nullable()).default(null),
+  endDate: optionalText.pipe(z.iso.date().nullable()).default(null),
+  reward: optionalInt.default(null),
+  quota: optionalInt.default(null),
+  budget: optionalInt.default(null),
+  placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable().default(null),
+});
+
+export const actorSchema = z.string().trim().min(1, "請填寫操作者名稱");
+
+export const displayTimeSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "格式為 YYYY-MM-DDTHH:MM");
+
+const hoursOfDay = z
+  .object({ open: z.string().regex(/^\d{2}:\d{2}$/), close: z.string().regex(/^\d{2}:\d{2}$/) })
+  .nullable();
+
+export const brandSchema = z.object({
+  name: z.string().trim().min(1, "請填寫品牌名稱"),
+  categoryId: z.string().min(1, "請選擇品牌類別"),
+  description: z.string().default(""),
+});
+
+export const productSchema = z.object({
+  brandId: z.string().min(1, "請選擇品牌"),
+  name: z.string().trim().min(1, "請填寫名稱"),
+  description: z.string().default(""),
+});
+
+export const audienceSchema = z.object({
+  name: z.string().trim().min(1, "請填寫名稱"),
+  description: z.string().default(""),
+});
+
+export const storeSchema = z.object({
+  brandId: z.string().min(1, "請選擇品牌"),
+  name: z.string().trim().min(1, "請填寫門市名稱"),
+  address: z.string().trim().min(1, "請填寫地址"),
+  lat: z.number().min(-90).max(90).nullable().default(null),
+  lng: z.number().min(-180).max(180).nullable().default(null),
+  hours: z.array(hoursOfDay).length(7, "需要 7 天的營業時間"),
+});

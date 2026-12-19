@@ -1,0 +1,76 @@
+import type { Db } from "./db";
+
+type Hours = ({ open: string; close: string } | null)[];
+const everyDay = (open: string, close: string): Hours => Array.from({ length: 7 }, () => ({ open, close }));
+
+export const DEMO_DISPLAY_TIME = "2026-12-20T10:00";
+
+/** 清空並建立示範資料：虛構咖啡品牌、烘焙品牌及其門市。 */
+export function seedDemo(db: Db): void {
+  db.transaction(() => {
+    for (const table of [
+      "campaign_log",
+      "campaign_stores",
+      "campaigns",
+      "stores",
+      "products",
+      "audiences",
+      "brands",
+      "categories",
+      "settings",
+    ]) {
+      db.prepare(`DELETE FROM ${table}`).run();
+    }
+
+    db.prepare("INSERT INTO settings (key, value) VALUES ('display_time', ?)").run(DEMO_DISPLAY_TIME);
+
+    const category = db.prepare("INSERT INTO categories (id, name, sort_order) VALUES (?, ?, ?)");
+    [
+      ["coffee", "咖啡"],
+      ["dining", "餐飲"],
+      ["bakery", "烘焙甜點"],
+      ["drinks", "飲料"],
+      ["retail", "生活零售"],
+    ].forEach(([id, name], i) => category.run(id, name, i));
+
+    const brand = db.prepare("INSERT INTO brands (id, name, category_id, description) VALUES (?, ?, ?, ?)");
+    brand.run("brand-cloudbean", "雲豆咖啡", "coffee", "以淺焙單品與季節特調為主的虛構咖啡品牌，僅供展示。");
+    brand.run("brand-wheatfield", "麥穗烘焙所", "bakery", "主打天然酵母麵包的虛構烘焙品牌，僅供展示。");
+
+    const product = db.prepare("INSERT INTO products (id, brand_id, name, description) VALUES (?, ?, ?, ?)");
+    product.run("product-cloudbean-latte", "brand-cloudbean", "燕麥拿鐵", "以燕麥奶製作的招牌拿鐵");
+    product.run("product-cloudbean-beans", "brand-cloudbean", "季節單品豆", "每季更換的淺焙咖啡豆");
+    product.run("product-wheatfield-sourdough", "brand-wheatfield", "鄉村酸種麵包", "長時間發酵的酸種麵包");
+
+    const audience = db.prepare("INSERT INTO audiences (id, name, description) VALUES (?, ?, ?)");
+    audience.run("audience-office", "上班族咖啡愛好者", "平日早上購買外帶咖啡的上班族");
+    audience.run("audience-students", "學生族群", "重視優惠、常在下午時段消費");
+
+    const store = db.prepare(
+      "INSERT INTO stores (id, brand_id, name, address, lat, lng, hours) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    );
+    store.run("store-cloudbean-xinyi", "brand-cloudbean", "雲豆咖啡 信義店", "台北市信義區松仁路 100 號",
+      25.0375, 121.5683, JSON.stringify(everyDay("07:30", "20:00")));
+    const daanHours = everyDay("09:00", "18:00");
+    daanHours[1] = null; // 週一公休
+    store.run("store-cloudbean-daan", "brand-cloudbean", "雲豆咖啡 大安店", "台北市大安區復興南路一段 200 號",
+      25.0330, 121.5436, JSON.stringify(daanHours));
+    store.run("store-wheatfield-zhongshan", "brand-wheatfield", "麥穗烘焙所 中山店", "台北市中山區南京東路二段 50 號",
+      25.0522, 121.5320, JSON.stringify(everyDay("08:00", "21:00")));
+
+    // 一個已發布的烘焙活動，讓會員首頁與類別篩選有內容可看
+    const now = DEMO_DISPLAY_TIME;
+    db.prepare(
+      `INSERT INTO campaigns (id, status, name, brand_id, template_id, template_fields, copy, start_date, end_date,
+         reward, quota, budget, placement, created_at, updated_at)
+       VALUES ('campaign-wheatfield-demo', 'published', '酸種麵包品嚐問卷', 'brand-wheatfield', 'survey', ?, ?,
+         '2026-12-01', '2027-01-15', 30, 200, 6000, 'task-center-top', ?, ?)`,
+    ).run(JSON.stringify({ questions: ["你最常在什麼時段買麵包？"] }), "分享你的麵包喜好，完成送 30 點", now, now);
+    db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, ?)").run(
+      "campaign-wheatfield-demo",
+      "store-wheatfield-zhongshan",
+    );
+    db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, ?, ?, ?)").run(
+      "campaign-wheatfield-demo", now, "示範資料", "approve-and-publish", "由 seed 建立");
+  })();
+}

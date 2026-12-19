@@ -1,0 +1,202 @@
+import { randomUUID } from "node:crypto";
+import { reviewCampaign, type CampaignDraft, type Violation } from "../shared/campaign";
+import {
+  actionsRequiringReason,
+  applyAction,
+  canEdit,
+  displayStatus,
+  type CampaignAction,
+  type StoredStatus,
+} from "../shared/lifecycle";
+import type { Db } from "./db";
+import { getDisplayTime } from "./settings";
+
+interface CampaignRow {
+  id: string;
+  status: StoredStatus;
+  name: string;
+  brand_id: string | null;
+  template_id: string | null;
+  template_fields: string;
+  copy: string;
+  start_date: string | null;
+  end_date: string | null;
+  reward: number | null;
+  quota: number | null;
+  budget: number | null;
+  placement: CampaignDraft["placement"];
+  return_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Campaign extends CampaignDraft {
+  id: string;
+  status: StoredStatus;
+  returnReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export class CampaignError extends Error {
+  constructor(
+    readonly status: 404 | 409 | 422,
+    message: string,
+    readonly violations: Violation[] = [],
+  ) {
+    super(message);
+  }
+}
+
+const draftFields: (keyof CampaignDraft)[] = [
+  "name", "brandId", "storeIds", "templateId", "templateFields", "copy",
+  "startDate", "endDate", "reward", "quota", "budget", "placement",
+];
+
+const fieldLabels: Record<keyof CampaignDraft, string> = {
+  name: "活動名稱", brandId: "品牌", storeIds: "適用門市", templateId: "任務模板",
+  templateFields: "任務內容", copy: "活動文案", startDate: "開始日", endDate: "結束日",
+  reward: "獎勵點數", quota: "名額", budget: "預算", placement: "版位",
+};
+
+function toCampaign(db: Db, row: CampaignRow): Campaign {
+  const storeIds = (
+    db.prepare("SELECT store_id FROM campaign_stores WHERE campaign_id = ? ORDER BY store_id").all(row.id) as {
+      store_id: string;
+    }[]
+  ).map((r) => r.store_id);
+  return {
+    id: row.id,
+    status: row.status,
+    name: row.name,
+    brandId: row.brand_id,
+    storeIds,
+    templateId: row.template_id,
+    templateFields: JSON.parse(row.template_fields),
+    copy: row.copy,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    reward: row.reward,
+    quota: row.quota,
+    budget: row.budget,
+    placement: row.placement,
+    returnReason: row.return_reason,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function findCampaign(db: Db, id: string): Campaign {
+  const row = db.prepare("SELECT * FROM campaigns WHERE id = ?").get(id) as CampaignRow | undefined;
+  if (!row) throw new CampaignError(404, "找不到活動");
+  return toCampaign(db, row);
+}
+
+export function listCampaigns(db: Db): Campaign[] {
+  const rows = db.prepare("SELECT * FROM campaigns ORDER BY updated_at DESC, id").all() as CampaignRow[];
+  return rows.map((r) => toCampaign(db, r));
+}
+
+function brandStores(db: Db): Record<string, string[]> {
+  const map: Record<string, string[]> = {};
+  for (const r of db.prepare("SELECT id, brand_id FROM stores").all() as { id: string; brand_id: string }[]) {
+    (map[r.brand_id] ??= []).push(r.id);
+  }
+  return map;
+}
+
+export function reviewStored(db: Db, campaign: CampaignDraft): Violation[] {
+  return reviewCampaign(campaign, { today: getDisplayTime(db).slice(0, 10), brandStores: brandStores(db) });
+}
+
+function log(db: Db, campaignId: string, actor: string, action: string, detail = "") {
+  db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, ?, ?, ?)").run(
+    campaignId, getDisplayTime(db), actor, action, detail,
+  );
+}
+
+function writeFields(db: Db, id: string, draft: CampaignDraft) {
+  db.prepare(
+    `UPDATE campaigns SET name = ?, brand_id = ?, template_id = ?, template_fields = ?, copy = ?, start_date = ?,
+       end_date = ?, reward = ?, quota = ?, budget = ?, placement = ?, updated_at = ? WHERE id = ?`,
+  ).run(
+    draft.name, draft.brandId, draft.templateId, JSON.stringify(draft.templateFields), draft.copy,
+    draft.startDate, draft.endDate, draft.reward, draft.quota, draft.budget, draft.placement,
+    getDisplayTime(db), id,
+  );
+  db.prepare("DELETE FROM campaign_stores WHERE campaign_id = ?").run(id);
+  const insert = db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, ?)");
+  for (const storeId of new Set(draft.storeIds)) insert.run(id, storeId);
+}
+
+function checkReferences(db: Db, draft: CampaignDraft) {
+  if (draft.brandId && !db.prepare("SELECT 1 FROM brands WHERE id = ?").get(draft.brandId)) {
+    throw new CampaignError(422, "找不到品牌");
+  }
+  for (const storeId of draft.storeIds) {
+    if (!db.prepare("SELECT 1 FROM stores WHERE id = ?").get(storeId)) throw new CampaignError(422, "找不到門市");
+  }
+}
+
+export function createCampaign(db: Db, actor: string, draft: CampaignDraft): Campaign {
+  checkReferences(db, draft);
+  const id = randomUUID();
+  const now = getDisplayTime(db);
+  db.transaction(() => {
+    db.prepare("INSERT INTO campaigns (id, status, created_at, updated_at) VALUES (?, 'draft', ?, ?)").run(id, now, now);
+    writeFields(db, id, draft);
+    log(db, id, actor, "create");
+  })();
+  return findCampaign(db, id);
+}
+
+export function updateCampaign(db: Db, id: string, actor: string, draft: CampaignDraft): Campaign {
+  const before = findCampaign(db, id);
+  if (!canEdit(before.status)) throw new CampaignError(409, "只有草稿和待審核的活動可以修改");
+  checkReferences(db, draft);
+  const normalized = { ...draft, storeIds: [...new Set(draft.storeIds)].sort() };
+  const changed = draftFields.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(normalized[f]));
+  if (changed.length === 0) return before;
+  db.transaction(() => {
+    writeFields(db, id, normalized);
+    log(db, id, actor, "edit", `修改：${changed.map((f) => fieldLabels[f]).join("、")}`);
+  })();
+  return findCampaign(db, id);
+}
+
+export function performAction(db: Db, id: string, actor: string, action: CampaignAction, reason?: string): Campaign {
+  const campaign = findCampaign(db, id);
+  const result = applyAction(campaign.status, action);
+  if (!result.ok) throw new CampaignError(409, result.message);
+  const trimmed = reason?.trim() ?? "";
+  if (actionsRequiringReason.includes(action) && trimmed === "") throw new CampaignError(422, "請填寫原因");
+  if (action === "approve-and-publish") {
+    const violations = reviewStored(db, campaign);
+    if (violations.length > 0) throw new CampaignError(422, "未通過審核規則", violations);
+  }
+  db.transaction(() => {
+    db.prepare("UPDATE campaigns SET status = ?, return_reason = ?, updated_at = ? WHERE id = ?").run(
+      result.status,
+      action === "return" ? trimmed : action === "submit" ? null : campaign.returnReason,
+      getDisplayTime(db),
+      id,
+    );
+    log(db, id, actor, action, trimmed);
+  })();
+  return findCampaign(db, id);
+}
+
+export interface LogEntry {
+  at: string;
+  actor: string;
+  action: string;
+  detail: string;
+}
+
+export function campaignLog(db: Db, id: string): LogEntry[] {
+  return db.prepare("SELECT at, actor, action, detail FROM campaign_log WHERE campaign_id = ? ORDER BY id").all(id) as LogEntry[];
+}
+
+export function withDisplayStatus(db: Db, c: Campaign) {
+  return { ...c, displayStatus: displayStatus(c, getDisplayTime(db).slice(0, 10)) };
+}
