@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { placements } from "./campaign";
+import { DEFAULT_RADIUS_KM, radiusOptions, testLocations } from "./search";
 import { MAX_SURVEY_QUESTIONS } from "./templates";
 
 export const surveySubmissionSchema = z.strictObject({
@@ -67,4 +68,14 @@ export const storeSchema = z.object({
   lat: z.number().min(-90).max(90).nullable().default(null),
   lng: z.number().min(-180).max(180).nullable().default(null),
   hours: z.array(hoursOfDay).length(7, "需要 7 天的營業時間"),
+});
+
+const locationIds = testLocations.map((l) => l.id) as [string, ...string[]];
+
+export const searchQuerySchema = z.object({
+  q: z.string().trim().max(100, "關鍵字最多 100 個字").default(""),
+  location: z.enum(locationIds, { error: "不存在的測試位置" }).default("xinyi"),
+  radius: z.coerce.number()
+    .refine((r) => (radiusOptions as readonly number[]).includes(r), "不支援的搜尋範圍")
+    .default(DEFAULT_RADIUS_KM),
 });

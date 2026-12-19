@@ -15,6 +15,7 @@ import { StorePage } from "./member/StorePage";
 import { TaskCenter } from "./member/TaskCenter";
 import { TaskDetail } from "./member/TaskDetail";
 import { TicketDetail, TicketsPage } from "./member/TicketsPage";
+import { SearchPage } from "./member/SearchPage";
 
 export function App() {
   return (
@@ -33,6 +34,7 @@ export function App() {
         <Route path="points" element={<PointsPage />} />
         <Route path="rewards" element={<RedemptionCatalog />} />
         <Route path="rewards/:id" element={<RedemptionConfirm />} />
+        <Route path="search" element={<SearchPage />} />
         <Route path="tickets" element={<TicketsPage />} />
         <Route path="tickets/:id" element={<TicketDetail />} />
         <Route path="brands" element={<BrandDirectory />} />

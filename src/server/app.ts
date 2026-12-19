@@ -10,6 +10,7 @@ import {
   displayTimeSchema,
   productSchema,
   redemptionRequestSchema,
+  searchQuerySchema,
   storeSchema,
   surveySubmissionSchema,
 } from "../shared/schemas";
@@ -31,7 +32,9 @@ import { DEMO_MEMBER_ID } from "./members";
 import { brandDirectory, brandPage, memberHome, storePage } from "./member";
 import { memberPoints, pointBalance } from "./points";
 import { adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, redemptionItems } from "./redemptions";
+import { memberSearch } from "./search";
 import { getDisplayTime, setDisplayTime } from "./settings";
+import { radiusOptions, testLocations } from "../shared/search";
 import { campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
 const campaignWriteSchema = z.object({ actor: actorSchema, draft: campaignDraftSchema });
@@ -133,6 +136,15 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
     featuredRedemptionItems: redemptionItems(db, c.req.query("category"), true),
   }));
   app.get("/member/points", (c) => c.json(memberPoints(db, memberId)));
+  app.get("/member/search/options", (c) => c.json({
+    locations: testLocations.map(({ id, name }) => ({ id, name })),
+    radiusOptions,
+  }));
+  app.get("/member/search", (c) => {
+    const parsed = searchQuerySchema.safeParse(c.req.query());
+    if (!parsed.success) throw new HttpError(422, parsed.error.issues.map((i) => i.message).join("；"));
+    return c.json(memberSearch(db, memberId, parsed.data));
+  });
   app.get("/member/redemption-items", (c) => c.json({ items: redemptionItems(db, c.req.query("category")) }));
   app.get("/member/redemption-items/:id", (c) => c.json(memberRedemptionItem(db, memberId, c.req.param("id"))));
   app.post("/member/redemptions", async (c) => {
