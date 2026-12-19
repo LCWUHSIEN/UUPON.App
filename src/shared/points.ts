@@ -6,6 +6,7 @@ export interface PointTransaction {
   campaignName: string | null;
   sourceKind: string;
   sourceId: string;
+  sourceLabel?: string | null;
   delta: number;
   at: string;
 }

@@ -24,6 +24,7 @@ function AdminTopBar({ onDisplayTimeChange }: { onDisplayTimeChange: () => void 
           links={[
             { to: "/admin", text: "活動", end: true },
             { to: "/admin/catalog", text: "品牌與門市" },
+            { to: "/admin/redemptions", text: "兌換紀錄" },
             { to: "/", text: "前往會員端" },
           ]}
         />
