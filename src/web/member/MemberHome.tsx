@@ -10,7 +10,7 @@ export function MemberHome() {
   const [category, setCategory] = useState("");
   const categories = useLoad(() => api<{ categories: Category[] }>("/categories"), []);
   const home = useLoad(
-    () => api<{ campaigns: MemberCampaign[] }>(`/member/home${category ? `?category=${category}` : ""}`),
+    () => api<{ balance: number; campaigns: MemberCampaign[] }>(`/member/home${category ? `?category=${category}` : ""}`),
     [category],
   );
   const featured = home.data?.campaigns.filter((c) => c.placement === "home-featured") ?? [];
@@ -18,6 +18,7 @@ export function MemberHome() {
   return (
     <Stack gap={16}>
       <h1>UUPON</h1>
+      {home.data && <Link to="/points">點數餘額 {home.data.balance} 點</Link>}
       <Chips
         label="品牌類別"
         value={category}

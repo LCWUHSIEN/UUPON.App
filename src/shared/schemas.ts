@@ -1,5 +1,13 @@
 import { z } from "zod";
 import { placements } from "./campaign";
+import { MAX_SURVEY_QUESTIONS } from "./templates";
+
+export const surveySubmissionSchema = z.strictObject({
+  answers: z.array(z.strictObject({
+    questionIndex: z.number().int().min(0).max(MAX_SURVEY_QUESTIONS - 1),
+    optionId: z.string().trim().min(1).max(32),
+  })).max(MAX_SURVEY_QUESTIONS),
+});
 
 const optionalText = z.string().trim().nullable().transform((v) => (v === "" ? null : v));
 const optionalInt = z.number().int().nullable();

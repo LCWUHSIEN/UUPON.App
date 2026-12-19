@@ -10,6 +10,7 @@ import {
   displayTimeSchema,
   productSchema,
   storeSchema,
+  surveySubmissionSchema,
 } from "../shared/schemas";
 import { taskTemplates } from "../shared/templates";
 import {
@@ -25,8 +26,11 @@ import {
 import { createCatalog } from "./catalog";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
+import { DEMO_MEMBER_ID } from "./members";
 import { brandDirectory, brandPage, memberHome, storePage } from "./member";
+import { memberPoints, pointBalance } from "./points";
 import { getDisplayTime, setDisplayTime } from "./settings";
+import { campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
 const campaignWriteSchema = z.object({ actor: actorSchema, draft: campaignDraftSchema });
 const actionSchema = z.object({
@@ -44,7 +48,7 @@ async function parse<T extends z.ZodType>(c: Context, schema: T): Promise<z.infe
   return result.data;
 }
 
-export function createApp(db: Db) {
+export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
   const app = new Hono().basePath("/api");
   const catalog = createCatalog(db);
 
@@ -66,7 +70,7 @@ export function createApp(db: Db) {
   app.get("/categories", (c) => c.json({ categories: catalog.categories() }));
   app.get("/templates", (c) =>
     c.json({
-      templates: Object.values(taskTemplates).map(({ checkFields: _, ...t }) => t),
+      templates: Object.values(taskTemplates).map(({ checkFields: _, survey: _survey, ...t }) => t),
       placements: Object.entries(placements).map(([id, name]) => ({ id, name })),
     }),
   );
@@ -116,8 +120,21 @@ export function createApp(db: Db) {
     return c.json(detail(c.req.param("id")));
   });
 
+  app.get("/admin/campaigns/:id/task-records", (c) => c.json(campaignTaskRecords(db, c.req.param("id"))));
+
   // 會員端
-  app.get("/member/home", (c) => c.json(memberHome(db, c.req.query("category"))));
+  app.get("/member/home", (c) => c.json({
+    ...memberHome(db, c.req.query("category")),
+    balance: pointBalance(db, memberId),
+  }));
+  app.get("/member/points", (c) => c.json(memberPoints(db, memberId)));
+  app.get("/member/tasks/:id", (c) => c.json(memberTask(db, memberId, c.req.param("id"))));
+  app.post("/member/tasks/:id/survey", async (c) => {
+    const body = await c.req.json().catch(() => { throw new HttpError(422, "請提交有效的 JSON"); });
+    const parsed = surveySubmissionSchema.safeParse(body);
+    const result = submitSurvey(db, memberId, c.req.param("id"), parsed.success ? parsed.data.answers : null);
+    return c.json(result, 201);
+  });
   app.get("/member/brands", (c) => c.json({ brands: brandDirectory(db, c.req.query("category")) }));
   app.get("/member/brands/:id", (c) => {
     const page = brandPage(db, c.req.param("id"));

@@ -1,0 +1,83 @@
+import type { CampaignDraft } from "./campaign";
+import { isVisibleToMembers, type StoredStatus } from "./lifecycle";
+import type { PointGrantRecord, PointTransaction } from "./points";
+import { getTaskTemplate, type SurveyQuestion } from "./templates";
+
+type GrantCampaign = Pick<CampaignDraft, "startDate" | "endDate" | "templateId" | "templateFields" | "reward" | "quota" | "budget"> & {
+  status: StoredStatus;
+};
+
+export interface GrantUsage {
+  claimed: boolean;
+  issuedCount: number;
+  issuedPoints: number;
+}
+
+export const taskDecisionLabels = {
+  eligible: "可參與",
+  inactive: "活動不在有效期間或已停止",
+  "unsupported-task": "此活動不提供品牌問卷",
+  "invalid-task": "活動任務設定不完整",
+  "already-claimed": "已領取點數",
+  "quota-exhausted": "活動名額已用盡",
+  "budget-insufficient": "活動剩餘預算不足",
+  "invalid-answers": "請為每題選擇有效的模擬答案",
+} as const;
+
+export type TaskDecision = keyof typeof taskDecisionLabels;
+export type TaskRejection = Exclude<TaskDecision, "eligible">;
+export type TaskEligibility = Exclude<TaskDecision, "invalid-answers">;
+
+export function taskGrantEligibility(campaign: GrantCampaign, today: string, usage: GrantUsage): TaskEligibility {
+  if (!isVisibleToMembers(campaign, today)) return "inactive";
+  const template = getTaskTemplate(campaign.templateId);
+  const { reward, quota, budget } = campaign;
+  if (!template || template.checkFields(campaign.templateFields).length > 0
+    || reward === null || !Number.isSafeInteger(reward) || reward < template.minReward || reward > template.maxReward
+    || quota === null || !Number.isSafeInteger(quota) || quota < 1
+    || budget === null || !Number.isSafeInteger(budget) || budget < 1) return "invalid-task";
+  if (usage.claimed) return "already-claimed";
+  if (usage.issuedCount >= quota) return "quota-exhausted";
+  if (reward > budget - usage.issuedPoints) return "budget-insufficient";
+  return "eligible";
+}
+
+export function surveyEligibility(campaign: GrantCampaign, today: string, usage: GrantUsage): TaskEligibility {
+  if (!getTaskTemplate(campaign.templateId)?.survey) {
+    return isVisibleToMembers(campaign, today) ? "unsupported-task" : "inactive";
+  }
+  return taskGrantEligibility(campaign, today, usage);
+}
+
+export interface TaskDetail {
+  name: string;
+  copy: string;
+  startDate: string | null;
+  endDate: string | null;
+  reward: number | null;
+  requirement: string;
+  questions: SurveyQuestion[];
+  eligibility: TaskEligibility;
+  progress: "not-started" | "completed";
+}
+
+export interface SurveyCompletion {
+  progress: "completed";
+  balance: number;
+  transaction: PointTransaction;
+}
+
+export interface VerificationRecord {
+  id: number;
+  memberId: string;
+  templateId: string | null;
+  result: "passed" | "rejected";
+  reason: TaskRejection | null;
+  displayTime: string;
+  at: string;
+}
+
+export interface CampaignTaskRecords {
+  verifications: VerificationRecord[];
+  grants: PointGrantRecord[];
+}

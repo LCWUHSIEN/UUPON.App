@@ -12,6 +12,11 @@ export function openDatabase(filename: string): Db {
   const db = new Database(filename);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
+  migrateDatabase(db);
+  return db;
+}
+
+export function migrateDatabase(db: Db): void {
   const files = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
   const current = db.pragma("user_version", { simple: true }) as number;
   files.slice(current).forEach((file, i) => {
@@ -20,5 +25,4 @@ export function openDatabase(filename: string): Db {
       db.pragma(`user_version = ${current + i + 1}`);
     })();
   });
-  return db;
 }

@@ -79,5 +79,5 @@ export function displayStatus(c: Timed, today: string): DisplayStatus {
 }
 
 export function isVisibleToMembers(c: Timed, today: string): boolean {
-  return displayStatus(c, today) === "published";
+  return Boolean(c.startDate && c.endDate && displayStatus(c, today) === "published");
 }

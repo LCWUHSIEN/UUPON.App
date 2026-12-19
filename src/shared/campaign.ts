@@ -1,4 +1,4 @@
-import { taskTemplates } from "./templates";
+import { getTaskTemplate } from "./templates";
 
 export const placements = {
   "home-featured": "首頁精選",
@@ -82,7 +82,7 @@ export function reviewCampaign(draft: CampaignDraft, ctx: ReviewContext): Violat
     }
   }
 
-  const template = draft.templateId ? taskTemplates[draft.templateId] : undefined;
+  const template = getTaskTemplate(draft.templateId);
   if (draft.templateId && !template) add("unknown-template", "不存在的任務模板");
   if (template) {
     for (const message of template.checkFields(draft.templateFields)) add("template-violation", message);

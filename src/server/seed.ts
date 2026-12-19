@@ -1,4 +1,5 @@
 import type { Db } from "./db";
+import { DEMO_MEMBER_ID } from "./members";
 import { wallClock } from "./settings";
 
 type Hours = ({ open: string; close: string } | null)[];
@@ -10,6 +11,10 @@ export const DEMO_DISPLAY_TIME = "2026-12-20T10:00";
 export function seedDemo(db: Db): void {
   db.transaction(() => {
     for (const table of [
+      "point_transactions",
+      "task_verifications",
+      "survey_responses",
+      "members",
       "campaign_log",
       "campaign_stores",
       "campaigns",
@@ -22,6 +27,7 @@ export function seedDemo(db: Db): void {
       db.prepare(`DELETE FROM ${table}`).run();
     }
 
+    db.prepare("INSERT INTO members (id) VALUES (?)").run(DEMO_MEMBER_ID);
     db.prepare("INSERT INTO settings (key, value) VALUES ('display_time', ?)").run(DEMO_DISPLAY_TIME);
 
     const brand = db.prepare("INSERT INTO brands (id, name, category_id, description) VALUES (?, ?, ?, ?)");
@@ -49,19 +55,28 @@ export function seedDemo(db: Db): void {
     store.run("store-wheatfield-zhongshan", "brand-wheatfield", "麥穗烘焙所 中山店", "台北市中山區南京東路二段 50 號",
       25.0522, 121.5320, JSON.stringify(everyDay("08:00", "21:00")));
 
-    // 一個已發布的烘焙活動，讓會員首頁與類別篩選有內容可看
+    // 保留已發布的烘焙活動，並提供雲豆咖啡草稿走完整送審及累點流程。
     const now = wallClock();
-    db.prepare(
+    const campaign = db.prepare(
       `INSERT INTO campaigns (id, status, name, brand_id, template_id, template_fields, copy, start_date, end_date,
          reward, quota, budget, placement, created_at, updated_at)
-       VALUES ('campaign-wheatfield-demo', 'published', '酸種麵包品嚐問卷', 'brand-wheatfield', 'survey', ?, ?,
-         '2026-12-01', '2027-01-15', 30, 200, 6000, 'task-center-top', ?, ?)`,
-    ).run(JSON.stringify({ questions: ["你最常在什麼時段買麵包？"] }), "分享你的麵包喜好，完成送 30 點", now, now);
-    db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, ?)").run(
-      "campaign-wheatfield-demo",
-      "store-wheatfield-zhongshan",
+       VALUES (?, ?, ?, ?, 'survey', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
-    db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, ?, ?, ?)").run(
-      "campaign-wheatfield-demo", now, "示範資料", "approve-and-publish", "由 seed 建立");
+    campaign.run(
+      "campaign-wheatfield-demo", "published", "酸種麵包品嚐問卷", "brand-wheatfield",
+      JSON.stringify({ questions: ["你想試吃酸種麵包嗎？"] }), "分享你的試吃意願，完成送 30 點",
+      "2026-12-01", "2027-01-15", 30, 200, 6000, "task-center-top", now, now,
+    );
+    campaign.run(
+      "campaign-cloudbean-survey", "draft", "雲豆咖啡新品問卷", "brand-cloudbean",
+      JSON.stringify({ questions: ["你想試喝季節新品嗎？"] }), "完成問卷送 50 點",
+      "2026-12-20", "2027-01-01", 50, 10, 500, "home-featured", now, now,
+    );
+    const linkStore = db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, ?)");
+    linkStore.run("campaign-wheatfield-demo", "store-wheatfield-zhongshan");
+    linkStore.run("campaign-cloudbean-survey", "store-cloudbean-xinyi");
+    const log = db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, ?, ?, ?)");
+    log.run("campaign-wheatfield-demo", now, "示範資料", "approve-and-publish", "由 seed 建立");
+    log.run("campaign-cloudbean-survey", now, "示範資料", "create", "由 seed 建立");
   })();
 }

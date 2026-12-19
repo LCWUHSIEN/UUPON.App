@@ -1,0 +1,54 @@
+import { randomUUID } from "node:crypto";
+import { TASK_GRANT_SOURCE, type PointGrantRecord, type PointSummary, type PointTransaction } from "../shared/points";
+import type { GrantUsage } from "../shared/task-verification";
+import type { Db } from "./db";
+
+export function pointBalance(db: Db, memberId: string): number {
+  return db.prepare(
+    "SELECT COALESCE(SUM(delta), 0) FROM point_transactions WHERE member_id = ?",
+  ).pluck().get(memberId) as number;
+}
+
+export function memberPoints(db: Db, memberId: string): PointSummary {
+  return db.transaction(() => {
+    const transactions = db.prepare(
+      `SELECT p.id, p.campaign_id AS campaignId, c.name AS campaignName, p.source_kind AS sourceKind,
+              p.source_id AS sourceId, p.delta, p.at
+       FROM point_transactions p LEFT JOIN campaigns c ON c.id = p.campaign_id
+       WHERE p.member_id = ? ORDER BY p.at DESC, p.id DESC`,
+    ).all(memberId) as PointTransaction[];
+    return { balance: pointBalance(db, memberId), transactions };
+  })();
+}
+
+export function grantUsage(db: Db, memberId: string, campaignId: string): GrantUsage {
+  const row = db.prepare(
+    `SELECT COUNT(*) AS issuedCount, COALESCE(SUM(delta), 0) AS issuedPoints,
+            COALESCE(MAX(member_id = ?), 0) AS claimed
+     FROM point_transactions WHERE campaign_id = ? AND source_kind = '${TASK_GRANT_SOURCE}'`,
+  ).get(memberId, campaignId) as { issuedCount: number; issuedPoints: number; claimed: number };
+  return { ...row, claimed: row.claimed === 1 };
+}
+
+interface PointEntry extends Omit<PointTransaction, "id" | "campaignName"> {
+  memberId: string;
+  verificationId?: number;
+}
+
+/** 由呼叫端在同一筆交易內驗證資格並寫入相關資料。 */
+export function appendPointTransaction(db: Db, entry: PointEntry): string {
+  const id = randomUUID();
+  db.prepare(
+    `INSERT INTO point_transactions (id, member_id, campaign_id, verification_id, source_kind, source_id, delta, at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, entry.memberId, entry.campaignId, entry.verificationId ?? null,
+    entry.sourceKind, entry.sourceId, entry.delta, entry.at);
+  return id;
+}
+
+export function campaignGrants(db: Db, campaignId: string): PointGrantRecord[] {
+  return db.prepare(
+    `SELECT id, member_id AS memberId, verification_id AS verificationId, delta, at
+     FROM point_transactions WHERE campaign_id = ? AND source_kind = '${TASK_GRANT_SOURCE}' ORDER BY at, id`,
+  ).all(campaignId) as PointGrantRecord[];
+}

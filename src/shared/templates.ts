@@ -5,6 +5,28 @@ export interface TemplateField {
   kind: "lines" | "number";
 }
 
+export interface SurveyAnswer {
+  questionIndex: number;
+  optionId: string;
+}
+
+export interface SurveyQuestion {
+  index: number;
+  text: string;
+  options: readonly { value: string; label: string }[];
+}
+
+export interface SurveyResponse {
+  questions: string[];
+  answers: string[];
+}
+
+interface SurveyTemplate {
+  requirement: string;
+  questions(fields: Record<string, unknown>): SurveyQuestion[];
+  verify(fields: Record<string, unknown>, answers: SurveyAnswer[]): SurveyResponse | null;
+}
+
 /** 任務模板：任務的種類。新增種類 = 新增一筆登記，點鑽管理端只能從登記表中選擇。 */
 export interface TaskTemplate {
   id: string;
@@ -16,9 +38,22 @@ export interface TaskTemplate {
   fields: TemplateField[];
   /** 模板專屬欄位的檢查，回傳違規訊息 */
   checkFields(fields: Record<string, unknown>): string[];
+  survey?: SurveyTemplate;
 }
 
-const MAX_QUESTIONS = 10;
+export const MAX_SURVEY_QUESTIONS = 10;
+const surveyOptions = [
+  { value: "interested", label: "我會想試試看" },
+  { value: "unsure", label: "我想再了解" },
+  { value: "not-interested", label: "目前沒有興趣" },
+] as const;
+
+function surveyQuestions(fields: Record<string, unknown>): string[] {
+  const raw: unknown[] = Array.isArray(fields.questions) ? fields.questions : [];
+  return raw.filter((question): question is string => typeof question === "string")
+    .map((question) => question.trim())
+    .filter(Boolean);
+}
 
 const survey: TaskTemplate = {
   id: "survey",
@@ -26,13 +61,28 @@ const survey: TaskTemplate = {
   maxDays: 90,
   minReward: 1,
   maxReward: 200,
-  fields: [{ key: "questions", label: `問卷題目（一行一題，最多 ${MAX_QUESTIONS} 題）`, kind: "lines" }],
+  fields: [{ key: "questions", label: `問卷題目（一行一題，最多 ${MAX_SURVEY_QUESTIONS} 題）`, kind: "lines" }],
   checkFields(fields) {
-    const raw = Array.isArray(fields.questions) ? fields.questions : [];
-    const questions = raw.filter((q) => typeof q === "string" && q.trim() !== "");
+    const questions = surveyQuestions(fields);
     if (questions.length === 0) return ["品牌問卷至少要有 1 題"];
-    if (questions.length > MAX_QUESTIONS) return [`品牌問卷最多 ${MAX_QUESTIONS} 題`];
+    if (questions.length > MAX_SURVEY_QUESTIONS) return [`品牌問卷最多 ${MAX_SURVEY_QUESTIONS} 題`];
     return [];
+  },
+  survey: {
+    requirement: "每題選擇一個模擬答案。",
+    questions: (fields) => surveyQuestions(fields).map((text, index) => ({ index, text, options: surveyOptions })),
+    verify(fields, answers) {
+      const questions = surveyQuestions(fields);
+      if (questions.length === 0 || questions.length > MAX_SURVEY_QUESTIONS || answers.length !== questions.length) return null;
+      const byQuestion = new Map(answers.map(({ questionIndex, optionId }) => [questionIndex, optionId]));
+      const labels: string[] = [];
+      for (const index of questions.keys()) {
+        const option = surveyOptions.find(({ value }) => value === byQuestion.get(index));
+        if (!option) return null;
+        labels.push(option.label);
+      }
+      return { questions, answers: labels };
+    },
   },
 };
 
@@ -53,3 +103,7 @@ const purchase: TaskTemplate = {
 };
 
 export const taskTemplates: Record<string, TaskTemplate> = { survey, purchase };
+
+export function getTaskTemplate(id: string | null): TaskTemplate | undefined {
+  return id && Object.hasOwn(taskTemplates, id) ? taskTemplates[id] : undefined;
+}

@@ -1,0 +1,47 @@
+import { taskDecisionLabels, type CampaignTaskRecords } from "../../shared/task-verification";
+import { api } from "../api";
+import { Alert, Card, Muted, Stack, Table } from "../ui";
+import { useLoad } from "../useLoad";
+
+export function TaskRecords({ campaignId }: { campaignId: string }) {
+  const records = useLoad(() => api<CampaignTaskRecords>(`/admin/campaigns/${encodeURIComponent(campaignId)}/task-records`), [campaignId]);
+  if (records.error) return <Alert tone="danger">{records.error}</Alert>;
+  if (!records.data) return <Muted>載入任務驗證及發點紀錄中…</Muted>;
+
+  const { verifications, grants } = records.data;
+  return (
+    <Stack>
+      <Card>
+        <h2>任務驗證紀錄</h2>
+        {verifications.length === 0 ? <Muted>目前沒有任務驗證紀錄。</Muted> : (
+          <Table head={["驗證編號", "時間", "模擬會員", "結果", "原因"]}>
+            {verifications.map(({ id, at, memberId, result, reason }) => (
+              <tr key={id}>
+                <td>{id}</td>
+                <td>{at.replace("T", " ")}</td>
+                <td>{memberId}</td>
+                <td>{result === "passed" ? "通過" : "未通過"}</td>
+                <td>{reason ? taskDecisionLabels[reason] : "—"}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
+      <Card>
+        <h2>發點紀錄</h2>
+        {grants.length === 0 ? <Muted>目前沒有發點紀錄。</Muted> : (
+          <Table head={["時間", "模擬會員", "點數", "驗證編號"]}>
+            {grants.map(({ id, at, memberId, delta, verificationId }) => (
+              <tr key={id}>
+                <td>{at.replace("T", " ")}</td>
+                <td>{memberId}</td>
+                <td>+{delta} 點</td>
+                <td>{verificationId ?? "—"}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
+    </Stack>
+  );
+}
