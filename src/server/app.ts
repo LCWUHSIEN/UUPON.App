@@ -26,9 +26,9 @@ import {
 import { createCatalog } from "./catalog";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
+import { DEMO_MEMBER_ID } from "./members";
 import { brandDirectory, brandPage, memberHome, storePage } from "./member";
 import { memberPoints, pointBalance } from "./points";
-import { DEMO_MEMBER_ID } from "./seed";
 import { getDisplayTime, setDisplayTime } from "./settings";
 import { campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 

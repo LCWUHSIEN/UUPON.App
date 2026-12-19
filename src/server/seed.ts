@@ -1,10 +1,10 @@
 import type { Db } from "./db";
+import { DEMO_MEMBER_ID } from "./members";
 import { wallClock } from "./settings";
 
 type Hours = ({ open: string; close: string } | null)[];
 const everyDay = (open: string, close: string): Hours => Array.from({ length: 7 }, () => ({ open, close }));
 
-export const DEMO_MEMBER_ID = "demo-member";
 export const DEMO_DISPLAY_TIME = "2026-12-20T10:00";
 
 /** 清空並建立示範資料：虛構咖啡品牌、烘焙品牌及其門市。品牌類別由 migration 建立。 */

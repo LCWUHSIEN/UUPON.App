@@ -19,10 +19,10 @@
 
 ## Migration、點數交易與文件
 
-- [Migration 003](src/server/migrations/003_task_verifications_and_points.sql) 新增 `members`、`survey_responses`、`task_verifications`、`point_transactions`，保留 001、002。升級現有 v2 時建立固定展示會員，保留原始活動、模板、紀錄與展示時間。Seed 可重建原有麥穗烘焙情境，另外提供可送審的雲豆咖啡新品問卷草稿。
+- [Migration 003](../../../src/server/migrations/003_task_verifications_and_points.sql) 新增 `members`、`survey_responses`、`task_verifications`、`point_transactions`，保留 001、002。升級現有 v2 時建立固定展示會員，保留原始活動、模板、紀錄與展示時間。Seed 可重建原有麥穗烘焙情境，另外提供可送審的雲豆咖啡新品問卷草稿。
 - 有效回覆只保存回覆 ID、活動、題目快照、模擬回答與實際時間。會員與回覆之間的關聯保存在驗證紀錄，資料表外鍵可供原始流程稽核。#9 的資料來源可直接按活動查有效回覆，無需和會員識別資料連接。
 - `task-grant` 部分唯一索引保障每會員每活動最多一筆發點，`source_kind + source_id` 保護異動來源不重複。發點交易取得 SQLite 寫入鎖後重查資格、領取、名額與預算。成功才寫回覆、驗證及發點三筆相關資料。寫入失敗整筆回滾，業務拒絕只提交驗證紀錄。
-- [ADR 0003](docs/adr/0003-point-ledger-and-task-grants.md) 說明台帳餘額、交易一致性及共用方式。[詞彙表](GLOSSARY.md) 記錄任務驗證、發點、台帳、餘額及點數取得紀錄。[#3 與 #11 技術交接](docs/mvp02-points-handoff.md) 提供共用函式、交易界線、來源與去重契約。
+- [ADR 0003](../../../docs/adr/0003-point-ledger-and-task-grants.md) 說明台帳餘額、交易一致性及共用方式。[詞彙表](../../../GLOSSARY.md) 記錄任務驗證、發點、台帳、餘額及點數取得紀錄。[#3 與 #11 技術交接](../../../docs/mvp02-points-handoff.md) 提供共用函式、交易界線、來源與去重契約。
 
 ## API 契約
 
@@ -51,7 +51,7 @@
 | `npm run e2e -- --config cloud-playwright.config.ts` | 隔離拷貝用系統 Chromium 156.0.8078.79，3 項全數通過，12.2 秒。 |
 | `npm run build` | 通過，產物在隔離拷貝。 |
 
-測試環境為 Node.js v24.22.3、npm 11.19.1。系統 Chromium、另建的測試設定與 SQLite 檔案都用於隔離測試。驗收截圖涵蓋 [任務完成](docs/evidence/mvp-02/1-task-completed.png)、[會員點數取得紀錄](docs/evidence/mvp-02/2-member-points.png)及[點鑽管理端紀錄](docs/evidence/mvp-02/3-admin-records.png)。 [完整測試紀錄](../TEST-RESULTS.md)
+測試環境為 Node.js v24.22.3、npm 11.19.1。系統 Chromium、另建的測試設定與 SQLite 檔案都用於隔離測試。驗收截圖涵蓋 [任務完成](1-task-completed.png)、[會員點數取得紀錄](2-member-points.png)及[點鑽管理端紀錄](3-admin-records.png)。 [PR 測試紀錄](https://github.com/LCWUHSIEN/UUPON.App/pull/13)
 
 ## 變更檔案
 
@@ -62,11 +62,11 @@
 | 會員端 | `src/web/App.tsx`、`member/CampaignCard.tsx`、`member/TaskCenter.tsx`、`member/MemberHome.tsx`、`member/TaskDetail.tsx`、`member/PointsPage.tsx` |
 | 點鑽管理端與 UI | `src/web/admin/CampaignEditor.tsx`、`admin/TaskRecords.tsx`、`ui/index.tsx` |
 | 測試與證據 | `src/shared/campaign.test.ts`、`src/shared/task-verification.test.ts`、`src/server/app.test.ts`、`e2e/publish-campaign.spec.ts`、`e2e/survey-points.spec.ts`、`docs/evidence/mvp-02/` 三張截圖 |
-| 文件 | `MVP02-RESULTS.md`、`GLOSSARY.md`、`docs/adr/0003-point-ledger-and-task-grants.md`、`docs/mvp02-points-handoff.md` |
+| 文件 | `docs/evidence/mvp-02/MVP02-RESULTS.md`、`GLOSSARY.md`、`docs/adr/0003-point-ledger-and-task-grants.md`、`docs/mvp02-points-handoff.md` |
 
 ## 已知限制與交付狀態
 
 - 展示採固定單一模擬會員與三個固定選項「我會想試試看」、「我想再了解」、「目前沒有興趣」。這三項只適用於試用意願類題目，無法表達品項、時段或自由文字回覆。會員端沒有登入或角色權限系統，測試可由伺服器注入第二位模擬會員。既有活動已發布後，資格以活動期間、模板、領取狀態、名額與預算判定。
 - #1 的審核會先限制 `獎勵 × 名額 ≤ 預算`。預算單獨不足使用合成中間狀態驗證，正常的固定獎勵活動多由名額先達上限。
 - 本次的會員頁驗收為餘額及取得紀錄。台帳契約已支援負點數，兌券、指定消費與問卷摘要的完整流程由各議題接續。
-- 本地分支及交付檔案送交 GPT 驗收，GitHub Issue #2 仍開啟。完整差異以最新 `main` 為基準，涵蓋本次實作、文件、測試與截圖。已審核的前置盤點文件保存在原路徑。 [完整差異](../MVP02-IMPLEMENT-R2.diff) · [PR 說明草稿](../PR-DRAFT.md) · [接續開發通知草稿](../FOLLOWUP-NOTICES.md)
+- 本地分支及交付檔案送交 GPT 驗收，GitHub Issue #2 仍開啟。完整差異以最新 `main` 為基準，涵蓋本次實作、文件、測試與截圖。已審核的前置盤點文件保存在同一目錄。 [完整差異](https://github.com/LCWUHSIEN/UUPON.App/pull/13/files) · [PR 說明](https://github.com/LCWUHSIEN/UUPON.App/pull/13) · [接續開發交接](../../mvp02-points-handoff.md)

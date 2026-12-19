@@ -1,6 +1,6 @@
 # MVP 02 點數台帳技術交接
 
-適用於 #3 兌券扣點與 #11 指定消費發點。以 migration 003 的資料表及查詢規格為準。 [ADR 0003](adr/0003-point-ledger-and-task-grants.md)
+適用於 #3 兌券扣點與 #11 指定消費發點。以 migration 003 的資料表及查詢規格為準。 [ADR 0003](adr/0003-point-ledger-and-task-grants.md) · [前置盤點](evidence/mvp-02/MVP02-PREFLIGHT.md) · [驗收報告](evidence/mvp-02/MVP02-RESULTS.md)
 
 ## 共用介面
 

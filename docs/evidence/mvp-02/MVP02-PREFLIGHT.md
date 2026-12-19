@@ -12,7 +12,7 @@
 | 遠端 | `git ls-remote` 確認預設分支為 `main`，遠端 `main` 與本地 `HEAD` 同 SHA |
 | 規格版本 | Issue #2 連到舊 `restart` 路徑，遠端未列出該分支。本盤點採用同一基準 commit 內的 `docs/mvp-spec.md` |
 
-已閱讀 [AGENTS.md](AGENTS.md)、[README.md](README.md)、[CONTRIBUTING.md](CONTRIBUTING.md)、[GLOSSARY.md](GLOSSARY.md)、[架構說明](docs/architecture.md)、[MVP 規格](docs/mvp-spec.md)、[ADR 0001](docs/adr/0001-typescript-hono-sqlite-single-package.md)、[ADR 0002](docs/adr/0002-campaign-lifecycle-and-review.md) 及 [議題追蹤規則](docs/agents/issue-tracker.md)。沿用 TypeScript 單套件、React + Vite、Hono、better-sqlite3、Zod 與既有 UI 元件，業務規則放在 `src/shared/`。 [基準 commit](https://github.com/LCWUHSIEN/UUPON.App/commit/849817a946f0951050014f048f7a2325484aade0)
+已閱讀 [AGENTS.md](../../../AGENTS.md)、[README.md](../../../README.md)、[CONTRIBUTING.md](../../../CONTRIBUTING.md)、[GLOSSARY.md](../../../GLOSSARY.md)、[架構說明](../../../docs/architecture.md)、[MVP 規格](../../../docs/mvp-spec.md)、[ADR 0001](../../../docs/adr/0001-typescript-hono-sqlite-single-package.md)、[ADR 0002](../../../docs/adr/0002-campaign-lifecycle-and-review.md) 及 [議題追蹤規則](../../../docs/agents/issue-tracker.md)。沿用 TypeScript 單套件、React + Vite、Hono、better-sqlite3、Zod 與既有 UI 元件，業務規則放在 `src/shared/`。 [基準 commit](https://github.com/LCWUHSIEN/UUPON.App/commit/849817a946f0951050014f048f7a2325484aade0)
 
 ## Issue #2 驗收、依賴與認領
 
@@ -38,7 +38,7 @@ Issue #2 的驗收與規格的使用者故事 3、5、7、20，以及「點數�
 | 審核及可見性 | `campaign.ts` 檢查欄位、門市歸屬、期間、模板限制及 `reward × quota ≤ budget`。`lifecycle.ts` 定義狀態轉換及會員可見性，開始日和結束日皆納入期間，結束狀態由展示時間推算。 |
 | 缺少的資料 | 尚無會員識別、問卷回覆、任務驗證、點數餘額或點數異動紀錄。既有 seed 使用虛構雲豆咖啡與麥穗烘焙所，已有一筆已發布的麥穗問卷供回歸。 |
 
-`db.ts` 開啟 WAL 和外鍵，依 SQL 檔名排序，用 `user_version` 當作已執行檔案數，每檔與版本更新各用一筆交易。`settings.ts` 提供台灣時間的 `getDisplayTime()` 與 `displayDate()`，未設定時由既有函式回退至當下台灣時間。示範資料固定為 `2026-12-20T10:00`。記錄時間沿用 `wallClock()`，業務判定傳入展示日期。 [Migrations](src/server/migrations/) · [模板](src/shared/templates.ts) · [審核](src/shared/campaign.ts) · [活動狀態](src/shared/lifecycle.ts) · [設定](src/server/settings.ts)
+`db.ts` 開啟 WAL 和外鍵，依 SQL 檔名排序，用 `user_version` 當作已執行檔案數，每檔與版本更新各用一筆交易。`settings.ts` 提供台灣時間的 `getDisplayTime()` 與 `displayDate()`，未設定時由既有函式回退至當下台灣時間。示範資料固定為 `2026-12-20T10:00`。記錄時間沿用 `wallClock()`，業務判定傳入展示日期。 [Migrations](../../../src/server/migrations/) · [模板](../../../src/shared/templates.ts) · [審核](../../../src/shared/campaign.ts) · [活動狀態](../../../src/shared/lifecycle.ts) · [設定](../../../src/server/settings.ts)
 
 ## 既有 API、頁面與測試
 
@@ -51,7 +51,7 @@ Issue #2 的驗收與規格的使用者故事 3、5、7、20，以及「點數�
 | 頁面 | 首頁、任務中心 `/tasks`、品牌目錄、品牌及門市頁皆存在。`/tasks` 依版位分組既有活動。共用活動卡的活動名稱目前連到品牌頁。管理端活動詳情已有活動紀錄表。 |
 | 自動測試 | `campaign.test.ts` 驗證審核與模板，`lifecycle.test.ts` 驗證狀態、角色操作與可見性，`hours.test.ts` 驗證營業時間，`app.test.ts` 驗證發布、目錄和會員瀏覽。Playwright 有兩條發布主線及超預算無法發布情境。 |
 
-[Hono 路由](src/server/app.ts) · [會員查詢](src/server/member.ts) · [React 路由](src/web/App.tsx) · [API 整合測試](src/server/app.test.ts) · [Playwright 測試](e2e/publish-campaign.spec.ts)
+[Hono 路由](../../../src/server/app.ts) · [會員查詢](../../../src/server/member.ts) · [React 路由](../../../src/web/App.tsx) · [API 整合測試](../../../src/server/app.test.ts) · [Playwright 測試](../../../e2e/publish-campaign.spec.ts)
 
 ## Migration 與資料模型提案
 
