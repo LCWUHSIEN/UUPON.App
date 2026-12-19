@@ -15,6 +15,7 @@ export function MemberLayout() {
         tabs={[
           { to: "/", text: "首頁", end: true },
           { to: "/tasks", text: "任務中心" },
+          { to: "/search", text: "折抵搜尋" },
           { to: "/rewards", text: "兌點商城" },
           { to: "/tickets", text: "我的票券" },
           { to: "/brands", text: "品牌" },

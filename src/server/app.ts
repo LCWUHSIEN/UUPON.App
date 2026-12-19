@@ -10,9 +10,11 @@ import {
   displayTimeSchema,
   productSchema,
   redemptionRequestSchema,
+  searchQuerySchema,
   storeSchema,
   surveySubmissionSchema,
 } from "../shared/schemas";
+import { radiusOptions, testLocations } from "../shared/search";
 import { taskTemplates } from "../shared/templates";
 import {
   campaignLog,
@@ -31,6 +33,7 @@ import { DEMO_MEMBER_ID } from "./members";
 import { brandDirectory, brandPage, memberHome, storePage } from "./member";
 import { memberPoints, pointBalance } from "./points";
 import { adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, redemptionItems } from "./redemptions";
+import { memberSearch } from "./search";
 import { getDisplayTime, setDisplayTime } from "./settings";
 import { campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
@@ -41,13 +44,17 @@ const actionSchema = z.object({
   reason: z.string().optional(),
 });
 
-async function parse<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
-  const body = await c.req.json().catch(() => undefined);
-  const result = schema.safeParse(body);
+/** 以 schema 驗證資料，不通過時丟出 422 */
+function validate<T extends z.ZodType>(schema: T, data: unknown): z.infer<T> {
+  const result = schema.safeParse(data);
   if (!result.success) {
     throw new HttpError(422, result.error.issues.map((i) => i.message).join("；"));
   }
   return result.data;
+}
+
+async function parse<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
+  return validate(schema, await c.req.json().catch(() => undefined));
 }
 
 export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
@@ -133,6 +140,11 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
     featuredRedemptionItems: redemptionItems(db, c.req.query("category"), true),
   }));
   app.get("/member/points", (c) => c.json(memberPoints(db, memberId)));
+  app.get("/member/search/options", (c) => c.json({
+    locations: testLocations.map(({ id, name }) => ({ id, name })),
+    radiusOptions,
+  }));
+  app.get("/member/search", (c) => c.json(memberSearch(db, memberId, validate(searchQuerySchema, c.req.query()))));
   app.get("/member/redemption-items", (c) => c.json({ items: redemptionItems(db, c.req.query("category")) }));
   app.get("/member/redemption-items/:id", (c) => c.json(memberRedemptionItem(db, memberId, c.req.param("id"))));
   app.post("/member/redemptions", async (c) => {

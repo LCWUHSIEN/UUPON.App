@@ -960,3 +960,68 @@ describe("migration 執行器：記錄已執行的檔名", () => {
     expect(mem.pragma("user_version", { simple: true })).toBe(3);
   });
 });
+
+describe("折抵搜尋（關鍵字）", () => {
+  const search = (query: string) => call("GET", `/api/member/search?${query}`);
+  const rows = async (query: string) =>
+    ((await search(query)).body.results as { itemId: string; status: string; pointsShort: number; store: { id: string } }[])
+      .map((r) => [r.itemId, r.store.id, r.status, r.pointsShort]);
+
+  it("沒有點數、沒有票券時，適用門市都標示為需先兌券，並註明還差幾點", async () => {
+    const res = await search("q=拿鐵&location=xinyi&radius=3");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ location: { id: "xinyi" }, radiusKm: 3, balance: 0 });
+    expect(await rows("q=拿鐵&location=xinyi&radius=3")).toEqual([
+      [latte, "store-cloudbean-xinyi", "needs-ticket", 40],
+      [latte, "store-cloudbean-daan", "needs-ticket", 40],
+    ]);
+  });
+
+  it("兌券後，營業中的適用門市更新為現在可用，並附上票券", async () => {
+    credit(50);
+    expect((await redeem()).status).toBe(201);
+    const res = await search("q=拿鐵&location=xinyi&radius=3");
+    expect(res.body.results.map((r: { status: string }) => r.status)).toEqual(["now-available", "now-available"]);
+    expect(res.body.results[0].ticketId).toEqual(expect.any(String));
+  });
+
+  it("持有票券時，關鍵字只命中產品說明也會標示為現在可用", async () => {
+    credit(50);
+    await redeem();
+    const res = await search("q=燕麥奶&location=xinyi&radius=3");
+    expect(res.body.results.map((r: { status: string }) => r.status)).toEqual(["now-available", "now-available"]);
+  });
+
+  it("展示時間在週一時，大安店公休，持有票券也只標示為門市打烊中", async () => {
+    credit(50);
+    await redeem();
+    await setTime("2026-12-21T12:00");
+    expect(await rows("q=拿鐵&location=xinyi&radius=3")).toEqual([
+      [latte, "store-cloudbean-xinyi", "now-available", 0],
+      [latte, "store-cloudbean-daan", "store-closed", 0],
+    ]);
+  });
+
+  it("票券與兌換項目都過期後，沒有任何結果", async () => {
+    credit(50);
+    await redeem();
+    await setTime("2027-02-01T10:00");
+    expect((await search("q=拿鐵&location=xinyi&radius=3")).body.results).toEqual([]);
+  });
+
+  it("搜尋範圍內沒有符合的門市或關鍵字時，回傳空清單", async () => {
+    expect((await search("q=壽司&location=xinyi&radius=3")).body.results).toEqual([]);
+    expect((await search("q=&location=zhongshan&radius=1")).body.results).toEqual([]);
+  });
+
+  it("不存在的測試位置或不支援的範圍會被拒絕", async () => {
+    expect((await search("q=拿鐵&location=mars&radius=3")).status).toBe(422);
+    expect((await search("q=拿鐵&location=xinyi&radius=999")).status).toBe(422);
+  });
+
+  it("可以取得測試位置與範圍的選項", async () => {
+    const res = await call("GET", "/api/member/search/options");
+    expect(res.body.locations.map((l: { id: string }) => l.id)).toEqual(["xinyi", "daan", "zhongshan"]);
+    expect(res.body.radiusOptions).toEqual([1, 3, 5, 10]);
+  });
+});
