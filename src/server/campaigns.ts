@@ -9,7 +9,7 @@ import {
   type StoredStatus,
 } from "../shared/lifecycle";
 import type { Db } from "./db";
-import { getDisplayTime } from "./settings";
+import { getDisplayTime, wallClock } from "./settings";
 
 interface CampaignRow {
   id: string;
@@ -111,7 +111,7 @@ export function reviewStored(db: Db, campaign: CampaignDraft): Violation[] {
 
 function log(db: Db, campaignId: string, actor: string, action: string, detail = "") {
   db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, ?, ?, ?)").run(
-    campaignId, getDisplayTime(db), actor, action, detail,
+    campaignId, wallClock(), actor, action, detail,
   );
 }
 
@@ -122,7 +122,7 @@ function writeFields(db: Db, id: string, draft: CampaignDraft) {
   ).run(
     draft.name, draft.brandId, draft.templateId, JSON.stringify(draft.templateFields), draft.copy,
     draft.startDate, draft.endDate, draft.reward, draft.quota, draft.budget, draft.placement,
-    getDisplayTime(db), id,
+    wallClock(), id,
   );
   db.prepare("DELETE FROM campaign_stores WHERE campaign_id = ?").run(id);
   const insert = db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, ?)");
@@ -141,7 +141,7 @@ function checkReferences(db: Db, draft: CampaignDraft) {
 export function createCampaign(db: Db, actor: string, draft: CampaignDraft): Campaign {
   checkReferences(db, draft);
   const id = randomUUID();
-  const now = getDisplayTime(db);
+  const now = wallClock();
   db.transaction(() => {
     db.prepare("INSERT INTO campaigns (id, status, created_at, updated_at) VALUES (?, 'draft', ?, ?)").run(id, now, now);
     writeFields(db, id, draft);
@@ -178,7 +178,7 @@ export function performAction(db: Db, id: string, actor: string, action: Campaig
     db.prepare("UPDATE campaigns SET status = ?, return_reason = ?, updated_at = ? WHERE id = ?").run(
       result.status,
       action === "return" ? trimmed : action === "submit" ? null : campaign.returnReason,
-      getDisplayTime(db),
+      wallClock(),
       id,
     );
     log(db, id, actor, action, trimmed);

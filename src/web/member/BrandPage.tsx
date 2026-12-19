@@ -1,0 +1,46 @@
+import { useParams } from "react-router-dom";
+import { api, type MemberBrand, type MemberCampaign, type MemberStore } from "../api";
+import { Alert, Badge, Card, Muted, Row, Stack } from "../ui";
+import { useLoad } from "../useLoad";
+import { CampaignCard } from "./CampaignCard";
+
+export function BrandPage() {
+  const { id } = useParams();
+  const page = useLoad(
+    () => api<{ brand: MemberBrand; stores: MemberStore[]; campaigns: MemberCampaign[] }>(`/member/brands/${id}`),
+    [id],
+  );
+  if (page.error) return <Alert tone="danger">{page.error}</Alert>;
+  if (!page.data) return <Muted>載入中…</Muted>;
+  const { brand, stores, campaigns } = page.data;
+  return (
+    <Stack gap={16}>
+      <Stack gap={6}>
+        <h1>{brand.name}</h1>
+        <div><Badge tone="primary">{brand.category.name}</Badge></div>
+        <p>{brand.description}</p>
+      </Stack>
+      <section aria-labelledby="brand-campaigns">
+        <Stack>
+          <h2 id="brand-campaigns">上架中的活動</h2>
+          {campaigns.length === 0 && <Muted>目前沒有上架中的活動。</Muted>}
+          {campaigns.map((c) => <CampaignCard key={c.id} campaign={c} />)}
+        </Stack>
+      </section>
+      <section aria-labelledby="brand-stores">
+        <Stack>
+          <h2 id="brand-stores">門市</h2>
+          {stores.map((s) => (
+            <Card key={s.id} to={`/stores/${s.id}`}>
+              <Row>
+                <strong>{s.name}</strong>
+                <Badge tone={s.openNow ? "ok" : "neutral"}>{s.openNow ? "營業中" : "已打烊"}</Badge>
+              </Row>
+              <Muted>{s.address}</Muted>
+            </Card>
+          ))}
+        </Stack>
+      </section>
+    </Stack>
+  );
+}

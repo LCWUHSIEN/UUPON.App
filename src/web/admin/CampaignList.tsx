@@ -1,0 +1,52 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import type { DisplayStatus } from "../../shared/lifecycle";
+import { api, type Brand, type Campaign } from "../api";
+import { placementName, statusLabel, statusTone } from "../labels";
+import { Alert, Badge, Chips, Row, Stack, Table } from "../ui";
+import { useLoad } from "../useLoad";
+
+type Filter = "all" | "draft" | "pending" | "published" | "ended" | "cancelled" | "taken-down";
+const filters: { value: Filter; label: string }[] = [
+  { value: "all", label: "全部" },
+  { value: "draft", label: "草稿" },
+  { value: "pending", label: "待審核" },
+  { value: "published", label: "已發布" },
+  { value: "ended", label: "已結束" },
+  { value: "cancelled", label: "已取消" },
+  { value: "taken-down", label: "已下架" },
+];
+const matches = (f: Filter, s: DisplayStatus) =>
+  f === "all" || s === f || (f === "published" && s === "published-not-started");
+
+export function CampaignList() {
+  const [filter, setFilter] = useState<Filter>("all");
+  const list = useLoad(() => api<{ campaigns: Campaign[] }>("/admin/campaigns"), []);
+  const brands = useLoad(() => api<{ items: Brand[] }>("/admin/brands"), []);
+  const brandName = (id: string | null) => brands.data?.items.find((b) => b.id === id)?.name ?? "—";
+  const rows = list.data?.campaigns.filter((c) => matches(filter, c.displayStatus)) ?? [];
+  return (
+    <Stack gap={16}>
+      <Row>
+        <h1>活動</h1>
+        <Link className="ui-button ui-button--primary" to="/admin/campaigns/new">新增活動</Link>
+      </Row>
+      <Chips label="活動狀態" value={filter} onChange={setFilter} items={filters} />
+      {list.error && <Alert tone="danger">{list.error}</Alert>}
+      <Table head={["活動", "品牌", "狀態", "版位", "活動期間"]}>
+        {rows.map((c) => (
+          <tr key={c.id}>
+            <td><Link to={`/admin/campaigns/${c.id}`}>{c.name || "（未命名）"}</Link></td>
+            <td>{brandName(c.brandId)}</td>
+            <td><Badge tone={statusTone[c.displayStatus]}>{statusLabel(c.displayStatus)}</Badge></td>
+            <td>{placementName(c.placement)}</td>
+            <td>{c.startDate ?? "?"} – {c.endDate ?? "?"}</td>
+          </tr>
+        ))}
+        {list.data && rows.length === 0 && (
+          <tr><td colSpan={5}>沒有符合的活動。</td></tr>
+        )}
+      </Table>
+    </Stack>
+  );
+}

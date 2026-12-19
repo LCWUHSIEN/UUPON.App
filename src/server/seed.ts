@@ -1,4 +1,5 @@
 import type { Db } from "./db";
+import { wallClock } from "./settings";
 
 type Hours = ({ open: string; close: string } | null)[];
 const everyDay = (open: string, close: string): Hours => Array.from({ length: 7 }, () => ({ open, close }));
@@ -59,7 +60,7 @@ export function seedDemo(db: Db): void {
       25.0522, 121.5320, JSON.stringify(everyDay("08:00", "21:00")));
 
     // 一個已發布的烘焙活動，讓會員首頁與類別篩選有內容可看
-    const now = DEMO_DISPLAY_TIME;
+    const now = wallClock();
     db.prepare(
       `INSERT INTO campaigns (id, status, name, brand_id, template_id, template_fields, copy, start_date, end_date,
          reward, quota, budget, placement, created_at, updated_at)

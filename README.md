@@ -1,0 +1,25 @@
+# UUPON.App
+
+UUPON 新一代點數平台 MVP。規格見 [docs/mvp-spec.md](docs/mvp-spec.md)，用語見 [GLOSSARY.md](GLOSSARY.md)，架構決策見 [docs/adr/](docs/adr/)。
+
+## 啟動
+
+需要 Node.js 22 以上。
+
+```bash
+npm install
+npm run seed   # 重建示範資料（data/uupon.db）
+npm run dev    # 會員端 http://127.0.0.1:5173/ ，點鑽管理端 http://127.0.0.1:5173/admin
+```
+
+API 在 `http://localhost:8787/api`，開發時由 Vite 轉送 `/api/`。所有資料皆為模擬資料。
+
+**展示時間**在點鑽管理端上方設定，平台以它判斷活動期間與門市營業狀態；示範資料預設為 2026-12-20 10:00。首版不做登入，操作者名稱與角色（點鑽人員、審核者）在管理端上方切換，只用於活動紀錄與顯示可做的操作。
+
+## 測試
+
+```bash
+npm test          # 審核規則、活動狀態與 API 整合測試（Vitest）
+npm run typecheck
+npm run e2e       # 端到端測試（Playwright），截圖存到 docs/evidence/
+```

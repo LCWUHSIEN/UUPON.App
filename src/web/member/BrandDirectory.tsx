@@ -1,0 +1,34 @@
+import { useState } from "react";
+import { api, type Category, type MemberBrand } from "../api";
+import { Badge, Card, Chips, Muted, Stack } from "../ui";
+import { useLoad } from "../useLoad";
+
+export function BrandDirectory() {
+  const [category, setCategory] = useState("");
+  const categories = useLoad(() => api<{ categories: Category[] }>("/categories"), []);
+  const brands = useLoad(
+    () => api<{ brands: MemberBrand[] }>(`/member/brands${category ? `?category=${category}` : ""}`),
+    [category],
+  );
+  return (
+    <Stack gap={16}>
+      <h1>品牌目錄</h1>
+      <Chips
+        label="品牌類別"
+        value={category}
+        onChange={setCategory}
+        items={[{ value: "", label: "全部" }, ...(categories.data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))]}
+      />
+      {brands.data?.brands.length === 0 && <Muted>這個類別目前沒有品牌。</Muted>}
+      {brands.data?.brands.map((b) => (
+        <Card key={b.id} to={`/brands/${b.id}`}>
+          <Stack gap={6}>
+            <h3>{b.name}</h3>
+            <div><Badge tone="primary">{b.category.name}</Badge></div>
+            <Muted>{b.description}</Muted>
+          </Stack>
+        </Card>
+      ))}
+    </Stack>
+  );
+}
