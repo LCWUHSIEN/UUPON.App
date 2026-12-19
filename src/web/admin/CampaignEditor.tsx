@@ -30,6 +30,7 @@ import {
 } from "../ui";
 import { useLoad } from "../useLoad";
 import { useOperator } from "./operator";
+import { TaskRecords } from "./TaskRecords";
 
 const emptyDraft: CampaignDraft = {
   name: "", brandId: null, storeIds: [], templateId: null, templateFields: {}, copy: "",
@@ -324,6 +325,7 @@ export function CampaignEditor() {
           </Table>
         </Card>
       )}
+      {detail && <TaskRecords key={detail.campaign.id} campaignId={detail.campaign.id} />}
     </Stack>
   );
 }

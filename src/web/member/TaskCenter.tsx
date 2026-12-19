@@ -17,14 +17,14 @@ export function TaskCenter() {
         <Stack>
           <h2 id="pinned-title">{placements["task-center-top"]}</h2>
           {home.data && pinned.length === 0 && <Muted>目前沒有置頂活動。</Muted>}
-          {pinned.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}
+          {pinned.map((c) => <CampaignCard key={c.id} campaign={c} featured inTaskCenter />)}
         </Stack>
       </section>
       <section aria-labelledby="all-title">
         <Stack>
           <h2 id="all-title">其他活動</h2>
           {home.data && rest.length === 0 && <Muted>目前沒有其他活動。</Muted>}
-          {rest.map((c) => <CampaignCard key={c.id} campaign={c} />)}
+          {rest.map((c) => <CampaignCard key={c.id} campaign={c} inTaskCenter />)}
         </Stack>
       </section>
     </Stack>

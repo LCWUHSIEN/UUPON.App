@@ -1,10 +1,13 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
-import { openDatabase } from "./db";
+import { migrateDatabase, openDatabase, type Db } from "./db";
 import { seedDemo } from "./seed";
 
 type App = ReturnType<typeof createApp>;
 let app: App;
+let db: Db;
 
 async function call(method: string, path: string, body?: unknown) {
   const res = await app.request(path, {
@@ -20,7 +23,7 @@ const validDraft = {
   brandId: "brand-cloudbean",
   storeIds: ["store-cloudbean-xinyi"],
   templateId: "survey",
-  templateFields: { questions: ["你最想喝哪款冬季新品？"] },
+  templateFields: { questions: ["你想試喝冬季新品嗎？"] },
   copy: "完成問卷送 50 點",
   startDate: "2026-12-20",
   endDate: "2027-01-31",
@@ -45,10 +48,12 @@ async function homeCampaignIds() {
 }
 
 beforeEach(() => {
-  const db = openDatabase(":memory:");
+  db = openDatabase(":memory:");
   seedDemo(db);
   app = createApp(db);
 });
+
+afterEach(() => db.close());
 
 describe("活動核准並發布後，會員首頁才看得到", () => {
   it("草稿、待審核都看不到；核准並發布後出現在設定的版位", async () => {
@@ -277,4 +282,316 @@ describe("審查後補充", () => {
       { id: "store-cloudbean-xinyi", name: "雲豆咖啡 信義店" },
     ]);
   });
+});
+
+const validAnswers = { answers: [{ questionIndex: 0, optionId: "interested" }] };
+const taskPath = (id: string) => `/api/member/tasks/${id}`;
+const surveyPath = (id: string) => `${taskPath(id)}/survey`;
+const records = (id: string) => call("GET", `/api/admin/campaigns/${id}/task-records`);
+const points = () => call("GET", "/api/member/points");
+const storedResponseId = (verificationId: number) =>
+  db.prepare("SELECT response_id FROM task_verifications WHERE id = ?").pluck().get(verificationId);
+const countResponses = (id: string) =>
+  db.prepare("SELECT COUNT(*) FROM survey_responses WHERE campaign_id = ?").pluck().get(id);
+const setTime = (displayTime: string) => call("PUT", "/api/settings/display-time", { displayTime });
+
+async function publishedSurvey(overrides: Record<string, unknown> = {}) {
+  const id = await createDraft(overrides);
+  expect((await act(id, "submit")).status).toBe(200);
+  expect((await act(id, "approve-and-publish")).status).toBe(200);
+  return id;
+}
+
+describe("品牌問卷、任務驗證及點數", () => {
+  it("在活動開始日完成品牌問卷，會員與點鑽管理端看到同一筆發點", async () => {
+    const id = await publishedSurvey();
+    const detail = await call("GET", taskPath(id));
+    expect(detail).toMatchObject({
+      status: 200,
+      body: {
+        name: validDraft.name, eligibility: "eligible", progress: "not-started", reward: 50,
+        questions: [{ index: 0, text: "你想試喝冬季新品嗎？", options: expect.arrayContaining([{ value: "interested", label: expect.any(String) }]) }],
+      },
+    });
+    expect(detail.body.requirement).toContain("每題");
+    expect(await points()).toEqual({ status: 200, body: { balance: 0, transactions: [] } });
+
+    const result = await call("POST", surveyPath(id), validAnswers);
+    expect(result).toMatchObject({ status: 201, body: {
+      balance: 50, progress: "completed",
+      transaction: { campaignId: id, delta: 50, sourceKind: "task-grant", sourceId: expect.stringMatching(/^verification:/) },
+    } });
+    expect((await call("GET", taskPath(id))).body).toMatchObject({ eligibility: "already-claimed", progress: "completed" });
+    expect((await points()).body).toEqual({ balance: 50, transactions: [result.body.transaction] });
+    const admin = await records(id);
+    expect(admin.body.verifications).toEqual([expect.objectContaining({
+      result: "passed", reason: null, memberId: "demo-member",
+      displayTime: "2026-12-20T10:00",
+    })]);
+    expect(admin.body.grants).toEqual([expect.objectContaining({
+      id: result.body.transaction.id, delta: 50, verificationId: admin.body.verifications[0].id,
+    })]);
+    expect(storedResponseId(admin.body.verifications[0].id)).toEqual(expect.any(String));
+    expect(admin.body).not.toHaveProperty("responses");
+    expect(JSON.stringify(admin.body)).not.toContain("我會想試試看");
+    expect(countResponses(id)).toBe(1);
+    expect((await records("campaign-wheatfield-demo")).body).toEqual({ verifications: [], grants: [] });
+  });
+
+  it("管理端驗證紀錄不揭露回覆識別，資料庫仍可追溯成功驗證", async () => {
+    const id = await publishedSurvey();
+    expect((await call("POST", surveyPath(id), { answers: [] })).status).toBe(422);
+    expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
+    const admin = await records(id);
+    expect(admin.status).toBe(200);
+    expect(admin.body.verifications).toEqual([
+      expect.objectContaining({ result: "rejected", memberId: "demo-member" }),
+      expect.objectContaining({ result: "passed", memberId: "demo-member" }),
+    ]);
+    const rejectedId = admin.body.verifications[0].id;
+    const passedId = admin.body.verifications[1].id;
+    expect(storedResponseId(rejectedId)).toBeNull();
+    const responseId = storedResponseId(passedId);
+    expect(responseId).toEqual(expect.any(String));
+    expect(db.prepare("SELECT campaign_id FROM survey_responses WHERE id = ?").pluck().get(responseId)).toBe(id);
+    const body = JSON.stringify(admin.body);
+    expect(body).not.toContain(String(responseId));
+    expect(body).not.toContain("responseId");
+    expect(body).not.toContain("response_id");
+    expect(body).not.toContain("我會想試試看");
+    expect(admin.body.grants).toEqual([expect.objectContaining({ verificationId: passedId, delta: 50 })]);
+  });
+
+  it.each([
+    ["campaign-wheatfield-demo", "你想試吃酸種麵包嗎？"],
+    ["campaign-cloudbean-survey", "你想試喝季節新品嗎？"],
+  ])("示範活動 %s 的題目可用固定模擬選項回答", async (id, question) => {
+    if (id === "campaign-cloudbean-survey") {
+      expect((await act(id, "submit")).status).toBe(200);
+      expect((await act(id, "approve-and-publish")).status).toBe(200);
+    }
+    expect(await call("GET", taskPath(id))).toMatchObject({
+      status: 200,
+      body: { questions: [{ index: 0, text: question, options: [
+        { value: "interested", label: "我會想試試看" },
+        { value: "unsure", label: "我想再了解" },
+        { value: "not-interested", label: "目前沒有興趣" },
+      ] }] },
+    });
+    expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
+    expect(db.prepare("SELECT answers FROM survey_responses WHERE campaign_id = ?").pluck().get(id))
+      .toBe(JSON.stringify(["我會想試試看"]));
+  });
+
+  it.each([
+    { answers: [{ questionIndex: 0, optionId: "  " }] },
+    { answers: [] },
+    { answers: [{ questionIndex: 0, optionId: "不在清單的文字" }] },
+    { answers: [{ questionIndex: 1, optionId: "interested" }] },
+    { answers: [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 0, optionId: "interested" }] },
+    { answers: [{ questionIndex: "0", optionId: "interested" }] },
+    { ...validAnswers, memberId: "other-member", reward: 999 },
+  ])("拒絕空白、漏答或非法輸入 %j，只保留失敗原因", async (body) => {
+    const id = await publishedSurvey();
+    expect(await call("POST", surveyPath(id), body)).toMatchObject({
+      status: 422, body: { violations: [{ code: "invalid-answers" }] },
+    });
+    const admin = await records(id);
+    expect(admin.body.verifications).toEqual([expect.objectContaining({
+      result: "rejected", reason: "invalid-answers",
+    })]);
+    expect(storedResponseId(admin.body.verifications[0].id)).toBeNull();
+    expect(admin.body.grants).toEqual([]);
+    expect(countResponses(id)).toBe(0);
+    expect((await points()).body).toEqual({ balance: 0, transactions: [] });
+  });
+
+  it("重複提交及回撥展示時間都不能再次發點", async () => {
+    const id = await publishedSurvey();
+    await setTime("2027-01-31T23:59");
+    expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
+    await setTime("2026-12-20T10:00");
+    expect(await call("POST", surveyPath(id), validAnswers)).toMatchObject({
+      status: 409, body: { violations: [{ code: "already-claimed" }] },
+    });
+    expect((await points()).body.balance).toBe(50);
+    expect(countResponses(id)).toBe(1);
+    const { body: { verifications } } = await records(id);
+    expect(verifications).toEqual([
+      expect.objectContaining({ result: "passed" }),
+      expect.objectContaining({ result: "rejected", reason: "already-claimed" }),
+    ]);
+    expect(storedResponseId(verifications[1].id)).toBeNull();
+  });
+
+  it.each(["2026-12-19T23:59", "2027-02-01T00:00"])("展示時間 %s 在活動期間外，不能發點", async (time) => {
+    const id = await publishedSurvey();
+    await setTime(time);
+    expect((await call("GET", taskPath(id))).status).toBe(404);
+    expect(await call("POST", surveyPath(id), validAnswers)).toMatchObject({
+      status: 409, body: { violations: [{ code: "inactive" }] },
+    });
+    const { body: { verifications } } = await records(id);
+    expect(verifications).toEqual([
+      expect.objectContaining({ result: "rejected", reason: "inactive" }),
+    ]);
+    expect(storedResponseId(verifications[0].id)).toBeNull();
+    expect(countResponses(id)).toBe(0);
+    expect((await points()).body.balance).toBe(0);
+  });
+
+  it("活動缺少必要日期或下架後，提交不能發點", async () => {
+    const incompleteId = await publishedSurvey();
+    db.prepare("UPDATE campaigns SET start_date = NULL WHERE id = ?").run(incompleteId);
+    const removedId = await publishedSurvey();
+    await act(removedId, "take-down", "展示測試");
+    for (const id of [incompleteId, removedId]) {
+      expect(await homeCampaignIds()).not.toContain(id);
+      expect((await call("GET", taskPath(id))).status).toBe(404);
+      expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(409);
+      expect(countResponses(id)).toBe(0);
+    }
+    expect((await points()).body.balance).toBe(0);
+  });
+
+  it("指定消費活動不能透過品牌問卷發點", async () => {
+    const id = await publishedSurvey({ templateId: "purchase", templateFields: { minSpend: 100 } });
+    expect((await call("GET", taskPath(id))).status).toBe(404);
+    expect(await call("POST", surveyPath(id), validAnswers)).toMatchObject({
+      status: 409, body: { violations: [{ code: "unsupported-task" }] },
+    });
+    expect(countResponses(id)).toBe(0);
+    expect((await points()).body.balance).toBe(0);
+  });
+
+  it("兩個模擬會員競爭最後一個名額，只有一人成功", async () => {
+    const id = await publishedSurvey({ quota: 1, budget: 50 });
+    db.prepare("INSERT INTO members (id) VALUES (?)").run("demo-member-two");
+    const secondApp = createApp(db, "demo-member-two");
+    const submit = (instance: App) => instance.request(surveyPath(id), {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(validAnswers),
+    });
+    const responses = await Promise.all([submit(app), submit(secondApp)]);
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+    const rejected = responses.findIndex((response) => response.status === 409);
+    expect(await responses[rejected].json()).toMatchObject({ violations: [{ code: "quota-exhausted" }] });
+    const loser = [app, secondApp][rejected];
+    expect(await (await loser.request(taskPath(id))).json()).toMatchObject({
+      eligibility: "quota-exhausted", progress: "not-started",
+    });
+    expect(await (await loser.request("/api/member/points")).json()).toEqual({ balance: 0, transactions: [] });
+    expect(countResponses(id)).toBe(1);
+    expect((await records(id)).body.grants).toHaveLength(1);
+  });
+
+  it("剩餘預算不足一份獎勵時拒絕發點，也不保存回答", async () => {
+    const id = await publishedSurvey({ quota: 2, budget: 100 });
+    db.prepare("UPDATE campaigns SET budget = 49 WHERE id = ?").run(id);
+    expect((await call("GET", taskPath(id))).body.eligibility).toBe("budget-insufficient");
+    expect(await call("POST", surveyPath(id), validAnswers)).toMatchObject({
+      status: 409, body: { violations: [{ code: "budget-insufficient" }] },
+    });
+    expect((await points()).body.balance).toBe(0);
+    expect(countResponses(id)).toBe(0);
+    const admin = await records(id);
+    expect(admin.body).toMatchObject({
+      grants: [], verifications: [{ reason: "budget-insufficient" }],
+    });
+    expect(storedResponseId(admin.body.verifications[0].id)).toBeNull();
+  });
+
+  it("SQLite 部分唯一索引拒絕同一會員與活動的第二筆成功發點", async () => {
+    const id = await publishedSurvey();
+    expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
+    const original = (await records(id)).body.grants[0];
+    expect(() => db.prepare(
+      `INSERT INTO point_transactions (id, member_id, campaign_id, source_kind, source_id, delta, at)
+       VALUES ('duplicate-grant', 'demo-member', ?, 'task-grant', 'some-other-source', 1, ?)`,
+    ).run(id, original.at)).toThrow(/UNIQUE constraint failed: point_transactions.member_id, point_transactions.campaign_id/);
+    expect((await points()).body.balance).toBe(50);
+  });
+
+  it("台帳支援兌換來源的負整數異動，餘額由同一本台帳取得", async () => {
+    const id = await publishedSurvey();
+    expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
+    db.prepare(
+      `INSERT INTO point_transactions (id, member_id, source_kind, source_id, delta, at)
+       VALUES ('demo-debit', 'demo-member', 'redemption', 'fixture-redemption', -20, '2027-01-01T00:00:00')`,
+    ).run();
+    const wallet = (await points()).body;
+    expect(wallet.balance).toBe(30);
+    expect(wallet.transactions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ sourceKind: "redemption", delta: -20, campaignId: null }),
+    ]));
+    expect((await records(id)).body.grants).toHaveLength(1);
+  });
+
+  it("點數寫入失敗會回滾問卷和通過紀錄，移除故障後可重試", async () => {
+    const id = await publishedSurvey();
+    db.exec(`CREATE TEMP TRIGGER test_fail_grant BEFORE INSERT ON point_transactions
+             BEGIN SELECT RAISE(ABORT, 'test grant failure'); END`);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(500);
+    } finally {
+      log.mockRestore();
+    }
+    expect(countResponses(id)).toBe(0);
+    expect((await records(id)).body).toEqual({ verifications: [], grants: [] });
+    expect((await points()).body).toEqual({ balance: 0, transactions: [] });
+    db.exec("DROP TRIGGER test_fail_grant");
+    expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
+  });
+
+  it("有效問卷資料只能讀到回覆、活動、題目快照、模擬答案與紀錄時間", async () => {
+    const id = await publishedSurvey({ templateFields: { questions: [" ", "  你想試喝冬季新品嗎？  "] } });
+    expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
+    expect((await call("POST", surveyPath(id), { answers: [] })).status).toBe(409);
+    const rows = db.prepare("SELECT * FROM survey_responses WHERE campaign_id = ?").all(id);
+    expect(rows).toEqual([{
+      id: expect.any(String), campaign_id: id,
+      questions: JSON.stringify(["你想試喝冬季新品嗎？"]),
+      answers: JSON.stringify(["我會想試試看"]),
+      at: expect.any(String),
+    }]);
+    expect(JSON.stringify(rows)).not.toContain("demo-member");
+  });
+
+  it("重建示範資料可清理舊問卷與台帳並恢復固定會員", async () => {
+    const id = await publishedSurvey();
+    expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
+    seedDemo(db);
+    expect((await points()).body).toEqual({ balance: 0, transactions: [] });
+    expect(countResponses(id)).toBe(0);
+    expect((await call("POST", surveyPath("campaign-wheatfield-demo"), validAnswers)).status).toBe(201);
+  });
+});
+
+it("migration 003 升級 v2 並保留原始活動、模板與活動紀錄", async () => {
+  const legacy = new Database(":memory:");
+  try {
+    legacy.pragma("foreign_keys = ON");
+    for (const filename of ["001_init.sql", "002_categories.sql"]) {
+      legacy.exec(readFileSync(new URL(`./migrations/${filename}`, import.meta.url), "utf8"));
+    }
+    legacy.pragma("user_version = 2");
+    legacy.exec(`INSERT INTO settings (key, value) VALUES ('display_time', '2026-12-20T10:00');
+      INSERT INTO brands (id, name, category_id) VALUES ('legacy-brand', '舊版品牌', 'coffee');
+      INSERT INTO campaigns (id, status, name, brand_id, template_id, template_fields, created_at, updated_at)
+      VALUES ('legacy-campaign', 'draft', '既有活動', 'legacy-brand', 'survey', '{"questions":["既有題目"]}', 'at', 'at');
+      INSERT INTO campaign_log (campaign_id, at, actor, action) VALUES ('legacy-campaign', 'at', '舊版操作者', 'create');`);
+    migrateDatabase(legacy);
+    migrateDatabase(legacy);
+    const upgraded = createApp(legacy);
+    expect(legacy.pragma("user_version", { simple: true })).toBe(3);
+    expect(legacy.pragma("foreign_key_check")).toEqual([]);
+    const campaign = await (await upgraded.request("/api/admin/campaigns/legacy-campaign")).json();
+    expect(campaign).toMatchObject({
+      campaign: { name: "既有活動", brandId: "legacy-brand", templateFields: { questions: ["既有題目"] } },
+      log: [{ actor: "舊版操作者", action: "create" }],
+    });
+    expect(await (await upgraded.request("/api/member/points")).json()).toEqual({ balance: 0, transactions: [] });
+  } finally {
+    legacy.close();
+  }
 });

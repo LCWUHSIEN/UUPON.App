@@ -7,8 +7,10 @@ import { BrandDirectory } from "./member/BrandDirectory";
 import { BrandPage } from "./member/BrandPage";
 import { MemberHome } from "./member/MemberHome";
 import { MemberLayout } from "./member/MemberLayout";
+import { PointsPage } from "./member/PointsPage";
 import { StorePage } from "./member/StorePage";
 import { TaskCenter } from "./member/TaskCenter";
+import { TaskDetail } from "./member/TaskDetail";
 
 export function App() {
   return (
@@ -22,6 +24,8 @@ export function App() {
       <Route element={<MemberLayout />}>
         <Route index element={<MemberHome />} />
         <Route path="tasks" element={<TaskCenter />} />
+        <Route path="tasks/:id" element={<TaskDetail />} />
+        <Route path="points" element={<PointsPage />} />
         <Route path="brands" element={<BrandDirectory />} />
         <Route path="brands/:id" element={<BrandPage />} />
         <Route path="stores/:id" element={<StorePage />} />

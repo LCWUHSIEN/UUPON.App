@@ -9,7 +9,7 @@ function surveyCampaign(overrides: Partial<CampaignDraft> = {}): CampaignDraft {
     brandId: "brand-coffee",
     storeIds: ["store-a"],
     templateId: "survey",
-    templateFields: { questions: ["最喜歡哪款新品？"] },
+    templateFields: { questions: ["你想試喝本季新品嗎？"] },
     copy: "填問卷送 50 點",
     startDate: "2027-01-01",
     endDate: "2027-01-31",
