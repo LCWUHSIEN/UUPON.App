@@ -71,6 +71,17 @@ export interface SearchInput {
   tickets: SearchTicket[];
 }
 
+/** AI 搜尋的條件：類別與關鍵字（格式由 searchIntentSchema 檢查） */
+export interface SearchIntent {
+  category: string | null;
+  keywords: string[];
+}
+
+/** AI 至少認得一個條件，才算理解問句；沒有條件時不能把範圍內的全部優惠當成答案 */
+export function intentHasCriteria(intent: SearchIntent): boolean {
+  return intent.category !== null || intent.keywords.length > 0;
+}
+
 export interface SearchResult {
   itemId: string;
   title: string;

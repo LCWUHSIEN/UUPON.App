@@ -9,6 +9,7 @@ import {
   campaignDraftSchema,
   displayTimeSchema,
   productSchema,
+  aiFailureSchema,
   aiSearchQuerySchema,
   redemptionRequestSchema,
   searchQuerySchema,
@@ -80,7 +81,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   // 共用設定
   app.get("/settings", (c) => c.json({ displayTime: getDisplayTime(db), aiFailure: getAiFailure(db) }));
   app.put("/settings/ai-failure", async (c) => {
-    const { enabled } = await parse(c, z.object({ enabled: z.boolean() }));
+    const { enabled } = await parse(c, aiFailureSchema);
     setAiFailure(db, enabled);
     return c.json({ aiFailure: enabled });
   });
@@ -156,7 +157,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/member/search/options", (c) => c.json({
     locations: testLocations.map(({ id, name }) => ({ id, name })),
     radiusOptions,
-    ai: { provider: searchIntent.name ?? "unknown", simulated: searchIntent.simulated ?? false },
+    ai: { provider: searchIntent.name, simulated: searchIntent.simulated },
   }));
   app.get("/member/search", (c) => c.json(memberSearch(db, memberId, validate(searchQuerySchema, c.req.query()))));
   app.get("/member/search/ai", async (c) =>

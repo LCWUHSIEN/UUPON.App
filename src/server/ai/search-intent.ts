@@ -5,10 +5,10 @@
  */
 export interface SearchIntentProvider {
   /** 顯示用的供應商名稱 */
-  name?: string;
-  /** 是否為模擬 AI；畫面會依此標明「只驗證操作流程」 */
-  simulated?: boolean;
-  /** 回傳未經驗證的輸出，形狀應為 { category: string | null, keywords: string[] } */
+  name: string;
+  /** 是否為模擬 AI；為 true 時畫面與報告必須標明「只驗證操作流程」 */
+  simulated: boolean;
+  /** 回傳未經驗證的輸出，應符合 SearchIntent（src/shared/search.ts）；呼叫端以 searchIntentSchema 檢查 */
   parse(question: string, context: { categories: string[] }): Promise<unknown>;
 }
 

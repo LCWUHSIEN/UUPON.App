@@ -1026,7 +1026,7 @@ describe("折抵搜尋（關鍵字）", () => {
   });
 });
 
-describe("折抵搜尋（AI 問句，模擬 AI：規則對照）", () => {
+describe("折抵搜尋（AI 搜尋，模擬 AI：規則對照）", () => {
   const ask = (question: string, extra = "location=xinyi&radius=3") =>
     call("GET", `/api/member/search/ai?question=${encodeURIComponent(question)}&${extra}`);
   const rows = (body: { results: { itemId: string; status: string; store: { id: string } }[] }) =>
@@ -1052,6 +1052,16 @@ describe("折抵搜尋（AI 問句，模擬 AI：規則對照）", () => {
     const monday = rows((await ask(fullQuestion)).body);
     expect(monday).toContainEqual([latte, "store-cloudbean-daan", "store-closed"]);
     expect(monday).not.toContainEqual([latte, "store-cloudbean-daan", "now-available"]);
+  });
+
+  it("點數不足、票券已使用時，AI 搜尋也不會標示為現在可用", async () => {
+    const statuses = async () => rows((await ask(fullQuestion)).body).map(([, , status]) => status);
+    expect(await statuses()).not.toContain("now-available");
+    credit(50);
+    await redeem();
+    expect(await statuses()).toContain("now-available");
+    db.prepare("UPDATE tickets SET status = 'used'").run();
+    expect(await statuses()).not.toContain("now-available");
   });
 
   it("問句中的商品名稱轉成關鍵字", async () => {
@@ -1089,12 +1099,12 @@ describe("折抵搜尋（AI 問句，模擬 AI：規則對照）", () => {
   });
 
   it("AI 回傳的格式不符時視為 AI 失敗", async () => {
-    app = createApp(db, undefined, { searchIntent: { parse: async () => ({ category: 123 }) as never } });
+    app = createApp(db, undefined, { searchIntent: { name: "test", simulated: true, parse: async () => ({ category: 123 }) } });
     expect((await ask(fullQuestion)).status).toBe(503);
   });
 
   it("AI 回傳不存在的類別時視為 AI 失敗", async () => {
-    app = createApp(db, undefined, { searchIntent: { parse: async () => ({ category: "火星美食", keywords: [] }) } });
+    app = createApp(db, undefined, { searchIntent: { name: "test", simulated: true, parse: async () => ({ category: "火星美食", keywords: [] }) } });
     expect((await ask(fullQuestion)).status).toBe(503);
   });
 });

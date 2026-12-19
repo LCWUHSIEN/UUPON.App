@@ -33,7 +33,7 @@ test("用完整問句搜尋：顯示模擬 AI 標示與理解結果，兌券後�
   await page.goto("/search");
   await expect(page.getByText("目前為模擬 AI（規則對照），只驗證操作流程")).toBeVisible();
   await page.getByLabel("想找什麼？", { exact: true }).fill(question);
-  await page.getByRole("button", { name: "搜尋" }).click();
+  await page.getByRole("button", { name: "搜尋", exact: true }).click();
   await expect(page.getByText("AI 理解為：類別「咖啡」")).toBeVisible();
   const xinyi = page.getByTestId(`result-${latte}-store-cloudbean-xinyi`);
   await expect(xinyi).toContainText("需先兌券");
@@ -49,29 +49,39 @@ test("用完整問句搜尋：顯示模擬 AI 標示與理解結果，兌券後�
 test("AI 無法理解問句時提示，並可改用關鍵字搜尋", async ({ page }) => {
   await page.goto("/search");
   await page.getByLabel("想找什麼？", { exact: true }).fill("附近有壽司嗎？");
-  await page.getByRole("button", { name: "搜尋" }).click();
+  await page.getByRole("button", { name: "搜尋", exact: true }).click();
   await expect(page.getByText("AI 無法從這個問句找到可以搜尋的條件")).toBeVisible();
   await page.screenshot({ path: `${shots}/3-not-understood.png`, fullPage: true });
   await page.getByRole("button", { name: "改用關鍵字搜尋" }).click();
   await expect(page.getByLabel("關鍵字", { exact: true })).toBeVisible();
 });
 
-test("管理端開啟模擬 AI 失敗時，會員改用關鍵字搜尋繼續查找", async ({ page }) => {
+test("管理端可以開關「模擬 AI 失敗」", async ({ page, request }) => {
   await page.goto("/admin");
   await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/api/settings/ai-failure") && r.ok()),
     page.getByLabel("模擬 AI 失敗", { exact: true }).check(),
   ]);
+  expect((await (await request.get("/api/settings")).json()).aiFailure).toBe(true);
+  await page.reload();
   await expect(page.getByLabel("模擬 AI 失敗", { exact: true })).toBeChecked();
+});
 
-  await page.goto("/search");
-  await page.getByLabel("想找什麼？", { exact: true }).fill(question);
-  await page.getByRole("button", { name: "搜尋" }).click();
+test("AI 失敗時不留下上一題的結果，會員改用關鍵字搜尋繼續查找", async ({ page, request }) => {
+  await page.goto(`/search?mode=ai&ask=${encodeURIComponent(question)}&location=xinyi&radius=3`);
+  await expect(page.getByTestId(/^result-/).first()).toBeVisible();
+
+  // 同一個頁面裡，AI 開始失敗後再問新問題
+  expect((await request.put("/api/settings/ai-failure", { data: { enabled: true } })).ok()).toBe(true);
+  await page.getByLabel("想找什麼？", { exact: true }).fill("附近哪裡可以折抵拿鐵？");
+  await page.getByRole("button", { name: "搜尋", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("AI 搜尋暫時無法使用");
+  await expect(page.getByTestId(/^result-/)).toHaveCount(0);
+  await expect(page.getByText("AI 理解為")).toHaveCount(0);
   await page.screenshot({ path: `${shots}/4-ai-failed.png`, fullPage: true });
 
   await page.getByRole("button", { name: "改用關鍵字搜尋" }).click();
   await page.getByLabel("關鍵字", { exact: true }).fill("拿鐵");
-  await page.getByRole("button", { name: "搜尋" }).click();
+  await page.getByRole("button", { name: "搜尋", exact: true }).click();
   await expect(page.getByTestId(`result-${latte}-store-cloudbean-xinyi`)).toContainText("需先兌券");
 });

@@ -4,6 +4,7 @@ import {
   DEFAULT_LOCATION_ID,
   DEFAULT_RADIUS_KM,
   searchStatusLabels,
+  type SearchIntent,
   type SearchResult,
   type SearchStatus,
 } from "../../shared/search";
@@ -21,7 +22,7 @@ interface SearchResponse {
     provider: string;
     simulated: boolean;
     understood: boolean;
-    intent: { category: string | null; keywords: string[] };
+    intent: SearchIntent;
   };
 }
 
@@ -71,7 +72,7 @@ function ResultCard({ result }: { result: SearchResult }) {
   );
 }
 
-function intentText(intent: { category: string | null; keywords: string[] }): string {
+function intentText(intent: SearchIntent): string {
   const parts = [
     intent.category && `類別「${intent.category}」`,
     intent.keywords.length > 0 && `關鍵字「${intent.keywords.join("、")}」`,
@@ -79,10 +80,11 @@ function intentText(intent: { category: string | null; keywords: string[] }): st
   return parts.join(" · ");
 }
 
-/** 折抵搜尋：AI 問句與關鍵字兩種模式。搜尋條件存在網址參數，方便重現同一題搜尋。 */
+/** 折抵搜尋：AI 搜尋與關鍵字搜尋兩種模式。搜尋條件存在網址參數，方便重現同一題搜尋。 */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
-  const mode: Mode = (params.get("mode") as Mode | null) ?? (params.has("q") ? "keyword" : "ai");
+  const requested = params.get("mode");
+  const mode: Mode = requested === "ai" || requested === "keyword" ? requested : params.has("q") ? "keyword" : "ai";
   const q = params.get("q") ?? "";
   const ask = params.get("ask") ?? "";
   const location = params.get("location") ?? DEFAULT_LOCATION_ID;
@@ -114,7 +116,7 @@ export function SearchPage() {
         label="搜尋方式"
         value={mode}
         onChange={switchMode}
-        items={[{ value: "ai", label: "AI 問句" }, { value: "keyword", label: "關鍵字" }]}
+        items={[{ value: "ai", label: "AI 搜尋" }, { value: "keyword", label: "關鍵字" }]}
       />
       {mode === "ai" && options.data?.ai.simulated && (
         <Alert tone="warn">目前為模擬 AI（規則對照），只驗證操作流程，不代表真實模型的成效。</Alert>
