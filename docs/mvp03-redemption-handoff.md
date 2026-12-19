@@ -28,8 +28,11 @@
 - 會員端以 `sessionStorage` 保存同一瀏覽器分頁的待確認請求，用於網路中斷及重新整理。每次確認保存品項、確認價與 UUID，再送出。已知拒絕清除該次待確認資料，價格改變會重讀報價及要求再確認。未確定回應則保留原請求，使用同一 ID 重送。
 - 新兌換於 SQLite `BEGIN IMMEDIATE` 內重查項目狀態、門市、期限、扣點價及餘額。先以 `appendPointTransaction` 寫負數異動，再寫兌換、票券和門市快照。後續寫入失敗完整回滾；餘額由 `pointBalance` 或 `memberPoints` 加總。台帳 `source_kind = "redemption"`、`source_id = redemptions.id`、`campaign_id = NULL`，兌換紀錄再以 `point_transaction_id` 關聯回台帳。 [兌換實作](../src/server/redemptions.ts) · [票券及兌換共用規則](../src/shared/redemption.ts)
 
-## ADR 評估
+## ADR 0004 與後續維護限制
 
-票券適用門市依發券當下快照，與持續讀取商城的即時門市是兩個不同的契約。快照保障既有票券可追溯，成本是多保存一組門市關聯。將冪等鍵寫在兌換紀錄而非短期快取，同一筆提交可長期重試，但成功紀錄須保留原品項及確認價。這兩項決定會影響後續核銷及搜尋，建議在技術審查時確認是否併入獨立 ADR。本次以交接文件保留決策與取捨，下一個 ADR 編號交由維護者協調。
+票券適用門市依發券當下快照，與持續讀取商城的即時門市是兩個不同的契約。快照保障既有票券可追溯，成本是多保存一組門市關聯。將冪等鍵寫在兌換紀錄而非短期快取，同一筆提交可長期重試，但成功紀錄須保留原品項及確認價。這兩項決定已由維護者正式採用為 ADR 0004。後續 ADR 自 0005 起依團隊規範協調。
 
-[票券快照與兌換冪等 ADR 建議稿](adr/draft-ticket-snapshots-and-redemption-idempotency.md)
+- **#4、#5 示範資料。** Migration 004 內既有示範資料維持原樣。後續展示資料由 seed 或各議題的測試資料建立，勿擴大在 migration 建立示範資料的做法。
+- **#4、#5 停用品項。** 停用兌換項目時採停售，保留品項 ID、歷史票券及兌換紀錄，以便核銷及搜尋流程追溯原項目。停售項目應從可兌換清單排除，已發券仍依原票券狀態、效期及門市快照判定。
+
+[ADR 0004 發券快照與兌換冪等](adr/0004-ticket-snapshots-and-redemption-idempotency.md)
