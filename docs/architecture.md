@@ -88,7 +88,7 @@
 | 2 | **引用方向：`web → shared`、`server → shared`** | `web` 和 `server` 互相引用，就會纏成一團，改一個壞兩個 | `web` 和 `server` 需要共用的東西，搬到 `shared` |
 | 3 | **畫面只用 `src/web/ui/` 的積木** | 之後要換成 Astryx，積木集中在一處，才換得動 | 畫面不寫 `style=`、`className=`，也不直接用 `<input>` 這類原生元素；缺積木就去 `ui/` 新增 |
 | 4 | **新增任務種類 = 新增一個模板** | 如果每個種類都要改編輯器，改一處就要動很多檔案 | 在 `src/shared/templates.ts` 加一筆，欄位和限制寫在模板裡 |
-| 5 | **改資料表只能新增 migration** | 別人的資料庫已經用舊的 SQL 建好了，改舊檔案不會再執行，大家的資料庫會長得不一樣 | 在 `src/server/migrations/` 新增下一個編號的檔案，已合併的不能改；編號依**合併順序**決定，做法見 [CONTRIBUTING.md](../CONTRIBUTING.md) |
+| 5 | **改資料表只能新增 migration** | 別人的資料庫已經用舊的 SQL 建好了，改舊檔案不會再執行，大家的資料庫會長得不一樣 | 在 `src/server/migrations/` 新增下一個編號的檔案，已合併的不能改；執行器以檔名記錄進度（[ADR 0005](adr/0005-migration-runner-tracks-filenames.md)）；仍請依**合併順序**取號，做法見 [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | 6 | **判斷「現在」用展示時間** | 用真實時間，測試就沒辦法模擬「活動開始了」 | 用 `getDisplayTime()` 或 `displayDate()`，規則裡不寫 `new Date()` |
 | 7 | **輸入要驗證，錯誤要用 `HttpError`** | 壞資料進了資料庫，之後很難清 | Zod schema 放 `src/shared/schemas.ts` |
 | 8 | **用語照 [GLOSSARY.md](../GLOSSARY.md)** | 同一件事有三種叫法，大家會吵架，AI 也會搞錯 | 新詞先加進詞彙表 |
