@@ -175,3 +175,16 @@ describe("折抵搜尋：已持有票券時，關鍵字比對以目前的優惠�
     expect(results.map((r) => [r.store.id, r.store.openNow])).toEqual([["store-xinyi", true], ["store-daan", false]]);
   });
 });
+
+describe("折抵搜尋：類別篩選（供 AI 搜尋使用）", () => {
+  it("指定類別時，只列出該類別品牌的優惠", () => {
+    const coffee = ids(searchOffers(input({ offers: [latte, bread], radiusKm: 5, category: "咖啡" })));
+    expect(coffee).toEqual(["item-latte@store-xinyi", "item-latte@store-daan"]);
+    const bakery = ids(searchOffers(input({ offers: [latte, bread], radiusKm: 5, category: "烘焙甜點" })));
+    expect(bakery).toEqual(["item-bread@store-zhongshan"]);
+  });
+
+  it("類別和關鍵字同時指定時，兩者都要符合", () => {
+    expect(searchOffers(input({ offers: [latte, beans], category: "咖啡", keyword: "麵包" }))).toEqual([]);
+  });
+});

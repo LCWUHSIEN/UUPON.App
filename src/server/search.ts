@@ -1,5 +1,5 @@
 import type { WeeklyHours } from "../shared/hours";
-import type { searchQuerySchema } from "../shared/schemas";
+import { searchIntentSchema, type searchQuerySchema } from "../shared/schemas";
 import type { z } from "zod";
 import {
   searchOffers,
@@ -11,7 +11,9 @@ import {
 import type { Db } from "./db";
 import { pointBalance } from "./points";
 import { memberTickets, redemptionItems } from "./redemptions";
-import { getDisplayTime } from "./settings";
+import type { SearchIntentProvider } from "./ai/search-intent";
+import { HttpError } from "./errors";
+import { getAiFailure, getDisplayTime } from "./settings";
 
 interface StoreRow {
   id: string;
@@ -23,7 +25,7 @@ interface StoreRow {
   hours: string;
 }
 
-export type SearchQuery = z.infer<typeof searchQuerySchema>;
+export type SearchQuery = z.infer<typeof searchQuerySchema> & { category?: string | null };
 
 /** 會員的關鍵字折抵搜尋：收集目前可兌換的優惠、會員持有的票券與點數，交給共用規則判定。 */
 export function memberSearch(db: Db, memberId: string, query: SearchQuery) {
@@ -58,8 +60,36 @@ export function memberSearch(db: Db, memberId: string, query: SearchQuery) {
     const balance = pointBalance(db, memberId);
     const displayTime = getDisplayTime(db);
     const results = searchOffers({
-      keyword: query.q, location, radiusKm: query.radius, displayTime, balance, offers, tickets,
+      keyword: query.q, category: query.category ?? null, location, radiusKm: query.radius, displayTime, balance, offers, tickets,
     });
     return { location: { id: location.id, name: location.name }, radiusKm: query.radius, keyword: query.q, displayTime, balance, results };
   })();
+}
+
+function aiUnavailable(): never {
+  const message = "AI 搜尋暫時無法使用，請改用關鍵字搜尋。";
+  throw new HttpError(503, message, [{ code: "ai-unavailable", message }]);
+}
+
+/** AI 問句搜尋：AI 把問句轉成搜尋條件，資格仍交給同一套規則判定。AI 失敗時丟出 503。 */
+export async function memberAiSearch(
+  db: Db, memberId: string, provider: SearchIntentProvider,
+  query: Omit<SearchQuery, "q" | "category"> & { question: string },
+) {
+  if (getAiFailure(db)) aiUnavailable();
+  const categories = db.prepare("SELECT name FROM categories ORDER BY sort_order").pluck().all() as string[];
+  let output: unknown;
+  try {
+    output = await provider.parse(query.question, { categories });
+  } catch {
+    aiUnavailable();
+  }
+  const parsed = searchIntentSchema.safeParse(output);
+  if (!parsed.success || (parsed.data.category !== null && !categories.includes(parsed.data.category))) aiUnavailable();
+  const intent = parsed.data;
+  const understood = intent.category !== null || intent.keywords.length > 0;
+  const ai = { provider: provider.name ?? "unknown", simulated: provider.simulated ?? false, question: query.question, understood, intent };
+  const search = memberSearch(db, memberId, { ...query, q: intent.keywords.join(" "), category: intent.category });
+  // 沒有認得任何條件時，不把範圍內的全部優惠當成答案
+  return { ...search, ai, results: understood ? search.results : [] };
 }

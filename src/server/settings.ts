@@ -21,3 +21,15 @@ export function setDisplayTime(db: Db, value: string): void {
     "INSERT INTO settings (key, value) VALUES ('display_time', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   ).run(value);
 }
+
+/** 管理端的「模擬 AI 失敗」開關，用來展示 AI 失敗時退回關鍵字搜尋 */
+export function getAiFailure(db: Db): boolean {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'ai_failure_simulated'").get() as { value: string } | undefined;
+  return row?.value === "1";
+}
+
+export function setAiFailure(db: Db, enabled: boolean): void {
+  db.prepare(
+    "INSERT INTO settings (key, value) VALUES ('ai_failure_simulated', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  ).run(enabled ? "1" : "0");
+}
