@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
@@ -890,4 +892,71 @@ it("既有 v3 展示庫升級不清空已取得的點數，原會員可直接兌
   } finally {
     legacy.close();
   }
+});
+
+describe("migration 執行器：記錄已執行的檔名", () => {
+  let dir: string;
+  let mem: Db;
+  const addFile = (name: string, sql: string) => writeFileSync(join(dir, name), sql);
+  const tables = () =>
+    (mem.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 't_%' ORDER BY name").pluck().all() as string[]);
+  const applied = () => mem.prepare("SELECT name FROM schema_migrations ORDER BY name").pluck().all();
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "uupon-migrations-"));
+    mem = new Database(":memory:");
+  });
+  afterEach(() => {
+    mem.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("較小的編號晚到時仍會執行，已執行的較大編號不會重跑", () => {
+    addFile("001_a.sql", "CREATE TABLE t_a (id INTEGER);");
+    addFile("002_b.sql", "CREATE TABLE t_b (id INTEGER);");
+    addFile("004_d.sql", "CREATE TABLE t_d (id INTEGER);");
+    migrateDatabase(mem, dir);
+    expect(tables()).toEqual(["t_a", "t_b", "t_d"]);
+
+    addFile("003_c.sql", "CREATE TABLE t_c (id INTEGER);");
+    expect(() => migrateDatabase(mem, dir)).not.toThrow();
+    expect(tables()).toEqual(["t_a", "t_b", "t_c", "t_d"]);
+    expect(applied()).toEqual(["001_a.sql", "002_b.sql", "003_c.sql", "004_d.sql"]);
+  });
+
+  it("重複執行不會重跑任何檔案", () => {
+    addFile("001_a.sql", "CREATE TABLE t_a (id INTEGER);");
+    migrateDatabase(mem, dir);
+    expect(() => migrateDatabase(mem, dir)).not.toThrow();
+    expect(applied()).toEqual(["001_a.sql"]);
+  });
+
+  it("只有 user_version 的舊資料庫升級時，已執行的前幾個檔案不會重跑", () => {
+    addFile("001_a.sql", "CREATE TABLE t_a (id INTEGER);");
+    addFile("002_b.sql", "CREATE TABLE t_b (id INTEGER);");
+    mem.exec("CREATE TABLE t_a (id INTEGER); CREATE TABLE t_b (id INTEGER);");
+    mem.pragma("user_version = 2");
+    addFile("003_c.sql", "CREATE TABLE t_c (id INTEGER);");
+
+    expect(() => migrateDatabase(mem, dir)).not.toThrow();
+    expect(tables()).toEqual(["t_a", "t_b", "t_c"]);
+    expect(applied()).toEqual(["001_a.sql", "002_b.sql", "003_c.sql"]);
+  });
+
+  it("失敗的 migration 整個回滾，不留下半套資料表，也不記錄檔名", () => {
+    addFile("001_a.sql", "CREATE TABLE t_a (id INTEGER);");
+    addFile("002_bad.sql", "CREATE TABLE t_bad (id INTEGER); INSERT INTO no_such_table VALUES (1);");
+    expect(() => migrateDatabase(mem, dir)).toThrow();
+    expect(tables()).toEqual(["t_a"]);
+    expect(applied()).toEqual(["001_a.sql"]);
+  });
+
+  it("user_version 維持為已執行的檔案數，讓尚未合併的舊分支仍能讀懂", () => {
+    addFile("001_a.sql", "CREATE TABLE t_a (id INTEGER);");
+    addFile("003_c.sql", "CREATE TABLE t_c (id INTEGER);");
+    migrateDatabase(mem, dir);
+    addFile("002_b.sql", "CREATE TABLE t_b (id INTEGER);");
+    migrateDatabase(mem, dir);
+    expect(mem.pragma("user_version", { simple: true })).toBe(3);
+  });
 });
