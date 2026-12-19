@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import { reviewCampaign, type CampaignDraft } from "./campaign";
+
+const brandStores = { "brand-coffee": ["store-a", "store-b"] };
+
+function surveyCampaign(overrides: Partial<CampaignDraft> = {}): CampaignDraft {
+  return {
+    name: "秋季新品問卷",
+    brandId: "brand-coffee",
+    storeIds: ["store-a"],
+    templateId: "survey",
+    templateFields: { questions: ["最喜歡哪款新品？"] },
+    copy: "填問卷送 50 點",
+    startDate: "2027-01-01",
+    endDate: "2027-01-31",
+    reward: 50,
+    quota: 100,
+    budget: 5000,
+    placement: "home-featured",
+    ...overrides,
+  };
+}
+
+const ctx = { today: "2026-12-20", brandStores };
+const codes = (d: CampaignDraft) => reviewCampaign(d, ctx).map((v) => v.code);
+
+describe("審核規則", () => {
+  it("完整且合理的品牌問卷活動通過審核規則", () => {
+    expect(reviewCampaign(surveyCampaign(), ctx)).toEqual([]);
+  });
+
+  it("獎勵 50 點 × 名額 100 超過預算 4999 點時不能通過", () => {
+    expect(codes(surveyCampaign({ budget: 4999 }))).toContain("over-budget");
+  });
+
+  it("獎勵 × 名額剛好等於預算時可以通過", () => {
+    expect(codes(surveyCampaign({ budget: 5000 }))).not.toContain("over-budget");
+  });
+
+  describe("活動期間", () => {
+    it("開始日與結束日同一天時不能通過", () => {
+      expect(codes(surveyCampaign({ startDate: "2027-01-10", endDate: "2027-01-10" }))).toContain("period-order");
+    });
+
+    it("開始日晚於結束日時不能通過", () => {
+      expect(codes(surveyCampaign({ startDate: "2027-02-01", endDate: "2027-01-10" }))).toContain("period-order");
+    });
+
+    it("結束日早於展示時間時不能通過", () => {
+      expect(codes(surveyCampaign({ startDate: "2026-12-01", endDate: "2026-12-19" }))).toContain("period-ended");
+    });
+
+    it("結束日就是展示時間當天時可以通過", () => {
+      expect(codes(surveyCampaign({ startDate: "2026-12-01", endDate: "2026-12-20" }))).not.toContain("period-ended");
+    });
+
+    it("品牌問卷 1/1–3/31 共 90 天可以通過，1/1–4/1 共 91 天超過長度上限", () => {
+      expect(codes(surveyCampaign({ endDate: "2027-03-31" }))).not.toContain("period-too-long");
+      expect(codes(surveyCampaign({ endDate: "2027-04-01" }))).toContain("period-too-long");
+    });
+  });
+
+  describe("必要欄位", () => {
+    it.each([
+      ["活動名稱", { name: "" }],
+      ["活動文案", { copy: "  " }],
+      ["品牌", { brandId: null }],
+      ["任務模板", { templateId: null }],
+      ["開始日", { startDate: null }],
+      ["結束日", { endDate: null }],
+      ["獎勵點數", { reward: null }],
+      ["名額", { quota: null }],
+      ["預算", { budget: null }],
+      ["版位", { placement: null }],
+    ] as const)("缺少%s時不能通過", (_label, overrides) => {
+      expect(codes(surveyCampaign(overrides))).toContain("missing-field");
+    });
+
+    it("沒有選任何適用門市時不能通過", () => {
+      expect(codes(surveyCampaign({ storeIds: [] }))).toContain("no-store");
+    });
+
+    it("適用門市不屬於活動品牌時不能通過", () => {
+      expect(codes(surveyCampaign({ storeIds: ["store-a", "store-of-other-brand"] }))).toContain("store-not-in-brand");
+    });
+
+    it("名額為 0 時不能通過", () => {
+      expect(codes(surveyCampaign({ quota: 0 }))).toContain("invalid-number");
+    });
+
+    it("不存在的任務模板不能通過", () => {
+      expect(codes(surveyCampaign({ templateId: "lottery" }))).toContain("unknown-template");
+    });
+  });
+
+  describe("任務模板限制", () => {
+    it("品牌問卷獎勵 200 點可以通過，201 點違反模板", () => {
+      expect(codes(surveyCampaign({ reward: 200, budget: 20000 }))).not.toContain("template-violation");
+      expect(codes(surveyCampaign({ reward: 201, budget: 20100 }))).toContain("template-violation");
+    });
+
+    it("品牌問卷獎勵 0 點違反模板", () => {
+      expect(codes(surveyCampaign({ reward: 0 }))).toContain("template-violation");
+    });
+
+    it("品牌問卷沒有題目違反模板", () => {
+      expect(codes(surveyCampaign({ templateFields: { questions: [] } }))).toContain("template-violation");
+    });
+
+    it("品牌問卷 10 題可以通過，11 題違反模板", () => {
+      const q = (n: number) => Array.from({ length: n }, (_, i) => `第 ${i + 1} 題`);
+      expect(codes(surveyCampaign({ templateFields: { questions: q(10) } }))).not.toContain("template-violation");
+      expect(codes(surveyCampaign({ templateFields: { questions: q(11) } }))).toContain("template-violation");
+    });
+
+    it("品牌問卷的空白題目不算題目", () => {
+      expect(codes(surveyCampaign({ templateFields: { questions: ["  "] } }))).toContain("template-violation");
+    });
+
+    const purchase = (overrides: Partial<CampaignDraft> = {}) =>
+      surveyCampaign({ templateId: "purchase", templateFields: { minSpend: 150 }, ...overrides });
+
+    it("指定消費最低消費 150 元、獎勵 500 點可以通過", () => {
+      expect(codes(purchase({ reward: 500, budget: 50000 }))).toEqual([]);
+    });
+
+    it("指定消費獎勵 501 點違反模板", () => {
+      expect(codes(purchase({ reward: 501, budget: 50100 }))).toContain("template-violation");
+    });
+
+    it("指定消費沒有最低消費金額或金額為 0 違反模板", () => {
+      expect(codes(purchase({ templateFields: {} }))).toContain("template-violation");
+      expect(codes(purchase({ templateFields: { minSpend: 0 } }))).toContain("template-violation");
+    });
+  });
+});
