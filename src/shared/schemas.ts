@@ -62,3 +62,7 @@ export const storeSchema = z.object({
   lng: z.number().min(-180).max(180).nullable().default(null),
   hours: z.array(hoursOfDay).length(7, "需要 7 天的營業時間"),
 });
+
+export const purchaseSubmissionSchema = z.strictObject({
+  transactionId: z.string().trim().min(1, "請選擇模擬 POS 交易").max(100),
+});

@@ -595,3 +595,142 @@ it("migration 003 升級 v2 並保留原始活動、模板與活動紀錄", asyn
     legacy.close();
   }
 });
+
+describe("指定消費候選 API（記憶體測試表）", () => {
+  const purchaseDraft = { templateId: "purchase", templateFields: { minSpend: 150 }, reward: 30, budget: 3000 };
+  const insertPos = (id: string, memberId = "demo-member", amountNtd = 180) =>
+    db.prepare("INSERT INTO pos_transactions VALUES (?, ?, 'brand-cloudbean', 'store-cloudbean-xinyi', ?, '2026-12-20T09:30', 'completed')")
+      .run(id, memberId, amountNtd);
+  const post = (campaignId: string, transactionId = "pos-good") =>
+    call("POST", `${taskPath(campaignId)}/purchase`, { transactionId });
+  async function publish(overrides: Record<string, unknown> = {}) {
+    const id = await createDraft({ ...purchaseDraft, ...overrides });
+    expect((await act(id, "submit")).status).toBe(200);
+    expect((await act(id, "approve-and-publish")).status).toBe(200);
+    return id;
+  }
+
+  beforeEach(() => {
+    // Candidate fixture. Production migrations stay at version 3.
+    db.exec(`CREATE TABLE pos_transactions (
+      id TEXT PRIMARY KEY, member_id TEXT, brand_id TEXT, store_id TEXT,
+      amount_ntd INTEGER, occurred_at TEXT, state TEXT
+    )`);
+    db.prepare("INSERT INTO members (id) VALUES ('demo-other')").run();
+    insertPos("pos-good");
+    insertPos("pos-low", "demo-member", 100);
+    insertPos("pos-other", "demo-other");
+  });
+
+  it("只列目前會員的交易，成功後會員與管理端讀取同一筆發點", async () => {
+    const id = await publish();
+    const detail = await call("GET", taskPath(id));
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({ kind: "purchase", minSpend: 150, balance: 0 });
+    expect(detail.body.transactions.map((row: { id: string }) => row.id).sort()).toEqual(["pos-good", "pos-low"]);
+    const grant = await post(id);
+    expect(grant.status).toBe(201);
+    expect(grant.body).toMatchObject({
+      balance: 30, transaction: { sourceKind: "task-grant", sourceId: "pos-transaction:pos-good", delta: 30 },
+    });
+    expect((await call("GET", taskPath(id))).body.transactions).toContainEqual(expect.objectContaining({ id: "pos-good", used: true }));
+    expect((await call("GET", "/api/member/points")).body).toMatchObject({ balance: 30 });
+    const records = await call("GET", `/api/admin/campaigns/${id}/task-records`);
+    expect(records.body.verifications).toEqual([expect.objectContaining({ result: "passed", templateId: "purchase" })]);
+    expect(records.body.grants).toEqual([expect.objectContaining({ id: grant.body.transaction.id, delta: 30 })]);
+  });
+
+  it.each(["pos-other", "missing"])("交易 %s 不可查用且拒絕原因相同", async (transactionId) => {
+    const id = await publish();
+    const rejected = await post(id, transactionId);
+    expect(rejected.status).toBe(404);
+    expect(rejected.body.violations[0].code).toBe("purchase-not-found");
+    expect((await call("GET", "/api/member/points")).body.balance).toBe(0);
+  });
+
+  it("只接受交易 ID，拒絕會員、金額與獎勵欄位", async () => {
+    const id = await publish();
+    const result = await call("POST", `${taskPath(id)}/purchase`, {
+      transactionId: "pos-good", memberId: "demo-other", amountNtd: 500, reward: 500,
+    });
+    expect(result.status).toBe(422);
+    expect((await call("GET", "/api/member/points")).body.balance).toBe(0);
+  });
+
+  it("金額不足不消耗交易，可轉至門檻較低的活動成功發點", async () => {
+    const first = await publish();
+    const rejected = await post(first, "pos-low");
+    expect(rejected.status).toBe(409);
+    expect(rejected.body.violations[0].code).toBe("purchase-spend-insufficient");
+    expect((await call("GET", `/api/admin/campaigns/${first}/task-records`)).body.verifications)
+      .toEqual([expect.objectContaining({ result: "rejected", reason: "purchase-spend-insufficient" })]);
+    expect((await call("GET", "/api/member/points")).body.balance).toBe(0);
+    expect((await post(await publish({ templateFields: { minSpend: 100 } }), "pos-low")).status).toBe(201);
+  });
+
+  it("同會員活動單次領取，POS 交易跨活動也只發點一次", async () => {
+    const first = await publish();
+    const second = await publish();
+    insertPos("pos-another");
+    expect((await post(first)).status).toBe(201);
+    expect((await post(first, "pos-another")).body.violations[0].code).toBe("already-claimed");
+    expect((await post(second)).body.violations[0].code).toBe("purchase-already-used");
+    expect((await call("GET", "/api/member/points")).body.balance).toBe(30);
+  });
+
+  it.each([
+    [{ quota: 1, budget: 60 }, "quota-exhausted"],
+    [{ quota: 2, budget: 60 }, "budget-insufficient"],
+  ] as const)("拒絕超發 %s", async (limits, reason) => {
+    const id = await publish(limits);
+    expect((await post(id)).status).toBe(201);
+    if (reason === "budget-insufficient") db.prepare("UPDATE campaigns SET budget = 30 WHERE id = ?").run(id);
+    const secondApp = createApp(db, "demo-other");
+    const response = await secondApp.request(`${taskPath(id)}/purchase`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ transactionId: "pos-other" }),
+    });
+    expect(response.status).toBe(409);
+    expect((await response.json()).violations[0].code).toBe(reason);
+  });
+
+  it.each([
+    ["brand_id = 'brand-wheatfield'", "purchase-brand-mismatch"],
+    ["store_id = 'store-cloudbean-daan'", "purchase-store-mismatch"],
+    ["state = 'voided'", "purchase-not-completed"],
+    ["state = 'refunded'", "purchase-not-completed"],
+    ["occurred_at = '2026-12-19T23:59'", "purchase-outside-period"],
+    ["occurred_at = '2026-12-20T10:01'", "purchase-future"],
+  ] as const)("證據不符不發點（%s）", async (change, reason) => {
+    const id = await publish();
+    db.exec(`UPDATE pos_transactions SET ${change} WHERE id = 'pos-good'`);
+    const result = await post(id);
+    expect(result.status).toBe(409);
+    expect(result.body.violations[0].code).toBe(reason);
+    expect((await call("GET", "/api/member/points")).body.balance).toBe(0);
+  });
+
+  it("活動結束後不發點", async () => {
+    const id = await publish();
+    db.prepare("UPDATE settings SET value = '2027-02-01T10:00' WHERE key = 'display_time'").run();
+    expect((await post(id)).body.violations[0].code).toBe("inactive");
+  });
+
+  it("寫入台帳失敗時回滾驗證，不消耗交易", async () => {
+    const id = await publish();
+    db.exec(`CREATE TRIGGER fail_pos_grant BEFORE INSERT ON point_transactions
+      WHEN NEW.source_id = 'pos-transaction:pos-good'
+      BEGIN SELECT RAISE(ABORT, 'test write failure'); END`);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await post(id)).status).toBe(500);
+    } finally {
+      consoleError.mockRestore();
+    }
+    const records = (await call("GET", `/api/admin/campaigns/${id}/task-records`)).body;
+    expect(records).toEqual({ verifications: [], grants: [] });
+    expect((await call("GET", "/api/member/points")).body.balance).toBe(0);
+    db.exec("DROP TRIGGER fail_pos_grant");
+    expect((await post(id)).status).toBe(201);
+  });
+});

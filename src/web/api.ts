@@ -44,6 +44,7 @@ export interface MemberCampaign {
   name: string;
   copy: string;
   templateId: string | null;
+  purchaseReady?: boolean;
   reward: number | null;
   startDate: string;
   endDate: string;

@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { TASK_GRANT_SOURCE } from "../shared/points";
 import {
   surveyEligibility,
+  taskGrantEligibility,
+  type PurchaseTaskDetail,
   taskDecisionLabels,
   type CampaignTaskRecords,
   type SurveyCompletion,
@@ -14,22 +16,38 @@ import { findCampaign } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { appendPointTransaction, campaignGrants, grantUsage, pointBalance } from "./points";
+import { hasPosTransactions, memberPosTransactions } from "./purchases";
 import { getDisplayTime, wallClock } from "./settings";
 
-export function memberTask(db: Db, memberId: string, campaignId: string): TaskDetail {
-  return db.transaction((): TaskDetail => {
+export function memberTask(db: Db, memberId: string, campaignId: string): TaskDetail | PurchaseTaskDetail {
+  return db.transaction((): TaskDetail | PurchaseTaskDetail => {
     const campaign = findCampaign(db, campaignId);
     const usage = grantUsage(db, memberId, campaignId);
-    const eligibility = surveyEligibility(campaign, getDisplayTime(db).slice(0, 10), usage);
-    const survey = getTaskTemplate(campaign.templateId)?.survey;
-    if (eligibility === "inactive" || !survey) throw new HttpError(404, "找不到可參與的任務");
+    const eligibility = taskGrantEligibility(campaign, getDisplayTime(db).slice(0, 10), usage);
+    const template = getTaskTemplate(campaign.templateId);
+    if (eligibility === "inactive") throw new HttpError(404, "找不到可參與的任務");
+
     const { name, copy, startDate, endDate, reward } = campaign;
-    return {
+    const common = {
       name, copy, startDate, endDate, reward, eligibility,
-      requirement: survey.requirement,
-      questions: survey.questions(campaign.templateFields),
-      progress: usage.claimed ? "completed" : "not-started",
+      progress: usage.claimed ? "completed" as const : "not-started" as const,
     };
+    if (template?.survey) {
+      return { ...common,
+        requirement: template.survey.requirement,
+        questions: template.survey.questions(campaign.templateFields),
+      };
+    }
+    if (template?.purchase && hasPosTransactions(db)) {
+      const minSpend = campaign.templateFields.minSpend;
+      return { ...common, kind: "purchase",
+        requirement: "選擇一筆符合活動條件的模擬 POS 交易。",
+        minSpend: typeof minSpend === "number" ? minSpend : null,
+        balance: pointBalance(db, memberId),
+        transactions: memberPosTransactions(db, memberId),
+      };
+    }
+    throw new HttpError(404, "找不到可參與的任務");
   })();
 }
 

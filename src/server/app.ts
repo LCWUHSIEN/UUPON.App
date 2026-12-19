@@ -9,6 +9,7 @@ import {
   campaignDraftSchema,
   displayTimeSchema,
   productSchema,
+  purchaseSubmissionSchema,
   storeSchema,
   surveySubmissionSchema,
 } from "../shared/schemas";
@@ -29,6 +30,7 @@ import { HttpError } from "./errors";
 import { DEMO_MEMBER_ID } from "./members";
 import { brandDirectory, brandPage, memberHome, storePage } from "./member";
 import { memberPoints, pointBalance } from "./points";
+import { submitPurchase } from "./purchases";
 import { getDisplayTime, setDisplayTime } from "./settings";
 import { campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
@@ -70,7 +72,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
   app.get("/categories", (c) => c.json({ categories: catalog.categories() }));
   app.get("/templates", (c) =>
     c.json({
-      templates: Object.values(taskTemplates).map(({ checkFields: _, survey: _survey, ...t }) => t),
+      templates: Object.values(taskTemplates).map(({ checkFields: _, survey: _survey, purchase: _purchase, ...t }) => t),
       placements: Object.entries(placements).map(([id, name]) => ({ id, name })),
     }),
   );
@@ -134,6 +136,10 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
     const parsed = surveySubmissionSchema.safeParse(body);
     const result = submitSurvey(db, memberId, c.req.param("id"), parsed.success ? parsed.data.answers : null);
     return c.json(result, 201);
+  });
+  app.post("/member/tasks/:id/purchase", async (c) => {
+    const { transactionId } = await parse(c, purchaseSubmissionSchema);
+    return c.json(submitPurchase(db, memberId, c.req.param("id"), transactionId), 201);
   });
   app.get("/member/brands", (c) => c.json({ brands: brandDirectory(db, c.req.query("category")) }));
   app.get("/member/brands/:id", (c) => {
