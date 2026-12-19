@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { DEFAULT_RADIUS_KM, searchStatusLabels, type SearchResult, type SearchStatus } from "../../shared/search";
+import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, searchStatusLabels, type SearchResult, type SearchStatus } from "../../shared/search";
 import { api } from "../api";
 import { Alert, Badge, Button, ButtonLink, Card, Field, Input, Muted, Row, Select, Stack } from "../ui";
 import { useLoad } from "../useLoad";
@@ -55,7 +55,7 @@ function ResultCard({ result }: { result: SearchResult }) {
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
-  const location = params.get("location") ?? "xinyi";
+  const location = params.get("location") ?? DEFAULT_LOCATION_ID;
   const radius = params.get("radius") ?? String(DEFAULT_RADIUS_KM);
   const [keyword, setKeyword] = useState(q);
   const [loc, setLoc] = useState(location);

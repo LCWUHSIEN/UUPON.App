@@ -3,7 +3,7 @@ export const REDEMPTION_SOURCE = "redemption";
 export const redemptionKindLabels = { product: "商品", coupon: "優惠券" } as const;
 export const ticketStatusLabels = { unused: "未使用", used: "已使用", expired: "失效" } as const;
 
-type RedemptionKind = keyof typeof redemptionKindLabels;
+export type RedemptionKind = keyof typeof redemptionKindLabels;
 export type StoredTicketStatus = "unused" | "used";
 export type TicketStatus = keyof typeof ticketStatusLabels;
 

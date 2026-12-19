@@ -21,7 +21,8 @@ const latte: SearchOffer = {
   description: "以燕麥奶製作的招牌拿鐵", brand, stores: [xinyi, daan],
 };
 const ticket = (overrides: Partial<SearchTicket> = {}): SearchTicket => ({
-  id: "ticket-1", itemId: "item-latte", status: "unused", title: latte.title, kind: "coupon", brand,
+  id: "ticket-1", itemId: "item-latte", status: "unused", title: latte.title, kind: "coupon",
+  description: latte.description, brand,
   stores: [xinyi, daan], ...overrides,
 });
 // 測試位置：信義區，距信義店約 0.4 公里、大安店約 2.2 公里
@@ -146,5 +147,31 @@ describe("折抵搜尋：排序", () => {
       ["item-beans", "store-xinyi", "needs-ticket"],
       ["item-held", "store-daan", "store-closed"],
     ]);
+  });
+});
+
+describe("折抵搜尋：已持有票券時，關鍵字比對以目前的優惠為準（審查發現）", () => {
+  it("關鍵字只命中產品說明時，持有票券仍標示為現在可用", () => {
+    const results = searchOffers(input({ tickets: [ticket()], keyword: "燕麥奶" }));
+    expect(statusAt(results, "store-xinyi")).toBe("now-available");
+  });
+
+  it("商城改名後，用新名稱搜尋，持有舊名稱的票券仍標示為現在可用", () => {
+    const renamed = { ...latte, title: "Oat Latte 兌換券" };
+    const results = searchOffers(input({ offers: [renamed], tickets: [ticket()], keyword: "oat" }));
+    expect(statusAt(results, "store-xinyi")).toBe("now-available");
+  });
+
+  it("商城移除某間門市後，票券快照裡的那間門市仍可使用", () => {
+    const narrowed = { ...latte, stores: [xinyi] };
+    const results = searchOffers(input({ offers: [narrowed], tickets: [ticket()], radiusKm: 5 }));
+    expect(statusAt(results, "store-daan")).toBe("now-available");
+  });
+
+  it("需先兌券時，營業中的門市排在打烊的門市前面，即使打烊的比較近", () => {
+    const monday = "2026-12-21T12:00";
+    const nearDaan = { lat: 25.0335, lng: 121.5430 };
+    const results = searchOffers(input({ balance: 50, displayTime: monday, location: nearDaan }));
+    expect(results.map((r) => [r.store.id, r.store.openNow])).toEqual([["store-xinyi", true], ["store-daan", false]]);
   });
 });

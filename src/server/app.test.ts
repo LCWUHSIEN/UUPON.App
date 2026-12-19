@@ -985,6 +985,13 @@ describe("折抵搜尋（關鍵字）", () => {
     expect(res.body.results[0].ticketId).toEqual(expect.any(String));
   });
 
+  it("持有票券時，關鍵字只命中產品說明也會標示為現在可用", async () => {
+    credit(50);
+    await redeem();
+    const res = await search("q=燕麥奶&location=xinyi&radius=3");
+    expect(res.body.results.map((r: { status: string }) => r.status)).toEqual(["now-available", "now-available"]);
+  });
+
   it("展示時間在週一時，大安店公休，持有票券也只標示為門市打烊中", async () => {
     credit(50);
     await redeem();

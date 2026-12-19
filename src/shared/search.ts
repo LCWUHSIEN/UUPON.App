@@ -1,4 +1,5 @@
 import { isOpenAt, type WeeklyHours } from "./hours";
+import { redemptionKindLabels, type RedemptionKind } from "./redemption";
 
 /** 折抵搜尋的測試位置：模擬會員目前所在的地點 */
 export const testLocations = [
@@ -7,16 +8,18 @@ export const testLocations = [
   { id: "zhongshan", name: "中山區（南京東路附近）", lat: 25.0520, lng: 121.5330 },
 ] as const;
 export type TestLocationId = (typeof testLocations)[number]["id"];
+export const DEFAULT_LOCATION_ID: TestLocationId = "xinyi";
 
 /** 搜尋範圍（公里） */
 export const radiusOptions = [1, 3, 5, 10] as const;
 export const DEFAULT_RADIUS_KM = 3;
 
-export const searchStatusLabels = {
+export type SearchStatus = "now-available" | "needs-ticket" | "store-closed";
+export const searchStatusLabels: Record<SearchStatus, string> = {
   "now-available": "現在可用",
   "needs-ticket": "需先兌券",
   "store-closed": "門市打烊中",
-} as const;
+};
 
 export interface SearchStore {
   id: string;
@@ -34,26 +37,25 @@ interface SearchBrand {
   categoryName: string;
 }
 
-/** 目前可以兌換的優惠（兌換項目）及其適用門市 */
-export interface SearchOffer {
+/** 優惠與票券共有的內容：關鍵字比對與結果顯示都用這些欄位 */
+interface OfferContent {
   itemId: string;
   title: string;
-  kind: "product" | "coupon";
-  pointCost: number;
+  kind: RedemptionKind;
   description: string;
   brand: SearchBrand;
   stores: SearchStore[];
 }
 
-/** 會員持有的票券，門市為發券當下的適用門市快照 */
-export interface SearchTicket {
+/** 目前可以兌換的優惠（兌換項目），門市來自目前的適用門市 */
+export interface SearchOffer extends OfferContent {
+  pointCost: number;
+}
+
+/** 會員持有的票券，內容為發券當下的快照（名稱、適用門市） */
+export interface SearchTicket extends OfferContent {
   id: string;
-  itemId: string;
   status: "unused" | "used" | "expired";
-  title: string;
-  kind: "product" | "coupon";
-  brand: SearchBrand;
-  stores: SearchStore[];
 }
 
 export interface SearchInput {
@@ -66,8 +68,6 @@ export interface SearchInput {
   offers: SearchOffer[];
   tickets: SearchTicket[];
 }
-
-export type SearchStatus = "now-available" | "needs-ticket" | "store-closed";
 
 export interface SearchResult {
   itemId: string;
@@ -84,7 +84,7 @@ export interface SearchResult {
 const EARTH_RADIUS_KM = 6371;
 
 /** 兩點間的球面距離（公里） */
-export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const rad = (d: number) => (d * Math.PI) / 180;
   const dLat = rad(b.lat - a.lat);
   const dLng = rad(b.lng - a.lng);
@@ -92,71 +92,58 @@ export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; ln
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(h));
 }
 
-const statusRank = (r: SearchResult) =>
-  r.status === "now-available" ? 0 : r.status === "needs-ticket" ? (r.pointsShort === 0 ? 1 : 2) : 3;
-
-function keywordTerms(keyword: string): string[] {
-  return keyword.toLowerCase().split(/\s+/).filter(Boolean);
-}
-
-interface OfferText {
-  title: string;
-  kind: "product" | "coupon";
-  brand: SearchBrand;
-  description?: string;
-}
-
-const kindText = { product: "商品", coupon: "優惠券" } as const;
-
-function matches(terms: string[], offer: OfferText, store: SearchStore): boolean {
-  const text = [offer.title, offer.description ?? "", offer.brand.name, offer.brand.categoryName,
-    kindText[offer.kind], store.name, store.address].join(" ").toLowerCase();
+function matchesKeyword(terms: string[], content: OfferContent, store: SearchStore): boolean {
+  const text = [content.title, content.description, content.brand.name, content.brand.categoryName,
+    redemptionKindLabels[content.kind], store.name, store.address].join(" ").toLowerCase();
   return terms.every((term) => text.includes(term));
 }
 
+/** 排序：現在可用 → 點數足夠的需先兌券 → 點數不足的需先兌券 → 門市打烊中 */
+function rank(r: SearchResult): number {
+  if (r.status === "needs-ticket") return r.pointsShort === 0 ? 1 : 2;
+  return r.status === "now-available" ? 0 : 3;
+}
+
+/**
+ * 折抵搜尋的判定規則。每一筆結果是「一個優惠 × 一間適用門市」。
+ * 關鍵字比對以目前商城的優惠內容為準；優惠已不在商城時，改用票券的快照。
+ */
 export function searchOffers(input: SearchInput): SearchResult[] {
-  const results = new Map<string, SearchResult>();
-  const terms = keywordTerms(input.keyword);
-  const key = (itemId: string, storeId: string) => `${itemId}|${storeId}`;
-  /** 在範圍內且符合關鍵字的門市，回傳顯示用資料；否則回傳 null */
-  const storeView = (offer: OfferText, store: SearchStore) => {
-    if (store.lat === null || store.lng === null || !matches(terms, offer, store)) return null;
-    const d = distanceKm(input.location, { lat: store.lat, lng: store.lng });
-    if (d > input.radiusKm) return null;
-    return {
-      id: store.id, name: store.name, address: store.address,
-      openNow: isOpenAt(store.hours, input.displayTime), distanceKm: Math.round(d * 100) / 100,
-    };
-  };
+  const terms = input.keyword.toLowerCase().split(/\s+/).filter(Boolean);
+  const offers = new Map(input.offers.map((o) => [o.itemId, o]));
+  const usableTickets = input.tickets.filter((t) => t.status === "unused");
+  const itemIds = new Set([...offers.keys(), ...usableTickets.map((t) => t.itemId)]);
+  const results: SearchResult[] = [];
 
-  // 已持有、未使用且未過期的票券：只在票券的適用門市、且門市仍屬於發券品牌時有效
-  for (const t of input.tickets) {
-    if (t.status !== "unused") continue;
-    for (const store of t.stores) {
-      if (store.brandId !== t.brand.id) continue;
-      const view = storeView(t, store);
-      if (!view) continue;
-      results.set(key(t.itemId, store.id), {
-        itemId: t.itemId, title: t.title, status: view.openNow ? "now-available" : "store-closed",
-        pointsShort: 0, ticketId: t.id, store: view, brand: { id: t.brand.id, name: t.brand.name },
+  for (const itemId of itemIds) {
+    const offer = offers.get(itemId);
+    const tickets = usableTickets.filter((t) => t.itemId === itemId);
+    const content: OfferContent = offer ?? tickets[0];
+    // 可兌換的門市（目前商城）與持券可用的門市（票券快照），都必須仍屬於該品牌
+    const redeemableAt = new Set(offer?.stores.filter((s) => s.brandId === offer.brand.id).map((s) => s.id));
+    const ticketAt = (storeId: string) =>
+      tickets.find((t) => t.stores.some((s) => s.id === storeId && s.brandId === t.brand.id));
+    const stores = new Map([...(offer?.stores ?? []), ...tickets.flatMap((t) => t.stores)].map((s) => [s.id, s]));
+
+    for (const store of stores.values()) {
+      const held = ticketAt(store.id);
+      if (!held && !redeemableAt.has(store.id)) continue;
+      if (store.lat === null || store.lng === null || !matchesKeyword(terms, content, store)) continue;
+      const distance = distanceKm(input.location, { lat: store.lat, lng: store.lng });
+      if (distance > input.radiusKm) continue;
+      const openNow = isOpenAt(store.hours, input.displayTime);
+      results.push({
+        itemId, title: content.title,
+        status: held ? (openNow ? "now-available" : "store-closed") : "needs-ticket",
+        pointsShort: held || !offer ? 0 : Math.max(0, offer.pointCost - input.balance),
+        ticketId: held?.id ?? null,
+        store: { id: store.id, name: store.name, address: store.address, openNow, distanceKm: Math.round(distance * 100) / 100 },
+        brand: { id: content.brand.id, name: content.brand.name },
       });
     }
   }
 
-  // 尚未持有票券、但目前可以兌換的優惠
-  for (const offer of input.offers) {
-    for (const store of offer.stores) {
-      if (store.brandId !== offer.brand.id || results.has(key(offer.itemId, store.id))) continue;
-      const view = storeView(offer, store);
-      if (!view) continue;
-      results.set(key(offer.itemId, store.id), {
-        itemId: offer.itemId, title: offer.title, status: "needs-ticket",
-        pointsShort: Math.max(0, offer.pointCost - input.balance), ticketId: null, store: view,
-        brand: { id: offer.brand.id, name: offer.brand.name },
-      });
-    }
-  }
-  return [...results.values()].sort((a, b) =>
-    statusRank(a) - statusRank(b) || a.store.distanceKm - b.store.distanceKm
-    || a.itemId.localeCompare(b.itemId) || a.store.id.localeCompare(b.store.id));
+  return results.sort((a, b) =>
+    rank(a) - rank(b) || Number(b.store.openNow) - Number(a.store.openNow)
+    || a.store.distanceKm - b.store.distanceKm || a.itemId.localeCompare(b.itemId) || a.store.id.localeCompare(b.store.id));
 }
