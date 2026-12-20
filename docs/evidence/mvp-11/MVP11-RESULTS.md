@@ -1,39 +1,41 @@
-# MVP 11 指定消費任務驗證與發點（候選 WIP）
+# MVP 11 指定消費任務驗證與發點
 
-## 基準與進度
+## 整合基準
 
-儲存庫為 `LCWUHSIEN/UUPON.App`，本地分支 `issue-11-purchase-points` 以遠端 `main` 的 `082ab2e85da2414029296e008d491d8bcc66549b` 為基準。Issue #11 由 RodHong 負責，前置 Issue #2 已關閉。PR #14 仍開啟，遠端 main 的 migration 序列只有 001–003。已在 Issue #11 登記經維護者核准的 005 與合併順序。 [Issue #11](https://github.com/LCWUHSIEN/UUPON.App/issues/11) · [Migration 005 登記](https://github.com/LCWUHSIEN/UUPON.App/issues/11#issuecomment-7867489903) · [PR #14](https://github.com/LCWUHSIEN/UUPON.App/pull/14)
+- 遠端 `main` 為 `62d84e4b0cb6aa20aa95f508c1d49ed5199be429`，已包含 PR #14 至 #18。本地 `issue-11-purchase-points` 以合併方式保留 WIP commit `51bcddeb78b26fba09fba7e351b48df43411f4f7`。
+- 保留最新版 `createApp(db, memberId, options)`、兌券、關鍵字搜尋、模擬 AI 搜尋及其測試。在正式加入 005 前確認 `main` 最大 migration 編號為 004，005 由 Issue #11 使用。005 沿用已審查的 SQL 結構，更新檔首註解。 [Issue #11](https://github.com/LCWUHSIEN/UUPON.App/issues/11) · [Migration 005 登記](https://github.com/LCWUHSIEN/UUPON.App/issues/11#issuecomment-7867489903) · [PR #14](https://github.com/LCWUHSIEN/UUPON.App/pull/14)
 
-005 草稿在交付包 `migration-draft/005_pos_transactions.sql`。草稿尚未放入正式 migration 目錄或執行。既有 runner、Migration 001–003 和 #2 點數規則維持原樣。候選程式在只有 001–003 的資料庫可執行既有功能。指定消費候選 API 和畫面驗證使用獨立 POS fixture。
+## 資料庫驗收
 
-## 驗收對照
+依 ADR 0005，以 `schema_migrations` 記錄檔名。新增 `005_pos_transactions.sql`，SQL 沿用已審查的資料表、約束與索引。Migration 001–004 與原有執行器均保留。
 
-| 項目 | 驗證結果 |
+| 情境 | 驗證結果 |
 | --- | --- |
-| 合格且未使用交易發點、會員查閱餘額及取得紀錄 | NT$180 成功取得 30 點，隔離 Chromium 查到點數紀錄及重新載入後的已使用狀態。共用規則與 API 分別驗證 NT$150 及剛好達門檻時可成功發點。 |
-| 不合格交易不發點 | 覆蓋金額不足、品牌與門市不符、交易不存在或不屬目前會員、交易早於活動或晚於展示時間、活動結束、取消及退款。 |
-| 重複驗證、名額及預算 | 同會員同活動防重、同交易跨活動防重、失敗後可在其他符合活動重用。獨立連線分別競爭同交易與最後名額，均只有一筆發點。 |
-| 原子回滾與驗證紀錄 | 強制台帳寫入錯誤後，驗證與點數均未寫入，同一筆交易可重試。預期的業務拒絕保存拒絕原因。管理端可查閱拒絕原因、成功驗證及發點。 |
-| 正式 migration 升級及 #3 回歸 | 待 004 合併後執行。現有候選的 148 項 Vitest 包含基準 120 項及候選新增 28 項。隔離 Chromium 已驗證 #1、#2 基準的 3 項 E2E。 |
+| 全新資料庫 | Migration 001–005 依序完成，記錄 5 個檔名，`user_version` 為 5。 |
+| 舊版 `user_version=4` 或已有四筆 `schema_migrations` | 先在 004 資料庫實際完成問卷與兌券，再原地升級。會員、問卷、驗證、點數台帳、兌換、票券與適用門市均逐列比對保留。升級後餘額為 10 點，票券仍可讀取。 |
+| 重複啟動與外鍵 | 重跑 migration 及重開實體測試庫都保留原遷移紀錄。新建、升級、重建 seed 與雙連線驗證之後，`foreign_key_check` 皆無錯誤。 |
+| POS 欄位與約束 | 覆蓋交易編號、會員及品牌門市外鍵、正整數金額、日期時間格式及交易狀態。 |
+| 展示資料 | 正式 migration 建表，seed 建立待發布活動與 6 筆 POS 交易。連續重建可清除領點、兌換與票券，並保留完整的商城與 POS 展示資料。 |
 
-## 測試結果
+[Migration 005](../../../src/server/migrations/005_pos_transactions.sql) · [ADR 0005](../../adr/0005-migration-runner-tracks-filenames.md)
 
-環境為 Debian Linux、Node.js v24.22.3、npm 11.19.1。隔離瀏覽器為系統 Chromium 156.0.8078.79。正式 Playwright 設定未變更。
+## 跨議題流程
 
-| 指令或驗證 | 結果 |
+使用正式 migration 與 seed 的 Playwright 測試，從 0 點完成問卷取得 50 點，兌換 40 點咖啡券後剩 10 點，再驗證 NT$180 模擬 POS 交易取得 30 點，最終餘額為 40 點。台帳只有問卷、兌換與指定消費三筆異動，咖啡券仍可查閱。重送同一筆交易回 409，管理端發點 ID 與會員台帳一致。另有跨活動防重、名額與預算、失敗後再用、台帳寫入失敗回滾的 API 測試。
+
+[門檻不足](1-pos-rejected.png) · [指定消費發點](2-pos-granted.png) · [點數台帳](3-member-points.png) · [票券](4-ticket-detail.png) · [管理端](5-admin-records.png)
+
+## 測試紀錄
+
+| 指令 | 基準／候選結果 |
 | --- | --- |
-| `npm run typecheck` | 通過。 |
-| `npm run build` | 通過。 |
-| `npm test` | 6 個測試檔、148 項全數通過。 |
-| `npm run e2e` | Exit 1，三項均在啟動瀏覽器時中止。原始輸出顯示找不到 Playwright Chromium Headless Shell v1243。本次沒有執行瀏覽器下載。 |
-| `npm run e2e -- --config cloud-playwright.config.ts` | 隔離 Chromium，3 項既有 E2E 通過。 |
-| `npm run e2e -- --config pos-playwright.config.ts` | 隔離 Chromium，1 項額外 POS fixture E2E 通過。涵蓋發布、拒絕、成功發點、會員餘額與管理端紀錄。 |
-| `node --import tsx mvp11-tools/verify-contention.mjs` | 2 組獨立連線競爭均通過。每組 201 和 409 各一次，台帳各只寫入一筆 30 點。 |
+| `npm run typecheck` | 候選通過。 |
+| `npm run build` | 候選通過。 |
+| `npm test` | 基準 185 項，候選 231 項全數通過。 |
+| `npm run e2e` | 候選 exit 1。12 項均在瀏覽器啟動時中止，因缺少 Playwright Chromium Headless Shell v1243。 |
+| `npm run e2e -- --config cloud-playwright.config.ts` | 隔離系統 Chromium，基準 11 項及候選 12 項全數通過。 |
+| `node --import tsx mvp11-tools/verify-contention.mjs` | 正式 005 下，跨活動競爭同交易及兩會員競爭最後名額各出現一筆 201、一筆 409，每組只發 30 點一次。 |
 
-交付包的 `test-logs/` 保存輸出與指令狀態，`test-tools/` 保存隔離環境及可重現程式，`evidence/` 保存四張 POS fixture 操作截圖。審查過的前置盤點及當時基準證據在 `preflight/`。
+環境為 Debian Linux、Node.js v24.22.3、npm 11.19.1、系統 Chromium 156.0.8078.79。隔離 Playwright 設定、原始錯誤輸出、完整測試輸出與可重現的雙連線腳本收錄於交付包。Git 儲存庫使用原有 Playwright 設定。
 
-## 004 合併後的驗收
-
-安全同步最新 main，重查 004 與 005 是否連續，再正式加入 005。驗證空庫完整初始化、已套用 004 的資料庫升級至 005 後仍保有會員、問卷、點數、兌換與票券資料，以及正式資料表約束。接著用正式 migration 與示範 seed 重跑 POS E2E、雙連線競爭、Typecheck、Build、Vitest 及最新 main 的全套 E2E，包括 #3。建議將本交付包的 POS fixture E2E 轉為以正式 migration／seed 啟動的 `e2e` 規格。
-
-正式 POS 串接、真實會員識別及已發點後的退款沖回留待後續設計。本次沿用 ADR 0003，並記錄一筆消費跨活動最多成功領點一次的產品決策。 [技術交接](../../mvp11-purchase-handoff.md)
+模擬 POS 仍使用虛構資料。正式 POS、真實會員識別及退款後點數沖回須另行設計。已有資料的展示環境須明確執行重設式 seed 才會取得新展示活動，只需保留既有資料時直接啟動伺服器完成升級。 [技術交接](../../mvp11-purchase-handoff.md)

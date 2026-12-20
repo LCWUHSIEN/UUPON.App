@@ -16,7 +16,7 @@ import { findCampaign } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { appendPointTransaction, campaignGrants, grantUsage, pointBalance } from "./points";
-import { hasPosTransactions, memberPosTransactions } from "./purchases";
+import { memberPosTransactions } from "./purchases";
 import { getDisplayTime, wallClock } from "./settings";
 
 export function memberTask(db: Db, memberId: string, campaignId: string): TaskDetail | PurchaseTaskDetail {
@@ -38,7 +38,7 @@ export function memberTask(db: Db, memberId: string, campaignId: string): TaskDe
         questions: template.survey.questions(campaign.templateFields),
       };
     }
-    if (template?.purchase && hasPosTransactions(db)) {
+    if (template?.purchase) {
       const minSpend = campaign.templateFields.minSpend;
       return { ...common, kind: "purchase",
         requirement: "選擇一筆符合活動條件的模擬 POS 交易。",

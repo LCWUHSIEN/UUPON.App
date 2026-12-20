@@ -24,7 +24,7 @@ export function CampaignCard({ campaign, featured, inTaskCenter }: {
           <Badge tone="ok">+{campaign.reward} 點</Badge>
           <Muted>{taskTemplateName(campaign.templateId)} · 至 {campaign.endDate}</Muted>
         </Row>
-        {(template?.survey || (template?.purchase && campaign.purchaseReady)) && (
+        {(template?.survey || template?.purchase) && (
           inTaskCenter
             ? <Link to={`/tasks/${campaign.id}`}>查看任務</Link>
             : <Link to="/tasks">前往任務中心</Link>

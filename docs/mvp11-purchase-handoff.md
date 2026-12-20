@@ -10,8 +10,10 @@
 
 ## 部署與後續範圍
 
-目前是 WIP，等待 PR #14 將 Migration 004 合併至 `main`。005 SQL 草稿保存在交付包的 `migration-draft/`。待正式導入後，示範資料由 seed 建立，包含待送審的雲豆咖啡指定消費活動及測試用交易。請在展示環境完成送審及核准並發布。受控部署應保留既有資料，重設式 seed 僅適用展示或測試資料庫。
+啟動伺服器時，既有執行器會以 `schema_migrations` 的檔名追蹤 Migration 005。只有 `user_version` 的資料庫會先補記已執行檔名，再建立 `pos_transactions`。升級保留原有會員、問卷、點數、兌換與票券。 [Migration 005](../src/server/migrations/005_pos_transactions.sql) · [ADR 0005](adr/0005-migration-runner-tracks-filenames.md)
 
-本階段涵蓋虛構交易、展示會員及活動驗證。正式 POS 串接、真實會員識別以及退款後沖回已發點數須另行設計。既有 ADR 0003 已說明台帳及交易一致性。本候選沿用其約束，跨活動一次的產品決策記錄於本文件。
+重建獨立展示資料庫時使用 `npm run seed`，雲豆咖啡指定消費活動須完成「送審」與「核准並發布」才會出現在會員端。展示交易包含 NT$180、NT$100、不適用門市、其他模擬會員、已取消與已退款等情境。已使用狀態可透過成功驗證 NT$180 交易重現。既有資料庫的一般升級只執行 migration。
+
+本階段涵蓋虛構交易、展示會員及活動驗證。正式 POS 串接、真實會員識別以及退款後沖回已發點數須另行設計。既有 ADR 0003 已說明台帳及交易一致性。本次沿用其約束，跨活動一次的產品決策記錄於本文件。
 
 [ADR 0003](adr/0003-point-ledger-and-task-grants.md) · [MVP 02 交接](mvp02-points-handoff.md) · [MVP 11 驗收紀錄](evidence/mvp-11/MVP11-RESULTS.md)

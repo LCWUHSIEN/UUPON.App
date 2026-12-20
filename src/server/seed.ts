@@ -1,6 +1,5 @@
 import type { Db } from "./db";
 import { DEMO_MEMBER_ID } from "./members";
-import { hasPosTransactions } from "./purchases";
 import { wallClock } from "./settings";
 
 type Hours = ({ open: string; close: string } | null)[];
@@ -11,8 +10,6 @@ export const DEMO_DISPLAY_TIME = "2026-12-20T10:00";
 /** 清空並建立示範資料：虛構咖啡品牌、烘焙品牌及其門市。品牌類別由 migration 建立。 */
 export function seedDemo(db: Db): void {
   db.transaction(() => {
-    const seedPurchase = hasPosTransactions(db);
-    if (seedPurchase) db.prepare("DELETE FROM pos_transactions").run();
     for (const table of [
       "ticket_stores",
       "tickets",
@@ -22,6 +19,7 @@ export function seedDemo(db: Db): void {
       "point_transactions",
       "task_verifications",
       "survey_responses",
+      "pos_transactions",
       "members",
       "campaign_log",
       "campaign_stores",
@@ -100,30 +98,28 @@ export function seedDemo(db: Db): void {
     log.run("campaign-wheatfield-demo", now, "示範資料", "approve-and-publish", "由 seed 建立");
     log.run("campaign-cloudbean-survey", now, "示範資料", "create", "由 seed 建立");
 
-    if (seedPurchase) {
-      const purchaseId = "campaign-cloudbean-purchase";
-      campaign.run(
-        purchaseId, "draft", "雲豆咖啡指定消費任務", "brand-cloudbean", "purchase",
-        JSON.stringify({ minSpend: 150 }), "於信義店消費滿 NT$150，驗證模擬 POS 交易可獲得 30 點",
-        "2026-12-20", "2027-01-01", 30, 10, 300, "task-center-top", now, now,
-      );
-      linkStore.run(purchaseId, "store-cloudbean-xinyi");
-      log.run(purchaseId, now, "示範資料", "create", "由 seed 建立");
+    const purchaseId = "campaign-cloudbean-purchase";
+    campaign.run(
+      purchaseId, "draft", "雲豆咖啡指定消費任務", "brand-cloudbean", "purchase",
+      JSON.stringify({ minSpend: 150 }), "於信義店消費滿 NT$150，驗證模擬 POS 交易可獲得 30 點",
+      "2026-12-20", "2027-01-01", 30, 10, 300, "task-center-top", now, now,
+    );
+    linkStore.run(purchaseId, "store-cloudbean-xinyi");
+    log.run(purchaseId, now, "示範資料", "create", "由 seed 建立");
 
-      const otherMember = "demo-pos-other";
-      db.prepare("INSERT INTO members (id) VALUES (?)").run(otherMember);
-      const pos = db.prepare(
-        `INSERT INTO pos_transactions (id, member_id, brand_id, store_id, amount_ntd, occurred_at, state)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      );
-      const brandId = "brand-cloudbean";
-      const xinyi = "store-cloudbean-xinyi";
-      pos.run("demo-pos-180", DEMO_MEMBER_ID, brandId, xinyi, 180, "2026-12-20T09:30", "completed");
-      pos.run("demo-pos-100", DEMO_MEMBER_ID, brandId, xinyi, 100, "2026-12-20T09:40", "completed");
-      pos.run("demo-pos-daan", DEMO_MEMBER_ID, brandId, "store-cloudbean-daan", 180, "2026-12-20T09:35", "completed");
-      pos.run("demo-pos-other", otherMember, brandId, xinyi, 180, "2026-12-20T09:20", "completed");
-      pos.run("demo-pos-voided", DEMO_MEMBER_ID, brandId, xinyi, 180, "2026-12-20T09:10", "voided");
-      pos.run("demo-pos-refunded", DEMO_MEMBER_ID, brandId, xinyi, 180, "2026-12-20T09:15", "refunded");
-    }
+    const otherMember = "demo-pos-other";
+    db.prepare("INSERT INTO members (id) VALUES (?)").run(otherMember);
+    const pos = db.prepare(
+      `INSERT INTO pos_transactions (id, member_id, brand_id, store_id, amount_ntd, occurred_at, state)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const brandId = "brand-cloudbean";
+    const xinyi = "store-cloudbean-xinyi";
+    pos.run("demo-pos-180", DEMO_MEMBER_ID, brandId, xinyi, 180, "2026-12-20T09:30", "completed");
+    pos.run("demo-pos-100", DEMO_MEMBER_ID, brandId, xinyi, 100, "2026-12-20T09:40", "completed");
+    pos.run("demo-pos-daan", DEMO_MEMBER_ID, brandId, "store-cloudbean-daan", 180, "2026-12-20T09:35", "completed");
+    pos.run("demo-pos-other", otherMember, brandId, xinyi, 180, "2026-12-20T09:20", "completed");
+    pos.run("demo-pos-voided", DEMO_MEMBER_ID, brandId, xinyi, 180, "2026-12-20T09:10", "voided");
+    pos.run("demo-pos-refunded", DEMO_MEMBER_ID, brandId, xinyi, 180, "2026-12-20T09:15", "refunded");
   })();
 }

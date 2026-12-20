@@ -13,11 +13,6 @@ import { getDisplayTime, wallClock } from "./settings";
 
 const posSourcePrefix = "pos-transaction:";
 
-/** Allow the candidate to run on the migrated baseline before the POS table can ship. */
-export function hasPosTransactions(db: Db): boolean {
-  return Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'pos_transactions'").get());
-}
-
 export function memberPosTransactions(db: Db, memberId: string): PosTransactionOption[] {
   const rows = db.prepare(
     `SELECT p.id, s.name AS storeName, p.amount_ntd AS amountNtd, p.occurred_at AS occurredAt, p.state,
@@ -32,7 +27,7 @@ export function submitPurchase(db: Db, memberId: string, campaignId: string, tra
   const result = db.transaction(() => {
     const campaign = findCampaign(db, campaignId);
     const purchase = getTaskTemplate(campaign.templateId)?.purchase;
-    if (!purchase || !hasPosTransactions(db)) throw new HttpError(404, "找不到可參與的指定消費任務");
+    if (!purchase) throw new HttpError(404, "找不到可參與的指定消費任務");
 
     const displayTime = getDisplayTime(db);
     const at = wallClock();

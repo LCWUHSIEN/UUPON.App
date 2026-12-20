@@ -1,9 +1,7 @@
 import { isVisibleToMembers } from "../shared/lifecycle";
 import { isOpenAt, type WeeklyHours } from "../shared/hours";
-import { getTaskTemplate } from "../shared/templates";
 import { listCampaigns, type Campaign } from "./campaigns";
 import type { Db } from "./db";
-import { hasPosTransactions } from "./purchases";
 import { displayDate, getDisplayTime } from "./settings";
 
 interface BrandRow {
@@ -36,7 +34,6 @@ function memberCampaign(db: Db, c: Campaign) {
     name: c.name,
     copy: c.copy,
     templateId: c.templateId,
-    ...(getTaskTemplate(c.templateId)?.purchase ? { purchaseReady: hasPosTransactions(db) } : {}),
     reward: c.reward,
     startDate: c.startDate,
     endDate: c.endDate,

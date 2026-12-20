@@ -458,7 +458,9 @@ describe("品牌問卷、任務驗證及點數", () => {
 
   it("指定消費活動不能透過品牌問卷發點", async () => {
     const id = await publishedSurvey({ templateId: "purchase", templateFields: { minSpend: 100 } });
-    expect((await call("GET", taskPath(id))).status).toBe(404);
+    const detail = await call("GET", taskPath(id));
+    expect(detail).toMatchObject({ status: 200, body: { kind: "purchase" } });
+    expect(detail.body).not.toHaveProperty("questions");
     expect(await call("POST", surveyPath(id), validAnswers)).toMatchObject({
       status: 409, body: { violations: [{ code: "unsupported-task" }] },
     });
@@ -585,7 +587,7 @@ it("migration 003 升級 v2 並保留原始活動、模板與活動紀錄", asyn
     migrateDatabase(legacy);
     migrateDatabase(legacy);
     const upgraded = createApp(legacy);
-    expect(legacy.pragma("user_version", { simple: true })).toBe(4);
+    expect(legacy.pragma("user_version", { simple: true })).toBe(5);
     expect(legacy.prepare("SELECT id FROM members WHERE id = 'demo-member'").pluck().get()).toBe("demo-member");
     expect(legacy.pragma("foreign_key_check")).toEqual([]);
     const campaign = await (await upgraded.request("/api/admin/campaigns/legacy-campaign")).json();
@@ -851,7 +853,7 @@ it("migration 004 升級 v3 可保留原有產品、會員與點數台帳", asyn
     migrateDatabase(legacy);
     migrateDatabase(legacy);
     const upgraded = createApp(legacy);
-    expect(legacy.pragma("user_version", { simple: true })).toBe(4);
+    expect(legacy.pragma("user_version", { simple: true })).toBe(5);
     expect(legacy.pragma("foreign_key_check")).toEqual([]);
     expect(legacy.prepare("SELECT name FROM products WHERE id = 'legacy-product'").pluck().get()).toBe("既有產品");
     expect(await (await upgraded.request("/api/member/points")).json()).toMatchObject({
@@ -1109,12 +1111,12 @@ describe("折抵搜尋（AI 搜尋，模擬 AI：規則對照）", () => {
   });
 });
 
-describe("指定消費候選 API（記憶體測試表）", () => {
+describe("指定消費 API（正式 Migration 005）", () => {
   const purchaseDraft = { templateId: "purchase", templateFields: { minSpend: 150 }, reward: 30, budget: 3000 };
   const insertPos = (id: string, memberId = "demo-member", amountNtd = 180) =>
     db.prepare("INSERT INTO pos_transactions VALUES (?, ?, 'brand-cloudbean', 'store-cloudbean-xinyi', ?, '2026-12-20T09:30', 'completed')")
       .run(id, memberId, amountNtd);
-  const post = (campaignId: string, transactionId = "pos-good") =>
+  const post = (campaignId: string, transactionId = "demo-pos-180") =>
     call("POST", `${taskPath(campaignId)}/purchase`, { transactionId });
   async function publish(overrides: Record<string, unknown> = {}) {
     const id = await createDraft({ ...purchaseDraft, ...overrides });
@@ -1123,37 +1125,27 @@ describe("指定消費候選 API（記憶體測試表）", () => {
     return id;
   }
 
-  beforeEach(() => {
-    // Candidate fixture. Production migrations stay at version 3.
-    db.exec(`CREATE TABLE pos_transactions (
-      id TEXT PRIMARY KEY, member_id TEXT, brand_id TEXT, store_id TEXT,
-      amount_ntd INTEGER, occurred_at TEXT, state TEXT
-    )`);
-    db.prepare("INSERT INTO members (id) VALUES ('demo-other')").run();
-    insertPos("pos-good");
-    insertPos("pos-low", "demo-member", 100);
-    insertPos("pos-other", "demo-other");
-  });
-
   it("只列目前會員的交易，成功後會員與管理端讀取同一筆發點", async () => {
     const id = await publish();
     const detail = await call("GET", taskPath(id));
     expect(detail.status).toBe(200);
     expect(detail.body).toMatchObject({ kind: "purchase", minSpend: 150, balance: 0 });
-    expect(detail.body.transactions.map((row: { id: string }) => row.id).sort()).toEqual(["pos-good", "pos-low"]);
+    expect(detail.body.transactions.map((row: { id: string }) => row.id).sort()).toEqual([
+      "demo-pos-100", "demo-pos-180", "demo-pos-daan", "demo-pos-refunded", "demo-pos-voided",
+    ]);
     const grant = await post(id);
     expect(grant.status).toBe(201);
     expect(grant.body).toMatchObject({
-      balance: 30, transaction: { sourceKind: "task-grant", sourceId: "pos-transaction:pos-good", delta: 30 },
+      balance: 30, transaction: { sourceKind: "task-grant", sourceId: "pos-transaction:demo-pos-180", delta: 30 },
     });
-    expect((await call("GET", taskPath(id))).body.transactions).toContainEqual(expect.objectContaining({ id: "pos-good", used: true }));
+    expect((await call("GET", taskPath(id))).body.transactions).toContainEqual(expect.objectContaining({ id: "demo-pos-180", used: true }));
     expect((await call("GET", "/api/member/points")).body).toMatchObject({ balance: 30 });
     const records = await call("GET", `/api/admin/campaigns/${id}/task-records`);
     expect(records.body.verifications).toEqual([expect.objectContaining({ result: "passed", templateId: "purchase" })]);
     expect(records.body.grants).toEqual([expect.objectContaining({ id: grant.body.transaction.id, delta: 30 })]);
   });
 
-  it.each(["pos-other", "missing"])("交易 %s 不可查用且拒絕原因相同", async (transactionId) => {
+  it.each(["demo-pos-other", "missing"])("交易 %s 不可查用且拒絕原因相同", async (transactionId) => {
     const id = await publish();
     const rejected = await post(id, transactionId);
     expect(rejected.status).toBe(404);
@@ -1164,7 +1156,7 @@ describe("指定消費候選 API（記憶體測試表）", () => {
   it("只接受交易 ID，拒絕會員、金額與獎勵欄位", async () => {
     const id = await publish();
     const result = await call("POST", `${taskPath(id)}/purchase`, {
-      transactionId: "pos-good", memberId: "demo-other", amountNtd: 500, reward: 500,
+      transactionId: "demo-pos-180", memberId: "demo-pos-other", amountNtd: 500, reward: 500,
     });
     expect(result.status).toBe(422);
     expect((await call("GET", "/api/member/points")).body.balance).toBe(0);
@@ -1172,13 +1164,13 @@ describe("指定消費候選 API（記憶體測試表）", () => {
 
   it("金額不足不消耗交易，可轉至門檻較低的活動成功發點", async () => {
     const first = await publish();
-    const rejected = await post(first, "pos-low");
+    const rejected = await post(first, "demo-pos-100");
     expect(rejected.status).toBe(409);
     expect(rejected.body.violations[0].code).toBe("purchase-spend-insufficient");
     expect((await call("GET", `/api/admin/campaigns/${first}/task-records`)).body.verifications)
       .toEqual([expect.objectContaining({ result: "rejected", reason: "purchase-spend-insufficient" })]);
     expect((await call("GET", "/api/member/points")).body.balance).toBe(0);
-    expect((await post(await publish({ templateFields: { minSpend: 100 } }), "pos-low")).status).toBe(201);
+    expect((await post(await publish({ templateFields: { minSpend: 100 } }), "demo-pos-100")).status).toBe(201);
   });
 
   it("同會員活動單次領取，POS 交易跨活動也只發點一次", async () => {
@@ -1198,10 +1190,10 @@ describe("指定消費候選 API（記憶體測試表）", () => {
     const id = await publish(limits);
     expect((await post(id)).status).toBe(201);
     if (reason === "budget-insufficient") db.prepare("UPDATE campaigns SET budget = 30 WHERE id = ?").run(id);
-    const secondApp = createApp(db, "demo-other");
+    const secondApp = createApp(db, "demo-pos-other");
     const response = await secondApp.request(`${taskPath(id)}/purchase`, {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ transactionId: "pos-other" }),
+      body: JSON.stringify({ transactionId: "demo-pos-other" }),
     });
     expect(response.status).toBe(409);
     expect((await response.json()).violations[0].code).toBe(reason);
@@ -1216,7 +1208,7 @@ describe("指定消費候選 API（記憶體測試表）", () => {
     ["occurred_at = '2026-12-20T10:01'", "purchase-future"],
   ] as const)("證據不符不發點（%s）", async (change, reason) => {
     const id = await publish();
-    db.exec(`UPDATE pos_transactions SET ${change} WHERE id = 'pos-good'`);
+    db.exec(`UPDATE pos_transactions SET ${change} WHERE id = 'demo-pos-180'`);
     const result = await post(id);
     expect(result.status).toBe(409);
     expect(result.body.violations[0].code).toBe(reason);
@@ -1232,7 +1224,7 @@ describe("指定消費候選 API（記憶體測試表）", () => {
   it("寫入台帳失敗時回滾驗證，不消耗交易", async () => {
     const id = await publish();
     db.exec(`CREATE TRIGGER fail_pos_grant BEFORE INSERT ON point_transactions
-      WHEN NEW.source_id = 'pos-transaction:pos-good'
+      WHEN NEW.source_id = 'pos-transaction:demo-pos-180'
       BEGIN SELECT RAISE(ABORT, 'test write failure'); END`);
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
@@ -1245,5 +1237,114 @@ describe("指定消費候選 API（記憶體測試表）", () => {
     expect((await call("GET", "/api/member/points")).body.balance).toBe(0);
     db.exec("DROP TRIGGER fail_pos_grant");
     expect((await post(id)).status).toBe(201);
+  });
+});
+
+const migrationsThrough004 = [
+  "001_init.sql", "002_categories.sql", "003_task_verifications_and_points.sql", "004_redemptions_and_tickets.sql",
+];
+const migration005 = "005_pos_transactions.sql";
+
+describe("Migration 005 初始化、重啟與保留資料", () => {
+  it("全新資料庫依檔名記錄五個 migration，資料表及約束生效", () => {
+    expect(db.prepare("SELECT name FROM schema_migrations ORDER BY name").pluck().all())
+      .toEqual([...migrationsThrough004, migration005]);
+    expect(db.pragma("user_version", { simple: true })).toBe(5);
+    const columns = db.pragma("table_info(pos_transactions)") as { name: string }[];
+    expect(columns.map(({ name }) => name)).toEqual([
+      "id", "member_id", "brand_id", "store_id", "amount_ntd", "occurred_at", "state",
+    ]);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+  });
+
+  it.each([
+    ["id", "demo-pos-100"], ["id", " "], ["id", "x".repeat(101)], ["id", null],
+    ["member_id", "missing"], ["brand_id", "missing"], ["store_id", "missing"],
+    ["amount_ntd", 0], ["amount_ntd", 1.25], ["amount_ntd", 9007199254740992],
+    ["occurred_at", "2026-02-30T10:00"], ["occurred_at", "2026-12-20T10:00:00"],
+    ["occurred_at", "2026-12-20T24:01"], ["state", "pending"],
+  ] as const)("拒絕不合法的 POS 欄位 %s (%s)", (column, value) => {
+    expect(() => db.prepare(`UPDATE pos_transactions SET ${column} = ? WHERE id = 'demo-pos-180'`).run(value))
+      .toThrow(/constraint/i);
+  });
+
+  it.each(["user_version", "schema_migrations"])("從 %s 升級保留會員、問卷、點數、兌換與票券", async (mode) => {
+    const oldDir = mkdtempSync(join(tmpdir(), "uupon-004-"));
+    const oldDb = new Database(":memory:");
+    try {
+      oldDb.pragma("foreign_keys = ON");
+      for (const name of migrationsThrough004) {
+        const sql = readFileSync(new URL(`./migrations/${name}`, import.meta.url), "utf8");
+        if (mode === "user_version") oldDb.exec(sql);
+        else writeFileSync(join(oldDir, name), sql);
+      }
+      if (mode === "user_version") oldDb.pragma("user_version = 4");
+      else migrateDatabase(oldDb, oldDir);
+
+      oldDb.exec(`INSERT INTO settings (key, value) VALUES ('display_time', '2026-12-20T10:00');
+        INSERT INTO brands (id, name, category_id) VALUES ('legacy-brand', '既有品牌', 'coffee');
+        INSERT INTO products (id, brand_id, name) VALUES ('legacy-latte', 'legacy-brand', '既有拿鐵');
+        INSERT INTO stores (id, brand_id, name, address, hours)
+          VALUES ('legacy-store', 'legacy-brand', '既有門市', '展示地址', '[]');
+        INSERT INTO redemption_items (id, product_id, kind, title, point_cost, ticket_expires_on)
+          VALUES ('legacy-offer', 'legacy-latte', 'coupon', '既有咖啡券', 40, '2027-01-31');
+        INSERT INTO redemption_item_stores (item_id, store_id) VALUES ('legacy-offer', 'legacy-store');
+        INSERT INTO campaigns (id, status, name, brand_id, template_id, template_fields, start_date, end_date,
+          reward, quota, budget, created_at, updated_at)
+          VALUES ('legacy-survey', 'published', '既有問卷', 'legacy-brand', 'survey',
+            '{"questions":["想試喝嗎？"]}', '2026-12-20', '2027-01-01', 50, 1, 50, 'legacy', 'legacy');
+        INSERT INTO campaign_stores (campaign_id, store_id) VALUES ('legacy-survey', 'legacy-store');`);
+      const before = createApp(oldDb);
+      const submit = (path: string, body: unknown) => before.request(path, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      });
+      expect((await submit(surveyPath("legacy-survey"), validAnswers)).status).toBe(201);
+      expect((await submit(redemptionPath, receipt({ itemId: "legacy-offer" }))).status).toBe(201);
+
+      const preservedTables = [
+        "members", "survey_responses", "task_verifications", "point_transactions", "redemptions", "tickets", "ticket_stores",
+      ];
+      const snapshot = () => preservedTables.map((table) => oldDb.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
+      const original = snapshot();
+      expect(original.map((rows) => rows.length)).toEqual([1, 1, 1, 2, 1, 1, 1]);
+      expect(oldDb.prepare("SELECT name FROM sqlite_schema WHERE name = 'pos_transactions'").get()).toBeUndefined();
+
+      migrateDatabase(oldDb);
+      expect(snapshot()).toEqual(original);
+      const applied = () => oldDb.prepare("SELECT * FROM schema_migrations ORDER BY name").all();
+      expect(oldDb.prepare("SELECT name FROM schema_migrations ORDER BY name").pluck().all())
+        .toEqual([...migrationsThrough004, migration005]);
+      expect(oldDb.pragma("user_version", { simple: true })).toBe(5);
+      expect(oldDb.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(0);
+
+      const firstStart = applied();
+      migrateDatabase(oldDb);
+      expect(applied()).toEqual(firstStart);
+      expect(snapshot()).toEqual(original);
+      expect(oldDb.pragma("foreign_key_check")).toEqual([]);
+      expect(await (await before.request("/api/member/points")).json()).toMatchObject({ balance: 10 });
+      expect(await (await before.request("/api/member/tickets")).json())
+        .toMatchObject({ tickets: [{ itemId: "legacy-offer", status: "unused" }] });
+    } finally {
+      oldDb.close();
+      rmSync(oldDir, { recursive: true, force: true });
+    }
+  });
+
+  it("重建完整展示資料會清除兌換與領點，重建 POS 與商城並維持外鍵", async () => {
+    await credit(50);
+    expect((await redeem()).status).toBe(201);
+    const purchase = "campaign-cloudbean-purchase";
+    for (const action of ["submit", "approve-and-publish"]) expect((await act(purchase, action)).status).toBe(200);
+    expect((await call("POST", `${taskPath(purchase)}/purchase`, { transactionId: "demo-pos-180" })).status).toBe(201);
+
+    seedDemo(db);
+    seedDemo(db);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(6);
+    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(2);
+    expect((await ticketList()).body.tickets).toEqual([]);
+    expect((await points()).body).toEqual({ balance: 0, transactions: [] });
+    expect((await call("GET", `/api/admin/campaigns/${purchase}/task-records`)).body).toEqual({ verifications: [], grants: [] });
   });
 });
