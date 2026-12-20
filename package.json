@@ -10,7 +10,8 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test --trace off"
+    "e2e": "playwright test --trace off",
+    "compare:search": "tsx src/server/compare-search-cli.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

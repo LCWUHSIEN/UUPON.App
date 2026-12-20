@@ -5,6 +5,7 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
 import { migrateDatabase, openDatabase, type Db } from "./db";
+import { comparisonQuestions, renderComparisonReport, runSearchComparison } from "./comparison";
 import { seedDemo } from "./seed";
 
 type App = ReturnType<typeof createApp>;
@@ -1346,5 +1347,52 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
     expect((await ticketList()).body.tickets).toEqual([]);
     expect((await points()).body).toEqual({ balance: 0, transactions: [] });
     expect((await call("GET", `/api/admin/campaigns/${purchase}/task-records`)).body).toEqual({ verifications: [], grants: [] });
+  });
+});
+
+describe("搜尋比較（#7）", () => {
+  it("題庫有 20 題：12 題有合格答案、8 題沒有，標註的優惠與門市都存在於示範資料", async () => {
+    expect(comparisonQuestions).toHaveLength(20);
+    expect(comparisonQuestions.filter((q) => q.expectation.kind === "answer")).toHaveLength(12);
+    expect(comparisonQuestions.filter((q) => q.expectation.kind === "none")).toHaveLength(8);
+    expect(new Set(comparisonQuestions.map((q) => q.id)).size).toBe(20);
+    const items = new Set(db.prepare("SELECT id FROM redemption_items").pluck().all());
+    const stores = new Set(db.prepare("SELECT id FROM stores").pluck().all());
+    for (const q of comparisonQuestions) {
+      if (q.expectation.kind !== "answer") continue;
+      expect(q.expectation.acceptable.length).toBeGreaterThan(0);
+      for (const key of q.expectation.acceptable) {
+        expect(items.has(key.itemId), `${q.id} ${key.itemId}`).toBe(true);
+        expect(stores.has(key.storeId), `${q.id} ${key.storeId}`).toBe(true);
+      }
+    }
+  });
+
+  it("兩組用同一句話、同一個資料與規則執行，並標明 AI 是否為模擬", async () => {
+    const report = await runSearchComparison();
+    expect(report.rows).toHaveLength(20);
+    expect(report.ai).toEqual({ provider: "mock", simulated: true });
+    const first = report.rows.find((r) => r.question.id === "Q01")!;
+    // 完整問句：關鍵字搜尋找不到東西；AI 理解為咖啡類別，持有拿鐵券時第一筆是信義店的現在可用
+    expect(first.keyword).toMatchObject({ outcome: { kind: "results", results: [] }, score: "fail" });
+    expect(first.ai.score).toBe("pass");
+    expect(first.ai.outcome.kind).toBe("results");
+    expect(first.ai.outcome.kind === "results" && first.ai.outcome.results[0])
+      .toEqual({ itemId: latte, storeId: "store-cloudbean-xinyi", status: "now-available" });
+    expect(report.summary.keyword.answer.total + report.summary.keyword.none.total).toBe(20);
+  });
+
+  it("報告標明模擬 AI 的驗證範圍，列出兩組的題數與逐題結果", async () => {
+    const markdown = renderComparisonReport(await runSearchComparison());
+    expect(markdown).toContain("本次 AI 搜尋使用模擬 AI");
+    expect(markdown).toContain("只驗證操作流程，不代表真實模型的成效");
+    expect(markdown).toMatch(/答案題：第一筆合格 \| \d+ \/ 12 \| \d+ \/ 12/);
+    expect(markdown).toMatch(/無解題：正確回報無可用結果 \| \d+ \/ 8 \| \d+ \/ 8/);
+    for (let i = 1; i <= 20; i++) expect(markdown).toContain(`| Q${String(i).padStart(2, "0")} |`);
+  });
+
+  it("每次執行的結果都相同，可以重跑", async () => {
+    const strip = (r: Awaited<ReturnType<typeof runSearchComparison>>) => r.rows.map((row) => [row.keyword.score, row.ai.score]);
+    expect(strip(await runSearchComparison())).toEqual(strip(await runSearchComparison()));
   });
 });
