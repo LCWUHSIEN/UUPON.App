@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { evidence } from "./evidence";
 
-const shots = "docs/evidence/mvp-08";
 const bakery = "campaign-wheatfield-demo";
 const coffeeSurvey = "campaign-cloudbean-survey";
 const coffeePurchase = "campaign-cloudbean-purchase";
@@ -34,7 +34,7 @@ test("選擇咖啡興趣後，合格的咖啡任務排在烘焙任務前面，�
   await expect(page.getByText("目前為模擬 AI（規則對照），只驗證操作流程")).toBeVisible();
   await expect(page.getByTestId(`recommendation-${bakery}`)).toBeVisible();
   expect(await recommendedOrder(page)).toEqual([bakery, coffeePurchase, coffeeSurvey]);
-  await page.screenshot({ path: `${shots}/1-before-interests.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-08/1-before-interests.png"), fullPage: true });
 
   await page.getByLabel("咖啡", { exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
@@ -45,7 +45,7 @@ test("選擇咖啡興趣後，合格的咖啡任務排在烘焙任務前面，�
   await expect(purchase).toContainText("資格：可參與");
   await expect(purchase).toContainText("條件：在適用門市消費滿 NT$150");
   await expect(purchase).toContainText("+30 點");
-  await page.screenshot({ path: `${shots}/2-coffee-first.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-08/2-coffee-first.png"), fullPage: true });
 
   await purchase.getByRole("link", { name: "查看任務" }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${coffeePurchase}$`));
@@ -59,5 +59,5 @@ test("推薦失敗時提示，會員仍可瀏覽一般任務清單", async ({ pa
   await expect(page.getByTestId(/^recommendation-/)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "任務中心置頂" })).toBeVisible();
   await expect(page.getByTestId(`campaign-${bakery}`)).toBeVisible();
-  await page.screenshot({ path: `${shots}/3-recommendation-failed.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-08/3-recommendation-failed.png"), fullPage: true });
 });

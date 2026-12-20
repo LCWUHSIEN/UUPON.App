@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { evidence } from "./evidence";
 
-const shots = "docs/evidence/mvp-05";
 const latte = "redemption-cloudbean-latte";
 
 function resetDemoDatabase() {
@@ -42,13 +42,13 @@ test("關鍵字搜尋：兌券前需先兌券，兌券後現在可用，週一�
   await expect(xinyi).toContainText("需先兌券");
   await expect(xinyi).toContainText("還差 40 點");
   await expect(daan).toContainText("需先兌券");
-  await page.screenshot({ path: `${shots}/1-needs-ticket.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-05/1-needs-ticket.png"), fullPage: true });
 
   await earnAndRedeem(request);
   await page.reload();
   await expect(xinyi).toContainText("現在可用");
   await expect(daan).toContainText("現在可用");
-  await page.screenshot({ path: `${shots}/2-now-available.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-05/2-now-available.png"), fullPage: true });
 
   await xinyi.getByRole("link", { name: "雲豆咖啡 信義店" }).click();
   await expect(page.getByRole("heading", { name: "雲豆咖啡 信義店" })).toBeVisible();
@@ -64,7 +64,7 @@ test("關鍵字搜尋：兌券前需先兌券，兌券後現在可用，週一�
   await page.goto("/search?q=拿鐵&location=xinyi&radius=3");
   await expect(xinyi).toContainText("現在可用");
   await expect(daan).toContainText("門市打烊中");
-  await page.screenshot({ path: `${shots}/3-store-closed.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-05/3-store-closed.png"), fullPage: true });
 });
 
 test("沒有符合條件的結果時顯示明確提示", async ({ page }) => {
@@ -72,5 +72,5 @@ test("沒有符合條件的結果時顯示明確提示", async ({ page }) => {
   await page.getByLabel("關鍵字", { exact: true }).fill("壽司");
   await page.getByRole("button", { name: "搜尋", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("找不到符合條件的折抵優惠");
-  await page.screenshot({ path: `${shots}/4-no-results.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-05/4-no-results.png"), fullPage: true });
 });

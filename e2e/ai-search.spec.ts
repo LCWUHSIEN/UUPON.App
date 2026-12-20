@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { evidence } from "./evidence";
 
-const shots = "docs/evidence/mvp-06";
 const latte = "redemption-cloudbean-latte";
 const question = "我現在附近哪裡可以用點數折抵咖啡？";
 
@@ -37,13 +37,13 @@ test("用完整問句搜尋：顯示模擬 AI 標示與理解結果，兌券後�
   await expect(page.getByText("AI 理解為：類別「咖啡」")).toBeVisible();
   const xinyi = page.getByTestId(`result-${latte}-store-cloudbean-xinyi`);
   await expect(xinyi).toContainText("需先兌券");
-  await page.screenshot({ path: `${shots}/1-ai-needs-ticket.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-06/1-ai-needs-ticket.png"), fullPage: true });
 
   await earnAndRedeem(request);
   await page.reload();
   await expect(xinyi).toContainText("現在可用");
   await expect(page.getByTestId(/^result-/).first()).toContainText("現在可用");
-  await page.screenshot({ path: `${shots}/2-ai-now-available.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-06/2-ai-now-available.png"), fullPage: true });
 });
 
 test("AI 無法理解問句時提示，並可改用關鍵字搜尋", async ({ page }) => {
@@ -51,7 +51,7 @@ test("AI 無法理解問句時提示，並可改用關鍵字搜尋", async ({ pa
   await page.getByLabel("想找什麼？", { exact: true }).fill("附近有壽司嗎？");
   await page.getByRole("button", { name: "搜尋", exact: true }).click();
   await expect(page.getByText("AI 無法從這個問句找到可以搜尋的條件")).toBeVisible();
-  await page.screenshot({ path: `${shots}/3-not-understood.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-06/3-not-understood.png"), fullPage: true });
   await page.getByRole("button", { name: "改用關鍵字搜尋" }).click();
   await expect(page.getByLabel("關鍵字", { exact: true })).toBeVisible();
 });
@@ -78,7 +78,7 @@ test("AI 失敗時不留下上一題的結果，會員改用關鍵字搜尋繼�
   await expect(page.getByRole("alert")).toContainText("AI 搜尋暫時無法使用");
   await expect(page.getByTestId(/^result-/)).toHaveCount(0);
   await expect(page.getByText("AI 理解為")).toHaveCount(0);
-  await page.screenshot({ path: `${shots}/4-ai-failed.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-06/4-ai-failed.png"), fullPage: true });
 
   await page.getByRole("button", { name: "改用關鍵字搜尋" }).click();
   await page.getByLabel("關鍵字", { exact: true }).fill("拿鐵");

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { evidence } from "./evidence";
 
 test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對發點", async ({ page, request }) => {
   const id = "campaign-cloudbean-survey";
@@ -28,12 +29,12 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
   await page.reload();
   await expect(page.getByText("資格：已領取點數")).toBeVisible();
   await expect(page.getByRole("button", { name: "提交問卷" })).toHaveCount(0);
-  await page.screenshot({ path: "docs/evidence/mvp-02/1-task-completed.png", fullPage: true });
+  await page.screenshot({ path: evidence("mvp-02/1-task-completed.png"), fullPage: true });
 
   await page.getByRole("link", { name: "查看點數取得紀錄" }).click();
   await expect(page.getByText("點數餘額 50 點")).toBeVisible();
   await expect(page.getByRole("row", { name: /雲豆咖啡新品問卷.*\+50 點/ })).toBeVisible();
-  await page.screenshot({ path: "docs/evidence/mvp-02/2-member-points.png", fullPage: true });
+  await page.screenshot({ path: evidence("mvp-02/2-member-points.png"), fullPage: true });
   await page.goto("/");
   await expect(page.getByText("點數餘額 50 點")).toBeVisible();
 
@@ -44,5 +45,5 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
   await expect(page.getByRole("heading", { name: "發點紀錄" })).toBeVisible();
   await expect(page.getByRole("row", { name: /demo-member.*\+50 點/ })).toHaveCount(1);
   await expect(page.getByText("我會想試試看")).toHaveCount(0);
-  await page.screenshot({ path: "docs/evidence/mvp-02/3-admin-records.png", fullPage: true });
+  await page.screenshot({ path: evidence("mvp-02/3-admin-records.png"), fullPage: true });
 });

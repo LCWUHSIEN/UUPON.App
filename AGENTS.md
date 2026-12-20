@@ -31,7 +31,7 @@ UUPON 點數平台的 MVP：會員端 App 加點鑽管理端。點鑽人員建�
 
 **R1 業務規則只放 `src/shared/`。** 審核規則、活動狀態轉換、任務模板、營業時間判斷都在這裡。不要把規則複製到頁面或 API 路由裡。`web` 和 `server` 都呼叫 `shared`，兩邊的結果才會一致。
 
-**R2 守住引用方向。** 見上表。違反的話型別檢查不一定會報錯，要自己注意。
+**R2 守住引用方向。** 見上表。型別檢查不一定會報錯，但 `npm run check:architecture` 會擋下來。
 
 **R3 頁面只用 `src/web/ui/` 的元件。** 頁面檔案不可以寫 `style=`、`className=`，不可以直接用 `<input>`、`<select>`、`<textarea>`、`<button>`、`<label>`、`<fieldset>`。需要的元件不存在，就去 `src/web/ui/index.tsx` 新增，再從頁面使用。（之後會換成 Astryx，只換這一個資料夾。）
 
@@ -58,13 +58,15 @@ UUPON 點數平台的 MVP：會員端 App 加點鑽管理端。點鑽人員建�
 
 ## 完成的定義
 
-交出去之前，下面三個指令都要通過，並且在 PR 或議題留言裡貼出結果：
+交出去之前，先 `git fetch`，再跑下面這個指令，要全部通過，並且在 PR 或議題留言裡貼出結果。它依序執行 typecheck、骨架規則檢查（R2、R3、R4、R6）、migration 檢查（R5，和 `origin/main` 比較）、test、build、e2e。CI 在每個 PR 跑同樣的步驟。
 
 ```bash
-npm run typecheck
-npm test
-npm run e2e
+npm run check
 ```
+
+自動檢查是文字比對，抓不到 R1、R8 這類需要判斷的違規，仍要自己注意。不可以為了通過而把例外加進 `scripts/check-architecture.mjs` 的 `allowed` 清單；需要例外時先停下來問人。
+
+畫面有變、要更新驗收截圖時，用 `npm run e2e:evidence`（寫進 `docs/evidence/`）。一般的 `npm run e2e` 截圖只寫到 `test-results/evidence/`，不會改到已提交的截圖。
 
 另外：用到的新用語已加進 `GLOSSARY.md`；做了難以回頭、容易讓人疑惑的決定，要新增 ADR（見 [docs/architecture.md](docs/architecture.md) 的「什麼時候要寫 ADR」）。
 
@@ -84,5 +86,7 @@ npm run seed       # 重建示範資料（會清空 data/uupon.db 的內容）
 npm run dev        # 會員端 http://127.0.0.1:5173/ ，管理端 /admin ，API http://localhost:8787/api
 npm run typecheck  # 型別檢查
 npm test           # 規則與 API 測試（Vitest）
-npm run e2e        # 端到端測試（Playwright），截圖存到 docs/evidence/
+npm run e2e        # 端到端測試（Playwright），截圖存到 test-results/evidence/
+npm run e2e:evidence  # 同上，但把截圖更新到 docs/evidence/（畫面有變時才用）
+npm run check      # 交出去前的完整檢查（CI 跑同樣的步驟）
 ```

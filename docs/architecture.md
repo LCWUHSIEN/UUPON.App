@@ -115,26 +115,32 @@
 
 ## 6. 怎麼知道自己沒弄壞東西
 
-跑這三個指令，都過了才算數：
+跑這一個指令，全部過了才算數：
 
 ```bash
-npm run typecheck   # 型別有沒有對
-npm test            # 規則和 API 測試
-npm run e2e         # 真的開瀏覽器，把主要流程走一遍
+npm run check
 ```
 
-`npm run e2e` 會把畫面截圖存到 `docs/evidence/`，可以當成「我做完了」的證據。
+它會依序做這些事，任何一步失敗就停下來：
 
-### 目前還沒有自動檢查的事
+| 步驟 | 單獨執行 | 檢查什麼 |
+| --- | --- | --- |
+| 型別檢查 | `npm run typecheck` | 型別有沒有對 |
+| 骨架規則 | `npm run check:architecture` | 引用方向（骨架 2）、畫面有沒有偷寫 `style=`、`className=` 或原生表單元素（骨架 3）、有沒有比對 `templateId`（骨架 4）、規則裡有沒有用 `new Date()` 或 `Date.now()`（骨架 6） |
+| Migration | `npm run check:migrations` | 有沒有修改或刪除已經合併的 migration、編號有沒有重複（骨架 5）。會和 `origin/main` 比較，請先 `git fetch` |
+| 規則和 API 測試 | `npm test` | |
+| 建置 | `npm run build` | 畫面能不能打包 |
+| 端到端測試 | `npm run e2e` | 真的開瀏覽器，把主要流程走一遍 |
 
-誠實說明：下面這些規則，現在**只靠人來把關**，沒有程式會自動擋下來。所以審查時請特別看：
+GitHub 上的自動測試（CI，`.github/workflows/ci.yml`）在每個 PR 都會跑同樣的步驟，失敗會顯示紅色叉叉。
 
-- 引用方向有沒有反了（骨架 2）。
-- 畫面裡有沒有偷寫 `style=`、`className=` 或原生表單元素（骨架 3）。
-- 有沒有修改已經合併的 migration（骨架 5）。
-- 規則裡有沒有用 `new Date()`（骨架 6）。
+### 截圖
 
-另外，也還沒有設定 GitHub 上的自動測試（CI）和分支保護。在設定好之前，請自己跑完上面三個指令再交出去。
+`npm run e2e` 的截圖存到 `test-results/evidence/`（不進版控），所以平常跑測試不會改到已提交的截圖。畫面真的改了、要更新驗收證據時，才執行 `npm run e2e:evidence`，它會把截圖寫進 `docs/evidence/`，再把有變的截圖一起提交。
+
+### 自動檢查的限制
+
+骨架規則檢查是用文字比對，抓得到常見的寫法，但不是萬能的。例如把規則複製到頁面裡（骨架 1）、用語不一致（骨架 8）就抓不到，審查時還是要看。真的需要例外時，寫在 `scripts/check-architecture.mjs` 的 `allowed` 清單並附上理由，讓審查的人看得到。
 
 ## 7. 什麼時候要寫 ADR
 

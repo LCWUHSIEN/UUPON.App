@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { evidence } from "./evidence";
 
 const survey = "campaign-cloudbean-survey";
 const purchase = "campaign-cloudbean-purchase";
@@ -50,13 +51,13 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
   await page.getByRole("button", { name: "驗證消費" }).click();
   await expect(page.getByRole("alert")).toContainText("交易金額未達最低消費門檻");
   await expect(page.getByText("點數餘額 10 點")).toBeVisible();
-  await page.screenshot({ path: "docs/evidence/mvp-11/1-pos-rejected.png", fullPage: true });
+  await page.screenshot({ path: evidence("mvp-11/1-pos-rejected.png"), fullPage: true });
 
   await transactions.selectOption("demo-pos-180");
   await page.getByRole("button", { name: "驗證消費" }).click();
   await expect(page.getByRole("status")).toContainText("已取得 30 點");
   await expect(page.getByText("點數餘額 40 點")).toBeVisible();
-  await page.screenshot({ path: "docs/evidence/mvp-11/2-pos-granted.png", fullPage: true });
+  await page.screenshot({ path: evidence("mvp-11/2-pos-granted.png"), fullPage: true });
   await page.reload();
   await expect(page.getByText("demo-pos-180：已用於發點", { exact: true })).toBeVisible();
 
@@ -71,7 +72,7 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
   await expect(page.getByRole("row", { name: /新品問卷.*\+50 點/ })).toHaveCount(1);
   await expect(page.getByRole("row", { name: /拿鐵兌換券.*-40 點/ })).toHaveCount(1);
   await expect(page.getByRole("row", { name: /指定消費任務.*\+30 點/ })).toHaveCount(1);
-  await page.screenshot({ path: "docs/evidence/mvp-11/3-member-points.png", fullPage: true });
+  await page.screenshot({ path: evidence("mvp-11/3-member-points.png"), fullPage: true });
 
   const balanceResponse = await request.get("/api/member/points");
   const ledger = await balanceResponse.json();
@@ -86,7 +87,7 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
   await page.goto(ticketPath);
   await expect(page.getByRole("heading", { name: voucher })).toBeVisible();
   await expect(page.getByText("未使用", { exact: true })).toBeVisible();
-  await page.screenshot({ path: "docs/evidence/mvp-11/4-ticket-detail.png", fullPage: true });
+  await page.screenshot({ path: evidence("mvp-11/4-ticket-detail.png"), fullPage: true });
 
   await page.goto(`/admin/campaigns/${purchase}`);
   await expect(page.getByRole("heading", { name: "模擬 POS 消費驗證紀錄" })).toBeVisible();
@@ -101,5 +102,5 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
     expect.objectContaining({ id: admin.grants[0].verificationId, result: "passed" }),
     expect.objectContaining({ reason: "purchase-spend-insufficient", result: "rejected" }),
   ]));
-  await page.screenshot({ path: "docs/evidence/mvp-11/5-admin-records.png", fullPage: true });
+  await page.screenshot({ path: evidence("mvp-11/5-admin-records.png"), fullPage: true });
 });
