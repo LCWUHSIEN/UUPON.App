@@ -44,6 +44,7 @@ export function Recommendations() {
   const recommendations = useLoad(() => api<RecommendationsResponse>("/member/recommendations"), []);
   const [selected, setSelected] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   useEffect(() => {
     if (interests.data) setSelected(interests.data.selected);
   }, [interests.data]);
@@ -52,10 +53,15 @@ export function Recommendations() {
     setSelected((current) => (checked ? [...current, id] : current.filter((x) => x !== id)));
   const save = async () => {
     setSaving(true);
+    setSaveError("");
     try {
       await api("/member/interests", { method: "PUT", body: { categoryIds: selected } });
       interests.reload();
       recommendations.reload();
+    } catch (error) {
+      // 沒存成功時還原成已儲存的興趣，避免畫面看起來像存好了
+      setSelected(interests.data?.selected ?? []);
+      setSaveError(`興趣沒有儲存成功：${error instanceof Error ? error.message : "請稍後再試"}`);
     } finally {
       setSaving(false);
     }
@@ -79,6 +85,7 @@ export function Recommendations() {
             </Row>
           </Fieldset>
         </Card>
+        {saveError && <Alert tone="danger">{saveError}</Alert>}
         {recommendations.error && <Alert tone="warn">{recommendations.error}</Alert>}
         {data && data.interests.length === 0 && <Muted>選擇興趣後，符合興趣的任務會排在前面。</Muted>}
         {data && data.tasks.length === 0 && <Muted>目前沒有可以參與的任務。</Muted>}

@@ -34,14 +34,14 @@ export function memberTask(db: Db, memberId: string, campaignId: string): TaskDe
     };
     if (template?.survey) {
       return { ...common,
-        requirement: template.survey.requirement,
+        requirement: template.requirement(campaign.templateFields),
         questions: template.survey.questions(campaign.templateFields),
       };
     }
     if (template?.purchase) {
       const minSpend = campaign.templateFields.minSpend;
       return { ...common, kind: "purchase",
-        requirement: "選擇一筆符合活動條件的模擬 POS 交易。",
+        requirement: template.requirement(campaign.templateFields),
         minSpend: typeof minSpend === "number" ? minSpend : null,
         balance: pointBalance(db, memberId),
         transactions: memberPosTransactions(db, memberId),

@@ -1,5 +1,4 @@
-import { isVisibleToMembers } from "../shared/lifecycle";
-import { orderByRanking, type RecommendedTask } from "../shared/recommendation";
+import { compareCandidates, matchesInterests, orderByRanking, type RecommendedTask } from "../shared/recommendation";
 import { taskRankingSchema } from "../shared/schemas";
 import { taskGrantEligibility } from "../shared/task-verification";
 import { getTaskTemplate } from "../shared/templates";
@@ -40,42 +39,42 @@ function aiUnavailable(): never {
   throw new HttpError(503, message, [{ code: "ai-unavailable", message }]);
 }
 
-function requirementOf(templateId: string | null, templateFields: Record<string, unknown>): string | null {
-  const template = getTaskTemplate(templateId);
-  if (template?.survey) return `品牌問卷：${template.survey.requirement}`;
-  if (template?.purchase) return `指定消費：在適用門市消費滿 NT$${String(templateFields.minSpend)}，驗證一筆模擬 POS 交易。`;
-  return null;
-}
-
-/** 可以參與的任務：會員端看得到、模板支援、且依平台規則判定可領點。依活動開始日、再依活動編號排列。 */
+/**
+ * 可參與的任務：依平台規則判定可領點（taskGrantEligibility 已包含「會員端看得到」），
+ * 完成條件由任務模板提供。依 compareCandidates 排列。
+ */
 function eligibleTasks(db: Db, memberId: string) {
   const today = displayDate(db);
   const brands = new Map(
-    (db.prepare("SELECT b.id, b.name, c.name AS category FROM brands b JOIN categories c ON c.id = b.category_id").all() as
-      { id: string; name: string; category: string }[]).map((b) => [b.id, b]),
+    (db.prepare(
+      "SELECT b.id, b.name, c.id AS categoryId, c.name AS category FROM brands b JOIN categories c ON c.id = b.category_id",
+    ).all() as RecommendedTask["brand"][]).map((b) => [b.id, b]),
   );
   return listCampaigns(db)
-    .filter((c) => isVisibleToMembers(c, today))
     .filter((c) => taskGrantEligibility(c, today, grantUsage(db, memberId, c.id)) === "eligible")
     .flatMap((c) => {
-      const requirement = requirementOf(c.templateId, c.templateFields);
+      const template = getTaskTemplate(c.templateId);
       const brand = c.brandId ? brands.get(c.brandId) : undefined;
-      if (!requirement || !brand) return [];
-      return [{ id: c.id, name: c.name, copy: c.copy, brand, reward: c.reward, startDate: c.startDate ?? "", requirement }];
+      if (!template || !brand) return [];
+      return [{
+        id: c.id, name: c.name, copy: c.copy, brand, reward: c.reward, startDate: c.startDate ?? "",
+        requirement: template.requirement(c.templateFields),
+      }];
     })
-    .sort((a, b) => a.startDate.localeCompare(b.startDate) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort(compareCandidates);
 }
 
-/** 任務推薦：平台規則決定候選任務，AI 只排序。AI 失敗時丟出 503。 */
+/** 任務推薦：平台規則決定可參與的任務，AI 只排序。AI 失敗時丟出 503。 */
 export async function memberRecommendations(db: Db, memberId: string, provider: TaskRankingProvider) {
   if (getAiFailure(db)) aiUnavailable();
   const { categories, selected } = memberInterests(db, memberId);
-  const interests = categories.filter((c) => selected.includes(c.id)).map((c) => c.name);
+  const interests = categories.filter((c) => selected.includes(c.id));
   const candidates = eligibleTasks(db, memberId);
   let output: unknown;
   try {
     output = await provider.rank({
-      interests, tasks: candidates.map((t) => ({ id: t.id, name: t.name, category: t.brand.category })),
+      interests,
+      tasks: candidates.map((t) => ({ id: t.id, name: t.name, categoryId: t.brand.categoryId, category: t.brand.category })),
     });
   } catch {
     aiUnavailable();
@@ -84,11 +83,7 @@ export async function memberRecommendations(db: Db, memberId: string, provider: 
   const ordered = ranking.success ? orderByRanking(candidates, ranking.data) : null;
   if (!ordered) aiUnavailable();
   const tasks: RecommendedTask[] = ordered.map(({ startDate: _start, ...t }) => ({
-    ...t, eligibility: "eligible", matched: interests.includes(t.brand.category),
+    ...t, eligibility: "eligible", matched: matchesInterests(t.brand.categoryId, selected),
   }));
-  return {
-    ai: { provider: provider.name, simulated: provider.simulated },
-    interests: categories.filter((c) => selected.includes(c.id)),
-    tasks,
-  };
+  return { ai: { provider: provider.name, simulated: provider.simulated }, interests, tasks };
 }

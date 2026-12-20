@@ -11,12 +11,26 @@ export function orderByRanking<T extends { id: string }>(candidates: T[], ranked
   return [...ranked, ...rest];
 }
 
+/**
+ * 可參與任務的原始順序：依活動開始日，同一天開始時依活動編號。
+ * 用字碼比較編號，不用語系排序，每台電腦結果都一樣；也不受活動更新時間影響。
+ */
+export function compareCandidates(a: { id: string; startDate: string }, b: { id: string; startDate: string }): number {
+  if (a.startDate !== b.startDate) return a.startDate < b.startDate ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** 任務所屬品牌的類別在會員的興趣裡，才算符合興趣（以類別編號比對） */
+export function matchesInterests(categoryId: string, interestIds: string[]): boolean {
+  return interestIds.includes(categoryId);
+}
+
 /** 推薦給會員的任務：都是依平台規則判定可以參與的任務 */
 export interface RecommendedTask {
   id: string;
   name: string;
   copy: string;
-  brand: { id: string; name: string; category: string };
+  brand: { id: string; name: string; categoryId: string; category: string };
   reward: number | null;
   eligibility: "eligible";
   /** 完成條件的簡述 */

@@ -43,7 +43,7 @@ test("選擇咖啡興趣後，合格的咖啡任務排在烘焙任務前面，�
 
   const purchase = page.getByTestId(`recommendation-${coffeePurchase}`);
   await expect(purchase).toContainText("資格：可參與");
-  await expect(purchase).toContainText("條件：指定消費");
+  await expect(purchase).toContainText("條件：在適用門市消費滿 NT$150");
   await expect(purchase).toContainText("+30 點");
   await page.screenshot({ path: `${shots}/2-coffee-first.png`, fullPage: true });
 

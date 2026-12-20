@@ -24,7 +24,6 @@ export interface SurveyResponse {
 }
 
 interface SurveyTemplate {
-  requirement: string;
   questions(fields: Record<string, unknown>): SurveyQuestion[];
   verify(fields: Record<string, unknown>, answers: SurveyAnswer[]): SurveyResponse | null;
 }
@@ -40,6 +39,8 @@ export interface TaskTemplate {
   fields: TemplateField[];
   /** 模板專屬欄位的檢查，回傳違規訊息 */
   checkFields(fields: Record<string, unknown>): string[];
+  /** 會員要做什麼才算完成任務；任務頁與任務推薦都顯示這段文字 */
+  requirement(fields: Record<string, unknown>): string;
   survey?: SurveyTemplate;
   purchase?: { verify: typeof verifyPurchase };
 }
@@ -71,8 +72,8 @@ const survey: TaskTemplate = {
     if (questions.length > MAX_SURVEY_QUESTIONS) return [`品牌問卷最多 ${MAX_SURVEY_QUESTIONS} 題`];
     return [];
   },
+  requirement: () => "每題選擇一個模擬答案。",
   survey: {
-    requirement: "每題選擇一個模擬答案。",
     questions: (fields) => surveyQuestions(fields).map((text, index) => ({ index, text, options: surveyOptions })),
     verify(fields, answers) {
       const questions = surveyQuestions(fields);
@@ -103,6 +104,7 @@ const purchase: TaskTemplate = {
     }
     return [];
   },
+  requirement: (fields) => `在適用門市消費滿 NT$${String(fields.minSpend)}，選擇一筆符合條件的模擬 POS 交易。`,
   purchase: { verify: verifyPurchase },
 };
 
