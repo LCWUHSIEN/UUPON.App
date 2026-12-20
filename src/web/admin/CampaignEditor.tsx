@@ -8,7 +8,7 @@ import {
   canEditAs,
   type CampaignAction,
 } from "../../shared/lifecycle";
-import type { TemplateField } from "../../shared/templates";
+import { getTaskTemplate, type TemplateField } from "../../shared/templates";
 import { api, ApiError, type Brand, type CampaignDetail, type Store, type TemplateInfo } from "../api";
 import { logActionLabel, statusLabel, statusTone } from "../labels";
 import {
@@ -325,7 +325,8 @@ export function CampaignEditor() {
           </Table>
         </Card>
       )}
-      {detail && <TaskRecords key={detail.campaign.id} campaignId={detail.campaign.id} />}
+      {detail && <TaskRecords key={detail.campaign.id} campaignId={detail.campaign.id}
+        isPurchase={Boolean(getTaskTemplate(detail.campaign.templateId)?.purchase)} />}
     </Stack>
   );
 }

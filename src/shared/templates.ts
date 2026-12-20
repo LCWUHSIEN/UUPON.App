@@ -1,3 +1,5 @@
+import { verifyPurchase } from "./purchase";
+
 /** 模板專屬欄位的描述，點鑽管理端依此畫出表單。lines：一行一筆的文字清單。 */
 export interface TemplateField {
   key: string;
@@ -39,6 +41,7 @@ export interface TaskTemplate {
   /** 模板專屬欄位的檢查，回傳違規訊息 */
   checkFields(fields: Record<string, unknown>): string[];
   survey?: SurveyTemplate;
+  purchase?: { verify: typeof verifyPurchase };
 }
 
 export const MAX_SURVEY_QUESTIONS = 10;
@@ -95,11 +98,12 @@ const purchase: TaskTemplate = {
   fields: [{ key: "minSpend", label: "最低消費金額（元）", kind: "number" }],
   checkFields(fields) {
     const minSpend = fields.minSpend;
-    if (typeof minSpend !== "number" || !Number.isInteger(minSpend) || minSpend < 1) {
+    if (typeof minSpend !== "number" || !Number.isSafeInteger(minSpend) || minSpend < 1) {
       return ["指定消費的最低消費金額至少 1 元"];
     }
     return [];
   },
+  purchase: { verify: verifyPurchase },
 };
 
 export const taskTemplates: Record<string, TaskTemplate> = { survey, purchase };

@@ -3,7 +3,7 @@ import { api } from "../api";
 import { Alert, Card, Muted, Stack, Table } from "../ui";
 import { useLoad } from "../useLoad";
 
-export function TaskRecords({ campaignId }: { campaignId: string }) {
+export function TaskRecords({ campaignId, isPurchase }: { campaignId: string; isPurchase: boolean }) {
   const records = useLoad(() => api<CampaignTaskRecords>(`/admin/campaigns/${encodeURIComponent(campaignId)}/task-records`), [campaignId]);
   if (records.error) return <Alert tone="danger">{records.error}</Alert>;
   if (!records.data) return <Muted>載入任務驗證及發點紀錄中…</Muted>;
@@ -12,7 +12,7 @@ export function TaskRecords({ campaignId }: { campaignId: string }) {
   return (
     <Stack>
       <Card>
-        <h2>任務驗證紀錄</h2>
+        <h2>{isPurchase ? "模擬 POS 消費驗證紀錄" : "任務驗證紀錄"}</h2>
         {verifications.length === 0 ? <Muted>目前沒有任務驗證紀錄。</Muted> : (
           <Table head={["驗證編號", "時間", "模擬會員", "結果", "原因"]}>
             {verifications.map(({ id, at, memberId, result, reason }) => (

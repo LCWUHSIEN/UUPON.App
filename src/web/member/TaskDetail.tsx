@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { taskDecisionLabels, type SurveyCompletion, type TaskDetail as TaskData } from "../../shared/task-verification";
+import { taskDecisionLabels, type PurchaseTaskDetail, type SurveyCompletion, type TaskDetail as TaskData } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
 import { Alert, Button, Card, Field, Fieldset, Muted, Select, Stack } from "../ui";
+import { PurchaseTask } from "./PurchaseTask";
 import { useLoad } from "../useLoad";
 
-function SurveyTask({ id }: { id: string }) {
+function MemberTask({ id }: { id: string }) {
   const path = `/member/tasks/${encodeURIComponent(id)}`;
-  const task = useLoad(() => api<TaskData>(path), [path]);
+  const task = useLoad(() => api<TaskData | PurchaseTaskDetail>(path), [path]);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [pending, setPending] = useState(false);
   const [completion, setCompletion] = useState<SurveyCompletion>();
@@ -16,6 +17,7 @@ function SurveyTask({ id }: { id: string }) {
 
   if (task.error) return <Alert tone="danger">{task.error}</Alert>;
   if (!data) return <Muted>載入中…</Muted>;
+  if ("kind" in data) return <PurchaseTask path={path} data={data} reload={task.reload} />;
 
   const progress = completion?.progress ?? data.progress;
   const eligibility = completion ? "already-claimed" : data.eligibility;
@@ -77,5 +79,5 @@ function SurveyTask({ id }: { id: string }) {
 
 export function TaskDetail() {
   const { id } = useParams();
-  return id ? <SurveyTask key={id} id={id} /> : <Alert tone="danger">找不到可參與的任務</Alert>;
+  return id ? <MemberTask key={id} id={id} /> : <Alert tone="danger">找不到可參與的任務</Alert>;
 }
