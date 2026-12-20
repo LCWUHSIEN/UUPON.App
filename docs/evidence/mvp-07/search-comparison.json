@@ -1,0 +1,1014 @@
+{
+  "ai": {
+    "provider": "mock",
+    "simulated": true
+  },
+  "names": {
+    "items": {
+      "redemption-cloudbean-latte": "雲豆咖啡燕麥拿鐵兌換券",
+      "redemption-cloudbean-beans": "雲豆咖啡季節單品豆"
+    },
+    "stores": {
+      "store-cloudbean-xinyi": "雲豆咖啡 信義店",
+      "store-cloudbean-daan": "雲豆咖啡 大安店",
+      "store-wheatfield-zhongshan": "麥穗烘焙所 中山店"
+    }
+  },
+  "rows": [
+    {
+      "question": {
+        "id": "Q01",
+        "text": "我現在附近哪裡可以用點數折抵咖啡？",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "holding-latte",
+        "expectation": {
+          "kind": "answer",
+          "acceptable": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "now-available"
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "now-available"
+            }
+          ]
+        },
+        "note": "持有拿鐵券，信義店與大安店都營業中"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "fail"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "now-available",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "now-available",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-beans",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 50
+            }
+          ]
+        },
+        "score": "pass",
+        "intent": {
+          "category": "咖啡",
+          "keywords": []
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q02",
+        "text": "拿鐵",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "holding-latte",
+        "expectation": {
+          "kind": "answer",
+          "acceptable": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "now-available"
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "now-available"
+            }
+          ]
+        },
+        "note": "關鍵字寫法；持有拿鐵券"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "now-available",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "now-available",
+              "pointsShort": 0
+            }
+          ]
+        },
+        "score": "pass"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "now-available",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "now-available",
+              "pointsShort": 0
+            }
+          ]
+        },
+        "score": "pass",
+        "intent": {
+          "category": null,
+          "keywords": [
+            "拿鐵"
+          ]
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q03",
+        "text": "我在大安區，附近哪裡可以用拿鐵券？",
+        "location": "daan",
+        "radiusKm": 1,
+        "displayTime": "2026-12-20T10:00",
+        "member": "holding-latte",
+        "expectation": {
+          "kind": "answer",
+          "acceptable": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "now-available"
+            }
+          ]
+        },
+        "note": "1 公里內只有大安店"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "fail"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "now-available",
+              "pointsShort": 0
+            }
+          ]
+        },
+        "score": "pass",
+        "intent": {
+          "category": null,
+          "keywords": [
+            "拿鐵"
+          ]
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q04",
+        "text": "大安店現在能用拿鐵兌換券嗎",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "holding-latte",
+        "expectation": {
+          "kind": "answer",
+          "acceptable": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "now-available"
+            }
+          ]
+        },
+        "note": "問的是大安店，第一筆必須是大安店"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "fail"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "now-available",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "now-available",
+              "pointsShort": 0
+            }
+          ]
+        },
+        "score": "fail",
+        "intent": {
+          "category": null,
+          "keywords": [
+            "拿鐵"
+          ]
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q05",
+        "text": "週一中午附近哪裡可以用拿鐵券？",
+        "location": "daan",
+        "radiusKm": 3,
+        "displayTime": "2026-12-21T12:00",
+        "member": "holding-latte",
+        "expectation": {
+          "kind": "answer",
+          "acceptable": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "now-available"
+            }
+          ]
+        },
+        "note": "週一大安店公休，只有信義店能用"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "fail"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "now-available",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "store-closed",
+              "pointsShort": 0
+            }
+          ]
+        },
+        "score": "pass",
+        "intent": {
+          "category": null,
+          "keywords": [
+            "拿鐵"
+          ]
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q06",
+        "text": "燕麥拿鐵",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "points-50",
+        "expectation": {
+          "kind": "answer",
+          "acceptable": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket"
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "needs-ticket"
+            }
+          ]
+        },
+        "note": "關鍵字寫法；50 點足夠兌換 40 點的拿鐵券"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            }
+          ]
+        },
+        "score": "pass"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            }
+          ]
+        },
+        "score": "pass",
+        "intent": {
+          "category": null,
+          "keywords": [
+            "拿鐵",
+            "燕麥"
+          ]
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q07",
+        "text": "我有 50 點，可以換什麼咖啡優惠？",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "points-50",
+        "expectation": {
+          "kind": "answer",
+          "acceptable": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket"
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "needs-ticket"
+            }
+          ]
+        },
+        "note": "50 點只夠拿鐵券（40 點），不夠單品豆（60 點）"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "fail"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-beans",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 10
+            }
+          ]
+        },
+        "score": "pass",
+        "intent": {
+          "category": "咖啡",
+          "keywords": []
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q08",
+        "text": "咖啡豆",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "points-80",
+        "expectation": {
+          "kind": "answer",
+          "acceptable": [
+            {
+              "itemId": "redemption-cloudbean-beans",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket"
+            }
+          ]
+        },
+        "note": "關鍵字寫法；單品豆只在信義店，80 點足夠兌換 60 點的單品豆"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-beans",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            }
+          ]
+        },
+        "score": "pass"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-beans",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            }
+          ]
+        },
+        "score": "pass",
+        "intent": {
+          "category": "咖啡",
+          "keywords": [
+            "咖啡豆"
+          ]
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q09",
+        "text": "雲豆咖啡 信義",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "points-50",
+        "expectation": {
+          "kind": "answer",
+          "acceptable": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket"
+            }
+          ]
+        },
+        "note": "關鍵字寫法；50 點在信義店只夠拿鐵券，單品豆還差 10 點"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-beans",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 10
+            }
+          ]
+        },
+        "score": "pass"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-beans",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 10
+            }
+          ]
+        },
+        "score": "pass",
+        "intent": {
+          "category": "咖啡",
+          "keywords": []
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q10",
+        "text": "信義區有沒有可以兌換的咖啡豆",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "points-80",
+        "expectation": {
+          "kind": "answer",
+          "acceptable": [
+            {
+              "itemId": "redemption-cloudbean-beans",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket"
+            }
+          ]
+        },
+        "note": "單品豆只在信義店，80 點足夠兌換"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "fail"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-beans",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            }
+          ]
+        },
+        "score": "pass",
+        "intent": {
+          "category": "咖啡",
+          "keywords": [
+            "咖啡豆"
+          ]
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q11",
+        "text": "附近的咖啡店有什麼點數優惠",
+        "location": "zhongshan",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "points-50",
+        "expectation": {
+          "kind": "answer",
+          "acceptable": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "needs-ticket"
+            }
+          ]
+        },
+        "note": "中山區 3 公里內只有大安店（約 2.4 公里），信義店超出範圍；50 點足夠兌換拿鐵券"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "fail"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "needs-ticket",
+              "pointsShort": 0
+            }
+          ]
+        },
+        "score": "pass",
+        "intent": {
+          "category": "咖啡",
+          "keywords": []
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q12",
+        "text": "附近有 latte 可以折抵嗎",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "holding-latte",
+        "expectation": {
+          "kind": "answer",
+          "acceptable": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "now-available"
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "now-available"
+            }
+          ]
+        },
+        "note": "用英文說法，持有拿鐵券"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "fail"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "not-understood"
+        },
+        "score": "not-understood",
+        "intent": {
+          "category": null,
+          "keywords": []
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q13",
+        "text": "附近哪裡可以用點數折抵麵包？",
+        "location": "xinyi",
+        "radiusKm": 5,
+        "displayTime": "2026-12-20T10:00",
+        "member": "fresh",
+        "expectation": {
+          "kind": "none"
+        },
+        "note": "烘焙品牌沒有兌換項目"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass",
+        "intent": {
+          "category": "烘焙甜點",
+          "keywords": []
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q14",
+        "text": "酸種麵包兌換券",
+        "location": "zhongshan",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "fresh",
+        "expectation": {
+          "kind": "none"
+        },
+        "note": "關鍵字寫法；沒有這個兌換項目"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass",
+        "intent": {
+          "category": "烘焙甜點",
+          "keywords": [
+            "酸種"
+          ]
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q15",
+        "text": "附近有壽司可以折抵嗎？",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "fresh",
+        "expectation": {
+          "kind": "none"
+        },
+        "note": "沒有壽司品牌"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "not-understood"
+        },
+        "score": "not-understood",
+        "intent": {
+          "category": null,
+          "keywords": []
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q16",
+        "text": "中山區附近可以折抵拿鐵嗎",
+        "location": "zhongshan",
+        "radiusKm": 1,
+        "displayTime": "2026-12-20T10:00",
+        "member": "holding-latte",
+        "expectation": {
+          "kind": "none"
+        },
+        "note": "中山區 1 公里內沒有咖啡門市"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass",
+        "intent": {
+          "category": null,
+          "keywords": [
+            "拿鐵"
+          ]
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q17",
+        "text": "我想用點數換珍珠奶茶",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "points-50",
+        "expectation": {
+          "kind": "none"
+        },
+        "note": "沒有飲料品牌"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass",
+        "intent": {
+          "category": "飲料",
+          "keywords": []
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q18",
+        "text": "2 月還能用拿鐵兌換券嗎",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2027-02-01T10:00",
+        "member": "holding-latte",
+        "expectation": {
+          "kind": "none"
+        },
+        "note": "票券與兌換項目都在 2027-01-31 到期"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass",
+        "intent": {
+          "category": null,
+          "keywords": [
+            "拿鐵"
+          ]
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q19",
+        "text": "週一大安店可以用拿鐵券嗎",
+        "location": "daan",
+        "radiusKm": 1,
+        "displayTime": "2026-12-21T12:00",
+        "member": "holding-latte",
+        "expectation": {
+          "kind": "none"
+        },
+        "note": "1 公里內只有大安店，週一公休；只能顯示門市打烊中"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "store-closed",
+              "pointsShort": 0
+            }
+          ]
+        },
+        "score": "pass",
+        "intent": {
+          "category": null,
+          "keywords": [
+            "拿鐵"
+          ]
+        }
+      }
+    },
+    {
+      "question": {
+        "id": "Q20",
+        "text": "我只有 10 點，附近可以換單品豆嗎",
+        "location": "xinyi",
+        "radiusKm": 3,
+        "displayTime": "2026-12-20T10:00",
+        "member": "holding-latte",
+        "expectation": {
+          "kind": "none"
+        },
+        "note": "持有拿鐵券後只剩 10 點，單品豆要 60 點"
+      },
+      "keyword": {
+        "outcome": {
+          "kind": "results",
+          "results": []
+        },
+        "score": "pass"
+      },
+      "ai": {
+        "outcome": {
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-beans",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "needs-ticket",
+              "pointsShort": 50
+            }
+          ]
+        },
+        "score": "pass",
+        "intent": {
+          "category": null,
+          "keywords": [
+            "單品豆"
+          ]
+        }
+      }
+    }
+  ],
+  "summary": {
+    "keyword": {
+      "answer": {
+        "total": 12,
+        "pass": 4
+      },
+      "none": {
+        "total": 8,
+        "pass": 8
+      },
+      "notUnderstood": 0,
+      "aiFailed": 0
+    },
+    "ai": {
+      "answer": {
+        "total": 12,
+        "pass": 10
+      },
+      "none": {
+        "total": 8,
+        "pass": 7
+      },
+      "notUnderstood": 2,
+      "aiFailed": 0
+    }
+  }
+}

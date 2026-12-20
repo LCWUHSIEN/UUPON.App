@@ -30,4 +30,5 @@ API 在 `http://localhost:8787/api`，開發時由 Vite 轉送 `/api/`。所有�
 npm test          # 審核規則、活動狀態與 API 整合測試（Vitest）
 npm run typecheck
 npm run e2e       # 端到端測試（Playwright），截圖存到 docs/evidence/
+npm run compare:search  # 搜尋比較（#7）：關鍵字與 AI 搜尋實測，報告存到 docs/evidence/mvp-07/
 ```
