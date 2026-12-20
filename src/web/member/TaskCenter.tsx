@@ -3,6 +3,7 @@ import { api, type MemberCampaign } from "../api";
 import { Alert, Muted, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
+import { Recommendations } from "./Recommendations";
 
 export function TaskCenter() {
   const home = useLoad(() => api<{ campaigns: MemberCampaign[] }>("/member/home"), []);
@@ -12,6 +13,7 @@ export function TaskCenter() {
   return (
     <Stack gap={16}>
       <h1>任務中心</h1>
+      <Recommendations />
       {home.error && <Alert tone="danger">{home.error}</Alert>}
       <section aria-labelledby="pinned-title">
         <Stack>
@@ -22,7 +24,7 @@ export function TaskCenter() {
       </section>
       <section aria-labelledby="all-title">
         <Stack>
-          <h2 id="all-title">其他活動</h2>
+          <h2 id="all-title">一般任務清單</h2>
           {home.data && rest.length === 0 && <Muted>目前沒有其他活動。</Muted>}
           {rest.map((c) => <CampaignCard key={c.id} campaign={c} inTaskCenter />)}
         </Stack>

@@ -12,6 +12,7 @@ import {
   purchaseSubmissionSchema,
   aiFailureSchema,
   aiSearchQuerySchema,
+  interestsSchema,
   redemptionRequestSchema,
   searchQuerySchema,
   storeSchema,
@@ -38,6 +39,8 @@ import { memberPoints, pointBalance } from "./points";
 import { submitPurchase } from "./purchases";
 import { adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, redemptionItems } from "./redemptions";
 import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
+import { ruleBasedTaskRanking, type TaskRankingProvider } from "./ai/task-ranking";
+import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
 import { memberAiSearch, memberSearch } from "./search";
 import { getAiFailure, getDisplayTime, setAiFailure, setDisplayTime } from "./settings";
 import { campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
@@ -65,10 +68,13 @@ async function parse<T extends z.ZodType>(c: Context, schema: T): Promise<z.infe
 export interface AppOptions {
   /** 折抵搜尋的 AI；預設為規則對照的模擬 AI */
   searchIntent?: SearchIntentProvider;
+  /** 任務推薦的 AI；預設為規則對照的模擬 AI */
+  taskRanking?: TaskRankingProvider;
 }
 
 export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions = {}) {
   const searchIntent = options.searchIntent ?? ruleBasedSearchIntent;
+  const taskRanking = options.taskRanking ?? ruleBasedTaskRanking;
   const app = new Hono().basePath("/api");
   const catalog = createCatalog(db);
 
@@ -156,6 +162,10 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     featuredRedemptionItems: redemptionItems(db, c.req.query("category"), true),
   }));
   app.get("/member/points", (c) => c.json(memberPoints(db, memberId)));
+  app.get("/member/interests", (c) => c.json(memberInterests(db, memberId)));
+  app.put("/member/interests", async (c) =>
+    c.json(setMemberInterests(db, memberId, (await parse(c, interestsSchema)).categoryIds)));
+  app.get("/member/recommendations", async (c) => c.json(await memberRecommendations(db, memberId, taskRanking)));
   app.get("/member/search/options", (c) => c.json({
     locations: testLocations.map(({ id, name }) => ({ id, name })),
     radiusOptions,

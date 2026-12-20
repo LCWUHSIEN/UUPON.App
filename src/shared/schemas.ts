@@ -97,3 +97,11 @@ export const searchIntentSchema = z.strictObject({
 
 /** 管理端「模擬 AI 失敗」開關 */
 export const aiFailureSchema = z.object({ enabled: z.boolean() });
+
+/** 會員選擇的興趣（品牌類別） */
+export const interestsSchema = z.object({
+  categoryIds: z.array(z.string().min(1)).max(10, "最多選 10 個興趣"),
+});
+
+/** AI 輸出的任務排序：任務編號的清單；不符合這個格式就視為 AI 失敗 */
+export const taskRankingSchema = z.array(z.string().min(1)).max(100);

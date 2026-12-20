@@ -14,7 +14,7 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
   await card.getByRole("link", { name: "前往任務中心" }).click();
   await expect(page.getByRole("heading", { name: "任務中心", exact: true })).toBeVisible();
   await page.getByTestId(`campaign-${id}`).getByRole("link", { name: "查看任務" }).click();
-  await expect(page.getByRole("heading", { name: "雲豆咖啡新品問卷" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "雲豆咖啡新品問卷" })).toBeVisible();
   await expect(page.getByText("資格：可參與")).toBeVisible();
   await expect(page.getByText("完成條件：每題選擇一個模擬答案。")).toBeVisible();
   await expect(page.getByText("獎勵：50 點")).toBeVisible();
