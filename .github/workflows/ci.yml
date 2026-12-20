@@ -1,0 +1,60 @@
+# 每個 PR 和每次合併進 main 都自動跑一次 `npm run check` 的各個步驟。
+# 任何一步失敗，PR 上會顯示紅色叉叉。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # migration 檢查要跟 main 比較，需要完整歷史
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: 型別檢查
+        run: npm run typecheck
+
+      - name: 骨架規則檢查（R2、R3、R4、R6）
+        run: npm run check:architecture
+
+      - name: Migration 檢查（R5）
+        run: npm run check:migrations -- origin/main
+
+      - name: 規則與 API 測試
+        run: npm test
+
+      - name: 建置
+        run: npm run build
+
+      - name: 安裝 Playwright 瀏覽器
+        run: npx playwright install --with-deps chromium
+
+      - name: 端到端測試
+        run: npm run e2e
+
+      - name: 失敗時上傳截圖與紀錄
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results/
+          retention-days: 7

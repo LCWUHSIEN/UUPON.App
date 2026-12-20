@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { evidence } from "./evidence";
 
 const voucher = "雲豆咖啡燕麥拿鐵兌換券";
 
@@ -36,7 +37,7 @@ test("從 50 點問卷到兌換咖啡券、扣除紀錄與品牌門市", async (
   await page.getByRole("button", { name: "確認兌換" }).click();
   await expect(page.getByRole("alert")).toContainText("點數不足");
   await expect(page.getByText("點數餘額 0 點")).toBeVisible();
-  await page.screenshot({ path: "docs/evidence/mvp-03/1-insufficient-points.png", fullPage: true });
+  await page.screenshot({ path: evidence("mvp-03/1-insufficient-points.png"), fullPage: true });
 
   await earnSurveyPoints(page, request);
   await page.goto("/");
@@ -57,20 +58,20 @@ test("從 50 點問卷到兌換咖啡券、扣除紀錄與品牌門市", async (
   await page.getByRole("link", { name: "雲豆咖啡", exact: true }).click();
   await expect(page).toHaveURL(/\/brands\/brand-cloudbean$/);
   await page.goBack();
-  await page.screenshot({ path: "docs/evidence/mvp-03/2-ticket-detail.png", fullPage: true });
+  await page.screenshot({ path: evidence("mvp-03/2-ticket-detail.png"), fullPage: true });
 
   await page.getByRole("link", { name: "我的票券", exact: true }).click();
   await expect(page.getByRole("link", { name: voucher })).toHaveCount(1);
   await page.goto("/points");
   await expect(page.getByText("點數餘額 10 點")).toBeVisible();
   await expect(page.getByRole("row", { name: /燕麥拿鐵兌換券.*-40 點/ })).toBeVisible();
-  await page.screenshot({ path: "docs/evidence/mvp-03/3-points-record.png", fullPage: true });
+  await page.screenshot({ path: evidence("mvp-03/3-points-record.png"), fullPage: true });
   await page.goto("/admin/redemptions");
   await expect(page.getByRole("columnheader", { name: "票券編號" })).toBeVisible();
   const redemptionRow = page.getByRole("row", { name: /demo-member.*雲豆咖啡.*燕麥拿鐵兌換券.*40.*未使用/ });
   await expect(redemptionRow).toBeVisible();
   await expect(redemptionRow.getByRole("cell", { name: ticketId, exact: true })).toBeVisible();
-  await page.screenshot({ path: "docs/evidence/mvp-03/4-admin-redemptions.png", fullPage: true });
+  await page.screenshot({ path: evidence("mvp-03/4-admin-redemptions.png"), fullPage: true });
 });
 
 test("已提交但遺失回應時，重新整理可用同一請求安全重試", async ({ page, request }) => {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { evidence } from "./evidence";
 
-const shots = "docs/evidence/mvp-01";
 
 async function setOperator(page: Page, name: string, role: "點鑽人員" | "審核者") {
   await page.getByLabel("操作者", { exact: true }).fill(name);
@@ -36,7 +36,7 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "首頁精選" })).toBeVisible();
   await expect(page.getByText("冬季新品問卷")).toHaveCount(0);
-  await page.screenshot({ path: `${shots}/1-member-home-before-publish.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-01/1-member-home-before-publish.png"), fullPage: true });
 
   // 審核者核准並發布
   await page.goto(campaignUrl);
@@ -44,25 +44,25 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await page.getByRole("button", { name: "核准並發布" }).click();
   await expect(page.getByText("已發布", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("cell", { name: "核准並發布" })).toBeVisible();
-  await page.screenshot({ path: `${shots}/2-admin-published.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-01/2-admin-published.png"), fullPage: true });
 
   // 會員首頁的首頁精選出現活動
   await page.goto("/");
   const featured = page.locator("section", { has: page.getByRole("heading", { name: "首頁精選" }) });
   await expect(featured.getByText("冬季新品問卷")).toBeVisible();
-  await page.screenshot({ path: `${shots}/3-member-home-after-publish.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-01/3-member-home-after-publish.png"), fullPage: true });
 
   // 前往品牌頁與門市頁
   await featured.getByText("冬季新品問卷").click();
   await expect(page.getByRole("heading", { name: "雲豆咖啡" })).toBeVisible();
   await expect(page.getByText("咖啡", { exact: true }).first()).toBeVisible();
-  await page.screenshot({ path: `${shots}/4-brand-page.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-01/4-brand-page.png"), fullPage: true });
   const storesSection = page.locator("section", { has: page.getByRole("heading", { name: "門市" }) });
   await storesSection.getByRole("link", { name: /雲豆咖啡 信義店/ }).click();
   await expect(page.getByRole("heading", { name: "雲豆咖啡 信義店" })).toBeVisible();
   await expect(page.getByText("台北市信義區松仁路 100 號")).toBeVisible();
   await expect(page.getByText("營業中")).toBeVisible();
-  await page.screenshot({ path: `${shots}/5-store-page.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-01/5-store-page.png"), fullPage: true });
 
   // 也可以從活動卡的適用門市直接前往門市頁
   await page.goto("/");
@@ -94,7 +94,7 @@ test("超出預算的活動核准並發布時被擋下並列出原因", async ({
   await page.getByRole("button", { name: "核准並發布" }).click();
   await expect(page.getByRole("alert")).toContainText("未通過審核規則");
   await expect(page.getByText("待審核", { exact: true }).first()).toBeVisible();
-  await page.screenshot({ path: `${shots}/6-approve-blocked-over-budget.png`, fullPage: true });
+  await page.screenshot({ path: evidence("mvp-01/6-approve-blocked-over-budget.png"), fullPage: true });
 
   await page.goto("/tasks");
   await expect(page.getByRole("heading", { name: "任務中心置頂" })).toBeVisible();

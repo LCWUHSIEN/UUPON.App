@@ -9,9 +9,13 @@
     "seed": "tsx src/server/seed-cli.ts",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "check:migrations": "node scripts/check-migrations.mjs",
     "test": "vitest run",
     "e2e": "playwright test --trace off",
-    "compare:search": "tsx src/server/compare-search-cli.ts"
+    "e2e:evidence": "node scripts/e2e-evidence.mjs",
+    "compare:search": "tsx src/server/compare-search-cli.ts",
+    "check": "npm run typecheck && npm run check:architecture && npm run check:migrations && npm test && npm run build && npm run e2e"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
