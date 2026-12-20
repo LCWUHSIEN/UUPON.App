@@ -1378,7 +1378,7 @@ describe("搜尋比較（#7）", () => {
     expect(first.ai.score).toBe("pass");
     expect(first.ai.outcome.kind).toBe("results");
     expect(first.ai.outcome.kind === "results" && first.ai.outcome.results[0])
-      .toEqual({ itemId: latte, storeId: "store-cloudbean-xinyi", status: "now-available" });
+      .toEqual({ itemId: latte, storeId: "store-cloudbean-xinyi", status: "now-available", pointsShort: 0 });
     expect(report.summary.keyword.answer.total + report.summary.keyword.none.total).toBe(20);
   });
 
@@ -1391,8 +1391,17 @@ describe("搜尋比較（#7）", () => {
     for (let i = 1; i <= 20; i++) expect(markdown).toContain(`| Q${String(i).padStart(2, "0")} |`);
   });
 
+  it("可以指定 AI 供應商；AI 每題都失敗時記為 AI 失敗，報告仍標明模擬 AI 的驗證範圍", async () => {
+    const failing = { name: "mock-failing", simulated: true, parse: async () => { throw new Error("模擬失敗"); } };
+    const report = await runSearchComparison({ searchIntent: failing });
+    expect(report.rows.every((r) => r.ai.score === "ai-failed")).toBe(true);
+    expect(report.summary.ai.aiFailed).toBe(20);
+    expect(report.ai).toEqual({ provider: "mock-failing", simulated: true });
+    expect(renderComparisonReport(report)).toContain("只驗證操作流程，不代表真實模型的成效");
+  });
+
   it("每次執行的結果都相同，可以重跑", async () => {
-    const strip = (r: Awaited<ReturnType<typeof runSearchComparison>>) => r.rows.map((row) => [row.keyword.score, row.ai.score]);
-    expect(strip(await runSearchComparison())).toEqual(strip(await runSearchComparison()));
+    const scores = (r: Awaited<ReturnType<typeof runSearchComparison>>) => r.rows.map((row) => [row.keyword.score, row.ai.score]);
+    expect(scores(await runSearchComparison())).toEqual(scores(await runSearchComparison()));
   });
 });
