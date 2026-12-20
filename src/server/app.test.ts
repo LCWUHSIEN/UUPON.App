@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
@@ -583,7 +585,8 @@ it("migration 003 升級 v2 並保留原始活動、模板與活動紀錄", asyn
     migrateDatabase(legacy);
     migrateDatabase(legacy);
     const upgraded = createApp(legacy);
-    expect(legacy.pragma("user_version", { simple: true })).toBe(3);
+    expect(legacy.pragma("user_version", { simple: true })).toBe(4);
+    expect(legacy.prepare("SELECT id FROM members WHERE id = 'demo-member'").pluck().get()).toBe("demo-member");
     expect(legacy.pragma("foreign_key_check")).toEqual([]);
     const campaign = await (await upgraded.request("/api/admin/campaigns/legacy-campaign")).json();
     expect(campaign).toMatchObject({
@@ -594,6 +597,516 @@ it("migration 003 升級 v2 並保留原始活動、模板與活動紀錄", asyn
   } finally {
     legacy.close();
   }
+});
+
+const latte = "redemption-cloudbean-latte";
+const beans = "redemption-cloudbean-beans";
+const redemptionPath = "/api/member/redemptions";
+const receipt = (options: { itemId?: string; requestId?: string; expectedPoints?: number } = {}) =>
+  ({ itemId: latte, requestId: "00000000-0000-4000-8000-000000000001", expectedPoints: 40, ...options });
+const anotherRequest = "00000000-0000-4000-8000-000000000002";
+const redeem = (options?: Parameters<typeof receipt>[0]) => call("POST", redemptionPath, receipt(options));
+const ticketList = () => call("GET", "/api/member/tickets");
+const adminRedemptions = () => call("GET", "/api/admin/redemptions");
+
+function credit(points: number, memberId = "demo-member") {
+  db.prepare(
+    `INSERT INTO point_transactions (id, member_id, source_kind, source_id, delta, at)
+     VALUES (?, ?, 'test-credit', ?, ?, '2026-12-20T09:00:00')`,
+  ).run(`credit-${memberId}`, memberId, memberId, points);
+}
+
+describe("商城、兌換與票券", () => {
+  it("首頁只精選咖啡券，商城提供兩種品項、價格及門市連結資料", async () => {
+    const home = await call("GET", "/api/member/home?category=coffee");
+    expect(home.body.featuredRedemptionItems).toEqual([expect.objectContaining({ id: latte, pointCost: 40 })]);
+    expect((await call("GET", "/api/member/home?category=bakery")).body.featuredRedemptionItems).toEqual([]);
+    expect((await call("GET", "/api/member/redemption-items")).body.items).toEqual([
+      expect.objectContaining({ id: latte, kind: "coupon", pointCost: 40 }),
+      expect.objectContaining({ id: beans, kind: "product", pointCost: 60 }),
+    ]);
+    const detail = await call("GET", `/api/member/redemption-items/${latte}`);
+    expect(detail).toMatchObject({ status: 200, body: { balance: 0, item: {
+      brand: { id: "brand-cloudbean" },
+      stores: [{ id: "store-cloudbean-daan" }, { id: "store-cloudbean-xinyi" }],
+    } } });
+    expect((await call("GET", "/api/member/brands/brand-cloudbean")).status).toBe(200);
+    expect((await call("GET", "/api/member/stores/store-cloudbean-xinyi")).status).toBe(200);
+  });
+
+  it("成功兌券原子化扣點、建票並留下對應的管理端及台帳紀錄", async () => {
+    credit(50);
+    const result = await redeem();
+    expect(result).toMatchObject({ status: 201, body: {
+      redemptionId: expect.any(String), ticketId: expect.any(String), pointTransactionId: expect.any(String),
+      pointsSpent: 40, balance: 10, replayed: false,
+    } });
+    const { redemptionId, ticketId, pointTransactionId } = result.body;
+    const wallet = await call("GET", "/api/member/points");
+    expect(wallet.body).toMatchObject({ balance: 10, transactions: expect.arrayContaining([
+      expect.objectContaining({ id: pointTransactionId, sourceId: redemptionId, sourceKind: "redemption", delta: -40,
+        sourceLabel: "雲豆咖啡燕麥拿鐵兌換券" }),
+    ]) });
+    expect((await ticketList()).body.tickets).toEqual([expect.objectContaining({
+      id: ticketId, redemptionId, status: "unused", expiresOn: "2027-01-31", pointsSpent: 40,
+    })]);
+    expect((await adminRedemptions()).body.redemptions).toEqual([expect.objectContaining({
+      redemptionId, ticketId, memberId: "demo-member", brandName: "雲豆咖啡",
+      itemName: "雲豆咖啡燕麥拿鐵兌換券", pointsSpent: 40, status: "unused", at: expect.any(String),
+    })]);
+  });
+
+  it("剛好足夠時可兌換商品，商品也交付未使用票券", async () => {
+    credit(60);
+    const result = await redeem({ itemId: beans, expectedPoints: 60 });
+    expect(result).toMatchObject({ status: 201, body: { balance: 0, pointsSpent: 60 } });
+    expect((await ticketList()).body.tickets).toEqual([expect.objectContaining({
+      title: "雲豆咖啡季節單品豆", status: "unused", stores: [expect.objectContaining({ id: "store-cloudbean-xinyi" })],
+    })]);
+  });
+
+  it("餘額不足時保持台帳、票券及兌換紀錄原樣", async () => {
+    credit(39);
+    expect(await redeem()).toMatchObject({ status: 409, body: { violations: [{ code: "insufficient-points" }] } });
+    expect((await call("GET", "/api/member/points")).body).toMatchObject({
+      balance: 39, transactions: [expect.objectContaining({ delta: 39 })],
+    });
+    expect((await ticketList()).body.tickets).toEqual([]);
+    expect((await adminRedemptions()).body.redemptions).toEqual([]);
+  });
+
+  it("重送成功請求回原票券，異品項或異價格拒絕，主動再換可產生第二張票", async () => {
+    credit(100);
+    const first = await redeem();
+    expect(first.status).toBe(201);
+    const second = await redeem({ requestId: anotherRequest });
+    expect(second).toMatchObject({ status: 201, body: { balance: 20 } });
+    expect(second.body.ticketId).not.toBe(first.body.ticketId);
+    db.prepare("UPDATE redemption_items SET active = 0 WHERE id = ?").run(latte);
+    expect(await redeem()).toEqual({ status: 200, body: { ...first.body, replayed: true, balance: 20 } });
+    for (const change of [{ itemId: beans }, { expectedPoints: 41 }]) {
+      expect(await redeem(change)).toMatchObject({ status: 409, body: { violations: [{ code: "request-conflict" }] } });
+    }
+    expect((await ticketList()).body.tickets).toHaveLength(2);
+  });
+
+  it("同一會員同時送不同請求競爭餘額，恰好只有一筆扣點及一張票", async () => {
+    credit(50);
+    const outcomes = await Promise.all([redeem(), redeem({ requestId: anotherRequest })]);
+    expect(outcomes.map(({ status }) => status).sort()).toEqual([201, 409]);
+    expect(outcomes.find(({ status }) => status === 409)?.body.violations).toMatchObject([{ code: "insufficient-points" }]);
+    expect((await call("GET", "/api/member/points")).body.balance).toBe(10);
+    expect((await ticketList()).body.tickets).toHaveLength(1);
+    expect((await adminRedemptions()).body.redemptions).toHaveLength(1);
+  });
+
+  it("伺服器定價變動需重新確認，無法用送來的價格少扣", async () => {
+    credit(50);
+    db.prepare("UPDATE redemption_items SET point_cost = 45 WHERE id = ?").run(latte);
+    expect(await redeem()).toMatchObject({ status: 409, body: { violations: [{ code: "cost-changed" }] } });
+    expect(await redeem({ requestId: anotherRequest, expectedPoints: 45 })).toMatchObject({
+      status: 201, body: { balance: 5, pointsSpent: 45 },
+    });
+  });
+
+  it("建票失敗完整回滾，修復後可重送原請求", async () => {
+    credit(50);
+    db.exec(`CREATE TEMP TRIGGER reject_ticket BEFORE INSERT ON tickets
+             BEGIN SELECT RAISE(ABORT, 'ticket test failure'); END`);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await redeem()).status).toBe(500);
+    } finally {
+      log.mockRestore();
+    }
+    expect((await call("GET", "/api/member/points")).body.balance).toBe(50);
+    expect((await adminRedemptions()).body.redemptions).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) FROM redemptions").pluck().get()).toBe(0);
+    expect((await ticketList()).body.tickets).toEqual([]);
+    db.exec("DROP TRIGGER reject_ticket");
+    expect((await redeem()).status).toBe(201);
+  });
+
+  it("依展示時間含到期日，次日拒絕發券並顯示既有票券失效", async () => {
+    credit(100);
+    await call("PUT", "/api/settings/display-time", { displayTime: "2027-01-31T23:59" });
+    const result = await redeem();
+    expect(result.status).toBe(201);
+    await call("PUT", "/api/settings/display-time", { displayTime: "2027-02-01T00:00" });
+    expect(await redeem({ requestId: anotherRequest })).toMatchObject({
+      status: 409, body: { violations: [{ code: "item-unavailable" }] },
+    });
+    expect((await call("GET", "/api/member/redemption-items")).body.items).toEqual([]);
+    expect((await ticketList()).body.tickets).toEqual([expect.objectContaining({ id: result.body.ticketId, status: "expired" })]);
+    db.prepare("UPDATE tickets SET status = 'used' WHERE id = ?").run(result.body.ticketId);
+    expect((await ticketList()).body.tickets).toEqual([expect.objectContaining({ status: "used" })]);
+  });
+
+  it("保留發券的品牌及適用門市快照，拒絕跨會員查閱", async () => {
+    credit(50);
+    const result = await redeem();
+    expect(result.status).toBe(201);
+    db.prepare("DELETE FROM redemption_item_stores WHERE item_id = ?").run(latte);
+    db.prepare("UPDATE products SET brand_id = 'brand-wheatfield' WHERE id = 'product-cloudbean-latte'").run();
+    const path = `/api/member/tickets/${result.body.ticketId}`;
+    expect(await call("GET", path)).toMatchObject({ status: 200, body: { ticket: {
+      brand: { id: "brand-cloudbean" },
+      stores: [{ id: "store-cloudbean-daan" }, { id: "store-cloudbean-xinyi" }],
+    } } });
+    db.prepare("INSERT INTO members (id) VALUES ('other-demo')").run();
+    const otherApp = createApp(db, "other-demo");
+    expect((await otherApp.request(path)).status).toBe(404);
+    expect(await (await otherApp.request("/api/member/tickets")).json()).toEqual({ tickets: [] });
+  });
+
+  it("同品牌且同名的兩個優惠仍各自回傳正確的兌換項目 ID", async () => {
+    credit(100);
+    const otherCoupon = "redemption-cloudbean-latte-other";
+    db.prepare(
+      `INSERT INTO redemption_items (id, product_id, kind, title, point_cost, ticket_expires_on)
+       SELECT ?, product_id, kind, title, point_cost, ticket_expires_on FROM redemption_items WHERE id = ?`,
+    ).run(otherCoupon, latte);
+    db.prepare(
+      "INSERT INTO redemption_item_stores (item_id, store_id) SELECT ?, store_id FROM redemption_item_stores WHERE item_id = ?",
+    ).run(otherCoupon, latte);
+
+    const first = await redeem();
+    const second = await redeem({ itemId: otherCoupon, requestId: anotherRequest });
+    expect([first.status, second.status]).toEqual([201, 201]);
+    const { body: { tickets } } = await ticketList();
+    expect(tickets).toHaveLength(2);
+    const common = { title: "雲豆咖啡燕麥拿鐵兌換券", brand: { id: "brand-cloudbean" }, status: "unused" };
+    for (const [result, itemId] of [[first, latte], [second, otherCoupon]] as const) {
+      const id = result.body.ticketId;
+      expect(tickets.find((ticket: { id: string }) => ticket.id === id)).toMatchObject({
+        ...common, itemId, redemptionId: result.body.redemptionId,
+      });
+      expect(await call("GET", `/api/member/tickets/${id}`)).toMatchObject({
+        status: 200, body: { ticket: { ...common, id, itemId } },
+      });
+    }
+  });
+
+  it("商城更名、停售或異動適用門市後，舊票券仍保留原項目 ID 與發券資料", async () => {
+    credit(50);
+    const result = await redeem();
+    expect(result.status).toBe(201);
+    db.prepare("UPDATE redemption_items SET title = ?, active = 0 WHERE id = ?").run("商城更名後的兌換券", latte);
+    db.prepare("DELETE FROM redemption_item_stores WHERE item_id = ? AND store_id = ?").run(latte, "store-cloudbean-daan");
+    expect((await call("GET", `/api/member/redemption-items/${latte}`)).status).toBe(404);
+
+    const originalTicket = {
+      id: result.body.ticketId,
+      itemId: latte,
+      title: "雲豆咖啡燕麥拿鐵兌換券",
+      brand: { id: "brand-cloudbean" },
+      status: "unused",
+      stores: [{ id: "store-cloudbean-daan" }, { id: "store-cloudbean-xinyi" }],
+    };
+    expect((await ticketList()).body.tickets).toMatchObject([originalTicket]);
+    expect(await call("GET", `/api/member/tickets/${originalTicket.id}`)).toMatchObject({
+      status: 200, body: { ticket: originalTicket },
+    });
+  });
+
+  it("跨品牌或無適用門市的上架資料不會發券", async () => {
+    credit(50);
+    db.prepare("INSERT INTO redemption_item_stores (item_id, store_id) VALUES (?, 'store-wheatfield-zhongshan')").run(latte);
+    expect((await redeem()).status).toBe(409);
+    db.prepare("DELETE FROM redemption_item_stores WHERE item_id = ?").run(latte);
+    expect((await redeem()).status).toBe(409);
+    expect((await ticketList()).body.tickets).toEqual([]);
+    expect((await call("GET", "/api/member/points")).body.balance).toBe(50);
+  });
+
+  it("驗證伺服器身分，拒絕提交會員欄位及非正整數價格", async () => {
+    expect((await call("POST", redemptionPath, { ...receipt(), memberId: "other-demo" })).status).toBe(422);
+    expect((await redeem({ expectedPoints: 0 })).status).toBe(422);
+    expect((await ticketList()).body.tickets).toEqual([]);
+  });
+
+  it("重建示範資料可清除兌換及票券且保留商城項目", async () => {
+    credit(50);
+    expect((await redeem()).status).toBe(201);
+    seedDemo(db);
+    expect((await ticketList()).body.tickets).toEqual([]);
+    expect((await adminRedemptions()).body.redemptions).toEqual([]);
+    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(2);
+    expect((await call("GET", "/api/member/points")).body.balance).toBe(0);
+  });
+});
+
+it("migration 004 升級 v3 可保留原有產品、會員與點數台帳", async () => {
+  const legacy = new Database(":memory:");
+  try {
+    legacy.pragma("foreign_keys = ON");
+    for (const filename of ["001_init.sql", "002_categories.sql", "003_task_verifications_and_points.sql"]) {
+      legacy.exec(readFileSync(new URL(`./migrations/${filename}`, import.meta.url), "utf8"));
+    }
+    legacy.pragma("user_version = 3");
+    legacy.exec(`INSERT INTO brands (id, name, category_id) VALUES ('legacy-brand', '既有品牌', 'coffee');
+      INSERT INTO products (id, brand_id, name) VALUES ('legacy-product', 'legacy-brand', '既有產品');
+      INSERT INTO point_transactions (id, member_id, source_kind, source_id, delta, at)
+      VALUES ('legacy-credit', 'demo-member', 'fixture', 'legacy', 50, '2026-12-20T09:00:00');`);
+    migrateDatabase(legacy);
+    migrateDatabase(legacy);
+    const upgraded = createApp(legacy);
+    expect(legacy.pragma("user_version", { simple: true })).toBe(4);
+    expect(legacy.pragma("foreign_key_check")).toEqual([]);
+    expect(legacy.prepare("SELECT name FROM products WHERE id = 'legacy-product'").pluck().get()).toBe("既有產品");
+    expect(await (await upgraded.request("/api/member/points")).json()).toMatchObject({
+      balance: 50, transactions: [expect.objectContaining({ id: "legacy-credit", delta: 50 })],
+    });
+    expect(await (await upgraded.request("/api/member/tickets")).json()).toEqual({ tickets: [] });
+  } finally {
+    legacy.close();
+  }
+});
+
+it("既有 v3 展示庫升級不清空已取得的點數，原會員可直接兌換", async () => {
+  const legacy = new Database(":memory:");
+  try {
+    legacy.pragma("foreign_keys = ON");
+    for (const name of ["001_init.sql", "002_categories.sql", "003_task_verifications_and_points.sql"]) {
+      legacy.exec(readFileSync(new URL(`./migrations/${name}`, import.meta.url), "utf8"));
+    }
+    legacy.pragma("user_version = 3");
+    legacy.exec(`INSERT INTO settings (key, value) VALUES ('display_time', '2026-12-20T10:00');
+      INSERT INTO brands (id, name, category_id) VALUES ('brand-cloudbean', '雲豆咖啡', 'coffee');
+      INSERT INTO products (id, brand_id, name) VALUES
+        ('product-cloudbean-beans', 'brand-cloudbean', '季節單品豆'),
+        ('product-cloudbean-latte', 'brand-cloudbean', '燕麥拿鐵');
+      INSERT INTO stores (id, brand_id, name, address, hours) VALUES
+        ('store-cloudbean-xinyi', 'brand-cloudbean', '信義店', '展示地址', '[]'),
+        ('store-cloudbean-daan', 'brand-cloudbean', '大安店', '展示地址', '[]');
+      INSERT INTO point_transactions (id, member_id, source_kind, source_id, delta, at)
+      VALUES ('legacy-earned', 'demo-member', 'fixture', 'survey-history', 50, '2026-12-20T09:00:00');`);
+    migrateDatabase(legacy);
+    const migrated = createApp(legacy);
+    const response = await migrated.request(redemptionPath, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(receipt()),
+    });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ balance: 10, pointsSpent: 40 });
+    expect(legacy.pragma("foreign_key_check")).toEqual([]);
+  } finally {
+    legacy.close();
+  }
+});
+
+describe("migration 執行器：記錄已執行的檔名", () => {
+  let dir: string;
+  let mem: Db;
+  const addFile = (name: string, sql: string) => writeFileSync(join(dir, name), sql);
+  const tables = () =>
+    (mem.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 't_%' ORDER BY name").pluck().all() as string[]);
+  const applied = () => mem.prepare("SELECT name FROM schema_migrations ORDER BY name").pluck().all();
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "uupon-migrations-"));
+    mem = new Database(":memory:");
+  });
+  afterEach(() => {
+    mem.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("較小的編號晚到時仍會執行，已執行的較大編號不會重跑", () => {
+    addFile("001_a.sql", "CREATE TABLE t_a (id INTEGER);");
+    addFile("002_b.sql", "CREATE TABLE t_b (id INTEGER);");
+    addFile("004_d.sql", "CREATE TABLE t_d (id INTEGER);");
+    migrateDatabase(mem, dir);
+    expect(tables()).toEqual(["t_a", "t_b", "t_d"]);
+
+    addFile("003_c.sql", "CREATE TABLE t_c (id INTEGER);");
+    expect(() => migrateDatabase(mem, dir)).not.toThrow();
+    expect(tables()).toEqual(["t_a", "t_b", "t_c", "t_d"]);
+    expect(applied()).toEqual(["001_a.sql", "002_b.sql", "003_c.sql", "004_d.sql"]);
+  });
+
+  it("重複執行不會重跑任何檔案", () => {
+    addFile("001_a.sql", "CREATE TABLE t_a (id INTEGER);");
+    migrateDatabase(mem, dir);
+    expect(() => migrateDatabase(mem, dir)).not.toThrow();
+    expect(applied()).toEqual(["001_a.sql"]);
+  });
+
+  it("只有 user_version 的舊資料庫升級時，已執行的前幾個檔案不會重跑", () => {
+    addFile("001_a.sql", "CREATE TABLE t_a (id INTEGER);");
+    addFile("002_b.sql", "CREATE TABLE t_b (id INTEGER);");
+    mem.exec("CREATE TABLE t_a (id INTEGER); CREATE TABLE t_b (id INTEGER);");
+    mem.pragma("user_version = 2");
+    addFile("003_c.sql", "CREATE TABLE t_c (id INTEGER);");
+
+    expect(() => migrateDatabase(mem, dir)).not.toThrow();
+    expect(tables()).toEqual(["t_a", "t_b", "t_c"]);
+    expect(applied()).toEqual(["001_a.sql", "002_b.sql", "003_c.sql"]);
+  });
+
+  it("失敗的 migration 整個回滾，不留下半套資料表，也不記錄檔名", () => {
+    addFile("001_a.sql", "CREATE TABLE t_a (id INTEGER);");
+    addFile("002_bad.sql", "CREATE TABLE t_bad (id INTEGER); INSERT INTO no_such_table VALUES (1);");
+    expect(() => migrateDatabase(mem, dir)).toThrow();
+    expect(tables()).toEqual(["t_a"]);
+    expect(applied()).toEqual(["001_a.sql"]);
+  });
+
+  it("user_version 維持為已執行的檔案數，讓尚未合併的舊分支仍能讀懂", () => {
+    addFile("001_a.sql", "CREATE TABLE t_a (id INTEGER);");
+    addFile("003_c.sql", "CREATE TABLE t_c (id INTEGER);");
+    migrateDatabase(mem, dir);
+    addFile("002_b.sql", "CREATE TABLE t_b (id INTEGER);");
+    migrateDatabase(mem, dir);
+    expect(mem.pragma("user_version", { simple: true })).toBe(3);
+  });
+});
+
+describe("折抵搜尋（關鍵字）", () => {
+  const search = (query: string) => call("GET", `/api/member/search?${query}`);
+  const rows = async (query: string) =>
+    ((await search(query)).body.results as { itemId: string; status: string; pointsShort: number; store: { id: string } }[])
+      .map((r) => [r.itemId, r.store.id, r.status, r.pointsShort]);
+
+  it("沒有點數、沒有票券時，適用門市都標示為需先兌券，並註明還差幾點", async () => {
+    const res = await search("q=拿鐵&location=xinyi&radius=3");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ location: { id: "xinyi" }, radiusKm: 3, balance: 0 });
+    expect(await rows("q=拿鐵&location=xinyi&radius=3")).toEqual([
+      [latte, "store-cloudbean-xinyi", "needs-ticket", 40],
+      [latte, "store-cloudbean-daan", "needs-ticket", 40],
+    ]);
+  });
+
+  it("兌券後，營業中的適用門市更新為現在可用，並附上票券", async () => {
+    credit(50);
+    expect((await redeem()).status).toBe(201);
+    const res = await search("q=拿鐵&location=xinyi&radius=3");
+    expect(res.body.results.map((r: { status: string }) => r.status)).toEqual(["now-available", "now-available"]);
+    expect(res.body.results[0].ticketId).toEqual(expect.any(String));
+  });
+
+  it("持有票券時，關鍵字只命中產品說明也會標示為現在可用", async () => {
+    credit(50);
+    await redeem();
+    const res = await search("q=燕麥奶&location=xinyi&radius=3");
+    expect(res.body.results.map((r: { status: string }) => r.status)).toEqual(["now-available", "now-available"]);
+  });
+
+  it("展示時間在週一時，大安店公休，持有票券也只標示為門市打烊中", async () => {
+    credit(50);
+    await redeem();
+    await setTime("2026-12-21T12:00");
+    expect(await rows("q=拿鐵&location=xinyi&radius=3")).toEqual([
+      [latte, "store-cloudbean-xinyi", "now-available", 0],
+      [latte, "store-cloudbean-daan", "store-closed", 0],
+    ]);
+  });
+
+  it("票券與兌換項目都過期後，沒有任何結果", async () => {
+    credit(50);
+    await redeem();
+    await setTime("2027-02-01T10:00");
+    expect((await search("q=拿鐵&location=xinyi&radius=3")).body.results).toEqual([]);
+  });
+
+  it("搜尋範圍內沒有符合的門市或關鍵字時，回傳空清單", async () => {
+    expect((await search("q=壽司&location=xinyi&radius=3")).body.results).toEqual([]);
+    expect((await search("q=&location=zhongshan&radius=1")).body.results).toEqual([]);
+  });
+
+  it("不存在的測試位置或不支援的範圍會被拒絕", async () => {
+    expect((await search("q=拿鐵&location=mars&radius=3")).status).toBe(422);
+    expect((await search("q=拿鐵&location=xinyi&radius=999")).status).toBe(422);
+  });
+
+  it("可以取得測試位置與範圍的選項", async () => {
+    const res = await call("GET", "/api/member/search/options");
+    expect(res.body.locations.map((l: { id: string }) => l.id)).toEqual(["xinyi", "daan", "zhongshan"]);
+    expect(res.body.radiusOptions).toEqual([1, 3, 5, 10]);
+  });
+});
+
+describe("折抵搜尋（AI 搜尋，模擬 AI：規則對照）", () => {
+  const ask = (question: string, extra = "location=xinyi&radius=3") =>
+    call("GET", `/api/member/search/ai?question=${encodeURIComponent(question)}&${extra}`);
+  const rows = (body: { results: { itemId: string; status: string; store: { id: string } }[] }) =>
+    body.results.map((r) => [r.itemId, r.store.id, r.status]);
+  const fullQuestion = "我現在附近哪裡可以用點數折抵咖啡？";
+
+  it("完整問句「我現在附近哪裡可以用點數折抵咖啡？」理解為咖啡類別，並標明是模擬 AI", async () => {
+    const res = await ask(fullQuestion);
+    expect(res.status).toBe(200);
+    expect(res.body.ai).toMatchObject({ provider: "mock", simulated: true, understood: true, intent: { category: "咖啡", keywords: [] } });
+    expect(rows(res.body)).toEqual([
+      [beans, "store-cloudbean-xinyi", "needs-ticket"],
+      [latte, "store-cloudbean-xinyi", "needs-ticket"],
+      [latte, "store-cloudbean-daan", "needs-ticket"],
+    ]);
+  });
+
+  it("沿用同一套資格規則：兌券後現在可用排第一，週一大安店打烊只標示門市打烊中", async () => {
+    credit(50);
+    await redeem();
+    expect(rows((await ask(fullQuestion)).body)[0]).toEqual([latte, "store-cloudbean-xinyi", "now-available"]);
+    await setTime("2026-12-21T12:00");
+    const monday = rows((await ask(fullQuestion)).body);
+    expect(monday).toContainEqual([latte, "store-cloudbean-daan", "store-closed"]);
+    expect(monday).not.toContainEqual([latte, "store-cloudbean-daan", "now-available"]);
+  });
+
+  it("點數不足、票券已使用時，AI 搜尋也不會標示為現在可用", async () => {
+    const statuses = async () => rows((await ask(fullQuestion)).body).map(([, , status]) => status);
+    expect(await statuses()).not.toContain("now-available");
+    credit(50);
+    await redeem();
+    expect(await statuses()).toContain("now-available");
+    db.prepare("UPDATE tickets SET status = 'used'").run();
+    expect(await statuses()).not.toContain("now-available");
+  });
+
+  it("問句中的商品名稱轉成關鍵字", async () => {
+    const res = await ask("我想用點數換一杯拿鐵");
+    expect(res.body.ai.intent).toEqual({ category: null, keywords: ["拿鐵"] });
+    expect(rows(res.body).map(([item]) => item)).toEqual([latte, latte]);
+  });
+
+  it("理解了問句但沒有合格的優惠時，回傳空清單", async () => {
+    const res = await ask("附近哪裡可以折抵麵包？");
+    expect(res.body.ai).toMatchObject({ understood: true, intent: { category: "烘焙甜點" } });
+    expect(res.body.results).toEqual([]);
+  });
+
+  it("問句裡沒有認得的詞時，標示為無法理解，不會列出全部優惠", async () => {
+    const res = await ask("附近有壽司嗎？");
+    expect(res.status).toBe(200);
+    expect(res.body.ai).toMatchObject({ understood: false });
+    expect(res.body.results).toEqual([]);
+  });
+
+  it("空白問句會被拒絕", async () => {
+    expect((await ask("   ")).status).toBe(422);
+  });
+
+  it("管理端開啟「模擬 AI 失敗」時，AI 搜尋回 503，關鍵字搜尋仍可使用", async () => {
+    expect((await call("PUT", "/api/settings/ai-failure", { enabled: true })).status).toBe(200);
+    expect((await call("GET", "/api/settings")).body.aiFailure).toBe(true);
+    const res = await ask(fullQuestion);
+    expect(res.status).toBe(503);
+    expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
+    expect((await call("GET", "/api/member/search?q=拿鐵&location=xinyi&radius=3")).status).toBe(200);
+    await call("PUT", "/api/settings/ai-failure", { enabled: false });
+    expect((await ask(fullQuestion)).status).toBe(200);
+  });
+
+  it("AI 回傳的格式不符時視為 AI 失敗", async () => {
+    app = createApp(db, undefined, { searchIntent: { name: "test", simulated: true, parse: async () => ({ category: 123 }) } });
+    expect((await ask(fullQuestion)).status).toBe(503);
+  });
+
+  it("AI 回傳不存在的類別時視為 AI 失敗", async () => {
+    app = createApp(db, undefined, { searchIntent: { name: "test", simulated: true, parse: async () => ({ category: "火星美食", keywords: [] }) } });
+    expect((await ask(fullQuestion)).status).toBe(503);
+  });
 });
 
 describe("指定消費候選 API（記憶體測試表）", () => {

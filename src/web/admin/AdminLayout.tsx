@@ -2,15 +2,23 @@ import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 import { isRole, roleLabels } from "../../shared/lifecycle";
 import { api } from "../api";
-import { Button, InlineField, Input, NavLinks, Row, Select, TopBar, WideLayout } from "../ui";
+import { Button, Checkbox, InlineField, Input, NavLinks, Row, Select, TopBar, WideLayout } from "../ui";
 import { OperatorProvider, useOperator } from "./operator";
 
 function AdminTopBar({ onDisplayTimeChange }: { onDisplayTimeChange: () => void }) {
   const op = useOperator();
   const [displayTime, setDisplayTime] = useState("");
+  const [aiFailure, setAiFailure] = useState(false);
   useEffect(() => {
-    api<{ displayTime: string }>("/settings").then((s) => setDisplayTime(s.displayTime));
+    api<{ displayTime: string; aiFailure: boolean }>("/settings").then((s) => {
+      setDisplayTime(s.displayTime);
+      setAiFailure(s.aiFailure);
+    });
   }, []);
+  const toggleAiFailure = (enabled: boolean) => {
+    setAiFailure(enabled);
+    api("/settings/ai-failure", { method: "PUT", body: { enabled } }).catch(() => setAiFailure(!enabled));
+  };
   const apply = async () => {
     await api("/settings/display-time", { method: "PUT", body: { displayTime } });
     onDisplayTimeChange();
@@ -24,6 +32,7 @@ function AdminTopBar({ onDisplayTimeChange }: { onDisplayTimeChange: () => void 
           links={[
             { to: "/admin", text: "活動", end: true },
             { to: "/admin/catalog", text: "品牌與門市" },
+            { to: "/admin/redemptions", text: "兌換紀錄" },
             { to: "/", text: "前往會員端" },
           ]}
         />
@@ -43,6 +52,7 @@ function AdminTopBar({ onDisplayTimeChange }: { onDisplayTimeChange: () => void 
           <Input type="datetime-local" value={displayTime} onChange={(e) => setDisplayTime(e.target.value)} />
         </InlineField>
         <Button onClick={apply}>套用</Button>
+        <Checkbox label="模擬 AI 失敗" checked={aiFailure} onChange={toggleAiFailure} />
       </Row>
     </TopBar>
   );

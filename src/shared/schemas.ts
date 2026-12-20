@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { placements } from "./campaign";
+import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, radiusOptions, testLocations, type TestLocationId } from "./search";
 import { MAX_SURVEY_QUESTIONS } from "./templates";
 
 export const surveySubmissionSchema = z.strictObject({
@@ -7,6 +8,12 @@ export const surveySubmissionSchema = z.strictObject({
     questionIndex: z.number().int().min(0).max(MAX_SURVEY_QUESTIONS - 1),
     optionId: z.string().trim().min(1).max(32),
   })).max(MAX_SURVEY_QUESTIONS),
+});
+
+export const redemptionRequestSchema = z.strictObject({
+  itemId: z.string().min(1).max(128),
+  requestId: z.uuid(),
+  expectedPoints: z.number().int().positive(),
 });
 
 const optionalText = z.string().trim().nullable().transform((v) => (v === "" ? null : v));
@@ -66,3 +73,27 @@ export const storeSchema = z.object({
 export const purchaseSubmissionSchema = z.strictObject({
   transactionId: z.string().trim().min(1, "請選擇模擬 POS 交易").max(100),
 });
+
+const locationIds = testLocations.map((l) => l.id) as [TestLocationId, ...TestLocationId[]];
+
+export const searchQuerySchema = z.object({
+  q: z.string().trim().max(100, "關鍵字最多 100 個字").default(""),
+  location: z.enum(locationIds, { error: "不存在的測試位置" }).default(DEFAULT_LOCATION_ID),
+  radius: z.coerce.number()
+    .refine((r) => (radiusOptions as readonly number[]).includes(r), "不支援的搜尋範圍")
+    .default(DEFAULT_RADIUS_KM),
+});
+
+/** AI 搜尋：以問句取代關鍵字，其餘條件與關鍵字搜尋相同 */
+export const aiSearchQuerySchema = searchQuerySchema.omit({ q: true }).extend({
+  question: z.string().trim().min(1, "請輸入問句").max(200, "問句最多 200 個字"),
+});
+
+/** AI 輸出的搜尋條件；不符合這個格式就視為 AI 失敗 */
+export const searchIntentSchema = z.strictObject({
+  category: z.string().trim().min(1).max(20).nullable(),
+  keywords: z.array(z.string().trim().min(1).max(30)).max(5),
+});
+
+/** 管理端「模擬 AI 失敗」開關 */
+export const aiFailureSchema = z.object({ enabled: z.boolean() });

@@ -37,7 +37,7 @@ UUPON 點數平台的 MVP：會員端 App 加點鑽管理端。點鑽人員建�
 
 **R4 新增任務種類 = 在 `src/shared/templates.ts` 新增一筆模板。** 不可以在編輯器或審核規則裡寫 `if (templateId === "...")`。模板要自己描述專屬欄位（`fields`）、限制（`maxDays`、獎勵範圍）和檢查（`checkFields`）。
 
-**R5 改資料庫只能新增 migration。** 在 `src/server/migrations/` 新增下一個編號的 `.sql` 檔，例如 `003_說明.sql`。已經合併的 migration 不可以修改。
+**R5 改資料庫只能新增 migration。** 在 `src/server/migrations/` 新增下一個編號的 `.sql` 檔，例如 `NNN_說明.sql`。已經合併的 migration 不可以修改。執行器以檔名記錄進度（[ADR 0005](docs/adr/0005-migration-runner-tracks-filenames.md)），所以編號晚到不會讓資料庫損壞。但請仍**依合併順序取號**，避免編號重複，也避免兩個互相依賴的 migration 在不同資料庫得到不同結果：合併前先 `git fetch`，把最新的 `main` 併進分支，確認目前最大的編號，必要時把自己的檔案改成下一個編號，再重跑測試。開工時先在議題留言登記暫定編號。
 
 **R6 判斷「現在」一律用展示時間。** 活動開始了沒、結束了沒、門市營業中嗎，都用 `getDisplayTime()` 或 `displayDate()`（`src/server/settings.ts`）。不要在規則裡用 `new Date()` 或 `Date.now()`。只有活動紀錄的時間用 `wallClock()`。
 

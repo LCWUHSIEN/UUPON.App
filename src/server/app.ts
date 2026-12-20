@@ -10,9 +10,14 @@ import {
   displayTimeSchema,
   productSchema,
   purchaseSubmissionSchema,
+  aiFailureSchema,
+  aiSearchQuerySchema,
+  redemptionRequestSchema,
+  searchQuerySchema,
   storeSchema,
   surveySubmissionSchema,
 } from "../shared/schemas";
+import { radiusOptions, testLocations } from "../shared/search";
 import { taskTemplates } from "../shared/templates";
 import {
   campaignLog,
@@ -31,7 +36,10 @@ import { DEMO_MEMBER_ID } from "./members";
 import { brandDirectory, brandPage, memberHome, storePage } from "./member";
 import { memberPoints, pointBalance } from "./points";
 import { submitPurchase } from "./purchases";
-import { getDisplayTime, setDisplayTime } from "./settings";
+import { adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, redemptionItems } from "./redemptions";
+import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
+import { memberAiSearch, memberSearch } from "./search";
+import { getAiFailure, getDisplayTime, setAiFailure, setDisplayTime } from "./settings";
 import { campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
 const campaignWriteSchema = z.object({ actor: actorSchema, draft: campaignDraftSchema });
@@ -41,16 +49,26 @@ const actionSchema = z.object({
   reason: z.string().optional(),
 });
 
-async function parse<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
-  const body = await c.req.json().catch(() => undefined);
-  const result = schema.safeParse(body);
+/** 以 schema 驗證資料，不通過時丟出 422 */
+function validate<T extends z.ZodType>(schema: T, data: unknown): z.infer<T> {
+  const result = schema.safeParse(data);
   if (!result.success) {
     throw new HttpError(422, result.error.issues.map((i) => i.message).join("；"));
   }
   return result.data;
 }
 
-export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
+async function parse<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
+  return validate(schema, await c.req.json().catch(() => undefined));
+}
+
+export interface AppOptions {
+  /** 折抵搜尋的 AI；預設為規則對照的模擬 AI */
+  searchIntent?: SearchIntentProvider;
+}
+
+export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions = {}) {
+  const searchIntent = options.searchIntent ?? ruleBasedSearchIntent;
   const app = new Hono().basePath("/api");
   const catalog = createCatalog(db);
 
@@ -63,7 +81,12 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
   });
 
   // 共用設定
-  app.get("/settings", (c) => c.json({ displayTime: getDisplayTime(db) }));
+  app.get("/settings", (c) => c.json({ displayTime: getDisplayTime(db), aiFailure: getAiFailure(db) }));
+  app.put("/settings/ai-failure", async (c) => {
+    const { enabled } = await parse(c, aiFailureSchema);
+    setAiFailure(db, enabled);
+    return c.json({ aiFailure: enabled });
+  });
   app.put("/settings/display-time", async (c) => {
     const { displayTime } = await parse(c, z.object({ displayTime: displayTimeSchema }));
     setDisplayTime(db, displayTime);
@@ -124,12 +147,35 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID) {
 
   app.get("/admin/campaigns/:id/task-records", (c) => c.json(campaignTaskRecords(db, c.req.param("id"))));
 
+  app.get("/admin/redemptions", (c) => c.json({ redemptions: adminRedemptions(db) }));
+
   // 會員端
   app.get("/member/home", (c) => c.json({
     ...memberHome(db, c.req.query("category")),
     balance: pointBalance(db, memberId),
+    featuredRedemptionItems: redemptionItems(db, c.req.query("category"), true),
   }));
   app.get("/member/points", (c) => c.json(memberPoints(db, memberId)));
+  app.get("/member/search/options", (c) => c.json({
+    locations: testLocations.map(({ id, name }) => ({ id, name })),
+    radiusOptions,
+    ai: { provider: searchIntent.name, simulated: searchIntent.simulated },
+  }));
+  app.get("/member/search", (c) => c.json(memberSearch(db, memberId, validate(searchQuerySchema, c.req.query()))));
+  app.get("/member/search/ai", async (c) =>
+    c.json(await memberAiSearch(db, memberId, searchIntent, validate(aiSearchQuerySchema, c.req.query()))));
+  app.get("/member/redemption-items", (c) => c.json({ items: redemptionItems(db, c.req.query("category")) }));
+  app.get("/member/redemption-items/:id", (c) => c.json(memberRedemptionItem(db, memberId, c.req.param("id"))));
+  app.post("/member/redemptions", async (c) => {
+    const result = redeemItem(db, memberId, await parse(c, redemptionRequestSchema));
+    return c.json(result, result.replayed ? 200 : 201);
+  });
+  app.get("/member/tickets", (c) => c.json({ tickets: memberTickets(db, memberId) }));
+  app.get("/member/tickets/:id", (c) => {
+    const [ticket] = memberTickets(db, memberId, c.req.param("id"));
+    if (!ticket) throw new HttpError(404, "找不到票券。");
+    return c.json({ ticket });
+  });
   app.get("/member/tasks/:id", (c) => c.json(memberTask(db, memberId, c.req.param("id"))));
   app.post("/member/tasks/:id/survey", async (c) => {
     const body = await c.req.json().catch(() => { throw new HttpError(422, "請提交有效的 JSON"); });

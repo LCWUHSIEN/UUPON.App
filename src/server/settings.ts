@@ -2,8 +2,7 @@ import type { Db } from "./db";
 
 /** 展示時間（YYYY-MM-DDTHH:MM，台灣當地時間） */
 export function getDisplayTime(db: Db): string {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'display_time'").get() as { value: string } | undefined;
-  return row ? row.value : wallClock().slice(0, 16);
+  return getSetting(db, "display_time") ?? wallClock().slice(0, 16);
 }
 
 /** 展示時間的日期（YYYY-MM-DD），用於判斷活動期間 */
@@ -17,7 +16,24 @@ export function wallClock(): string {
 }
 
 export function setDisplayTime(db: Db, value: string): void {
+  setSetting(db, "display_time", value);
+}
+
+function getSetting(db: Db, key: string): string | undefined {
+  return (db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined)?.value;
+}
+
+function setSetting(db: Db, key: string, value: string): void {
   db.prepare(
-    "INSERT INTO settings (key, value) VALUES ('display_time', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-  ).run(value);
+    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  ).run(key, value);
+}
+
+/** 管理端的「模擬 AI 失敗」開關，用來展示 AI 失敗時退回關鍵字搜尋 */
+export function getAiFailure(db: Db): boolean {
+  return getSetting(db, "ai_failure_simulated") === "1";
+}
+
+export function setAiFailure(db: Db, enabled: boolean): void {
+  setSetting(db, "ai_failure_simulated", enabled ? "1" : "0");
 }

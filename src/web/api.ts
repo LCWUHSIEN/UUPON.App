@@ -4,7 +4,7 @@ import type { WeeklyHours } from "../shared/hours";
 import type { TemplateField } from "../shared/templates";
 
 export class ApiError extends Error {
-  constructor(message: string, readonly violations: Violation[] = []) {
+  constructor(message: string, readonly violations: Violation[] = [], readonly status?: number) {
     super(message);
   }
 }
@@ -16,7 +16,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
   });
   const data = await res.json();
-  if (!res.ok) throw new ApiError(data.error ?? "發生錯誤", data.violations ?? []);
+  if (!res.ok) throw new ApiError(data.error ?? "發生錯誤", data.violations ?? [], res.status);
   return data as T;
 }
 

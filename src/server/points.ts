@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { TASK_GRANT_SOURCE, type PointGrantRecord, type PointSummary, type PointTransaction } from "../shared/points";
+import { REDEMPTION_SOURCE } from "../shared/redemption";
 import type { GrantUsage } from "../shared/task-verification";
 import type { Db } from "./db";
 
@@ -13,11 +14,14 @@ export function memberPoints(db: Db, memberId: string): PointSummary {
   return db.transaction(() => {
     const transactions = db.prepare(
       `SELECT p.id, p.campaign_id AS campaignId, c.name AS campaignName, p.source_kind AS sourceKind,
-              p.source_id AS sourceId, p.delta, p.at
+              p.source_id AS sourceId, r.item_name AS sourceLabel, p.delta, p.at
        FROM point_transactions p LEFT JOIN campaigns c ON c.id = p.campaign_id
+       LEFT JOIN redemptions r ON p.source_kind = ? AND r.id = p.source_id AND r.member_id = p.member_id
        WHERE p.member_id = ? ORDER BY p.at DESC, p.id DESC`,
-    ).all(memberId) as PointTransaction[];
-    return { balance: pointBalance(db, memberId), transactions };
+    ).all(REDEMPTION_SOURCE, memberId) as (PointTransaction & { sourceLabel: string | null })[];
+    const history = transactions.map(({ sourceLabel, ...entry }) =>
+      sourceLabel === null ? entry : { ...entry, sourceLabel });
+    return { balance: pointBalance(db, memberId), transactions: history };
   })();
 }
 
@@ -30,7 +34,7 @@ export function grantUsage(db: Db, memberId: string, campaignId: string): GrantU
   return { ...row, claimed: row.claimed === 1 };
 }
 
-interface PointEntry extends Omit<PointTransaction, "id" | "campaignName"> {
+interface PointEntry extends Omit<PointTransaction, "id" | "campaignName" | "sourceLabel"> {
   memberId: string;
   verificationId?: number;
 }

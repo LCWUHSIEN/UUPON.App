@@ -1,0 +1,100 @@
+import { execFileSync } from "node:child_process";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+
+const voucher = "雲豆咖啡燕麥拿鐵兌換券";
+
+function resetDemoDatabase() {
+  // The project runs with one worker and uses this database only for E2E.
+  execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
+    env: { ...process.env, UUPON_DB: "data/e2e.db" },
+  });
+}
+
+test.beforeEach(resetDemoDatabase);
+test.afterAll(resetDemoDatabase);
+
+async function earnSurveyPoints(page: Page, request: APIRequestContext) {
+  const id = "campaign-cloudbean-survey";
+  for (const action of ["submit", "approve-and-publish"]) {
+    expect((await request.post(`/api/admin/campaigns/${id}/actions`, {
+      data: { actor: "點鑽人員（展示）", action },
+    })).ok()).toBe(true);
+  }
+  await page.goto(`/tasks/${id}`);
+  await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByRole("button", { name: "提交問卷" }).click();
+  await expect(page.getByRole("status")).toContainText("已取得 50 點");
+}
+
+test("從 50 點問卷到兌換咖啡券、扣除紀錄與品牌門市", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "精選兌換項目" })).toBeVisible();
+  await page.getByRole("link", { name: "兌點商城", exact: true }).click();
+  await expect(page.getByText("雲豆咖啡季節單品豆")).toBeVisible();
+  await expect(page.getByText("60 點", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: voucher }).click();
+  await page.getByRole("button", { name: "確認兌換" }).click();
+  await expect(page.getByRole("alert")).toContainText("點數不足");
+  await expect(page.getByText("點數餘額 0 點")).toBeVisible();
+  await page.screenshot({ path: "docs/evidence/mvp-03/1-insufficient-points.png", fullPage: true });
+
+  await earnSurveyPoints(page, request);
+  await page.goto("/");
+  await expect(page.getByText("點數餘額 50 點")).toBeVisible();
+  await page.getByRole("link", { name: voucher }).click();
+  await expect(page.getByRole("link", { name: "雲豆咖啡 大安店" })).toHaveAttribute("href", "/stores/store-cloudbean-daan");
+  await page.getByRole("button", { name: "確認兌換" }).click();
+  await expect(page.getByRole("status")).toContainText("兌換成功");
+  await expect(page.getByText("點數餘額 10 點")).toBeVisible();
+  await page.getByRole("link", { name: "查看票券" }).click();
+  await expect(page.getByText("未使用", { exact: true })).toBeVisible();
+  const ticketId = new URL(page.url()).pathname.split("/").at(-1);
+  expect(ticketId).toMatch(/^[\da-f-]{36}$/);
+  await expect(page.getByText(`票券編號 ${ticketId}`, { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "雲豆咖啡 信義店" }).click();
+  await expect(page).toHaveURL(/\/stores\/store-cloudbean-xinyi$/);
+  await page.goBack();
+  await page.getByRole("link", { name: "雲豆咖啡", exact: true }).click();
+  await expect(page).toHaveURL(/\/brands\/brand-cloudbean$/);
+  await page.goBack();
+  await page.screenshot({ path: "docs/evidence/mvp-03/2-ticket-detail.png", fullPage: true });
+
+  await page.getByRole("link", { name: "我的票券", exact: true }).click();
+  await expect(page.getByRole("link", { name: voucher })).toHaveCount(1);
+  await page.goto("/points");
+  await expect(page.getByText("點數餘額 10 點")).toBeVisible();
+  await expect(page.getByRole("row", { name: /燕麥拿鐵兌換券.*-40 點/ })).toBeVisible();
+  await page.screenshot({ path: "docs/evidence/mvp-03/3-points-record.png", fullPage: true });
+  await page.goto("/admin/redemptions");
+  await expect(page.getByRole("columnheader", { name: "票券編號" })).toBeVisible();
+  const redemptionRow = page.getByRole("row", { name: /demo-member.*雲豆咖啡.*燕麥拿鐵兌換券.*40.*未使用/ });
+  await expect(redemptionRow).toBeVisible();
+  await expect(redemptionRow.getByRole("cell", { name: ticketId, exact: true })).toBeVisible();
+  await page.screenshot({ path: "docs/evidence/mvp-03/4-admin-redemptions.png", fullPage: true });
+});
+
+test("已提交但遺失回應時，重新整理可用同一請求安全重試", async ({ page, request }) => {
+  await earnSurveyPoints(page, request);
+  await page.goto("/rewards/redemption-cloudbean-latte");
+  const attempts: unknown[] = [];
+  await page.route("**/api/member/redemptions", async (route) => {
+    attempts.push(route.request().postDataJSON());
+    const response = await route.fetch();
+    if (attempts.length === 1) {
+      expect(response.status()).toBe(201);
+      await route.abort();
+    } else {
+      expect(response.status()).toBe(200);
+      await route.fulfill({ response });
+    }
+  });
+  await page.getByRole("button", { name: "確認兌換" }).click();
+  await expect(page.getByRole("alert")).toContainText("尚未確認兌換結果");
+  await page.reload();
+  await page.getByRole("button", { name: "重試原兌換請求" }).click();
+  await expect(page.getByRole("status")).toContainText("兌換成功");
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  await page.getByRole("link", { name: "我的票券", exact: true }).click();
+  await expect(page.getByRole("link", { name: voucher })).toHaveCount(1);
+});
