@@ -1,6 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+/** 目前所有的 migration 檔，依檔名排序；新增 migration 時不用改測試 */
+const migrationFiles = readdirSync(new URL("./migrations", import.meta.url)).filter((f) => f.endsWith(".sql")).sort();
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
@@ -588,7 +591,7 @@ it("migration 003 升級 v2 並保留原始活動、模板與活動紀錄", asyn
     migrateDatabase(legacy);
     migrateDatabase(legacy);
     const upgraded = createApp(legacy);
-    expect(legacy.pragma("user_version", { simple: true })).toBe(5);
+    expect(legacy.pragma("user_version", { simple: true })).toBe(migrationFiles.length);
     expect(legacy.prepare("SELECT id FROM members WHERE id = 'demo-member'").pluck().get()).toBe("demo-member");
     expect(legacy.pragma("foreign_key_check")).toEqual([]);
     const campaign = await (await upgraded.request("/api/admin/campaigns/legacy-campaign")).json();
@@ -854,7 +857,7 @@ it("migration 004 升級 v3 可保留原有產品、會員與點數台帳", asyn
     migrateDatabase(legacy);
     migrateDatabase(legacy);
     const upgraded = createApp(legacy);
-    expect(legacy.pragma("user_version", { simple: true })).toBe(5);
+    expect(legacy.pragma("user_version", { simple: true })).toBe(migrationFiles.length);
     expect(legacy.pragma("foreign_key_check")).toEqual([]);
     expect(legacy.prepare("SELECT name FROM products WHERE id = 'legacy-product'").pluck().get()).toBe("既有產品");
     expect(await (await upgraded.request("/api/member/points")).json()).toMatchObject({
@@ -1247,10 +1250,11 @@ const migrationsThrough004 = [
 const migration005 = "005_pos_transactions.sql";
 
 describe("Migration 005 初始化、重啟與保留資料", () => {
-  it("全新資料庫依檔名記錄五個 migration，資料表及約束生效", () => {
+  it("全新資料庫依檔名記錄所有 migration（含 005），資料表及約束生效", () => {
     expect(db.prepare("SELECT name FROM schema_migrations ORDER BY name").pluck().all())
-      .toEqual([...migrationsThrough004, migration005]);
-    expect(db.pragma("user_version", { simple: true })).toBe(5);
+      .toEqual(migrationFiles);
+    expect(migrationFiles).toContain(migration005);
+    expect(db.pragma("user_version", { simple: true })).toBe(migrationFiles.length);
     const columns = db.pragma("table_info(pos_transactions)") as { name: string }[];
     expect(columns.map(({ name }) => name)).toEqual([
       "id", "member_id", "brand_id", "store_id", "amount_ntd", "occurred_at", "state",
@@ -1314,8 +1318,8 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
       expect(snapshot()).toEqual(original);
       const applied = () => oldDb.prepare("SELECT * FROM schema_migrations ORDER BY name").all();
       expect(oldDb.prepare("SELECT name FROM schema_migrations ORDER BY name").pluck().all())
-        .toEqual([...migrationsThrough004, migration005]);
-      expect(oldDb.pragma("user_version", { simple: true })).toBe(5);
+        .toEqual(migrationFiles);
+      expect(oldDb.pragma("user_version", { simple: true })).toBe(migrationFiles.length);
       expect(oldDb.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(0);
 
       const firstStart = applied();
@@ -1403,5 +1407,77 @@ describe("搜尋比較（#7）", () => {
   it("每次執行的結果都相同，可以重跑", async () => {
     const scores = (r: Awaited<ReturnType<typeof runSearchComparison>>) => r.rows.map((row) => [row.keyword.score, row.ai.score]);
     expect(scores(await runSearchComparison())).toEqual(scores(await runSearchComparison()));
+  });
+});
+
+describe("任務推薦（#8）", () => {
+  const coffeeSurvey = "campaign-cloudbean-survey";
+  const coffeePurchase = "campaign-cloudbean-purchase";
+  const bakery = "campaign-wheatfield-demo";
+  const recommend = () => call("GET", "/api/member/recommendations");
+  const order = async () => ((await recommend()).body.tasks as { id: string }[]).map((t) => t.id);
+  async function publishCoffeeTasks() {
+    for (const id of [coffeeSurvey, coffeePurchase]) {
+      await act(id, "submit");
+      await act(id, "approve-and-publish");
+    }
+  }
+
+  it("會員可以讀取類別清單並儲存興趣；不存在的類別會被拒絕", async () => {
+    const initial = await call("GET", "/api/member/interests");
+    expect(initial.body.categories.map((c: { name: string }) => c.name)).toEqual(["咖啡", "餐飲", "烘焙甜點", "飲料", "生活零售"]);
+    expect(initial.body.selected).toEqual([]);
+    expect((await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] })).status).toBe(200);
+    expect((await call("GET", "/api/member/interests")).body.selected).toEqual(["coffee"]);
+    expect((await call("PUT", "/api/member/interests", { categoryIds: ["mars"] })).status).toBe(422);
+  });
+
+  it("還沒選興趣時依活動開始日排列；選了咖啡後，合格的咖啡任務排在烘焙任務前面", async () => {
+    await publishCoffeeTasks();
+    expect(await order()).toEqual([bakery, coffeePurchase, coffeeSurvey]);
+    await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] });
+    const res = await recommend();
+    expect(res.body.tasks.map((t: { id: string }) => t.id)).toEqual([coffeePurchase, coffeeSurvey, bakery]);
+    expect(res.body.tasks.map((t: { matched: boolean }) => t.matched)).toEqual([true, true, false]);
+    expect(res.body.ai).toEqual({ provider: "mock", simulated: true });
+  });
+
+  it("推薦的任務附上資格、條件與獎勵", async () => {
+    await publishCoffeeTasks();
+    const purchase = (await recommend()).body.tasks.find((t: { id: string }) => t.id === coffeePurchase);
+    expect(purchase).toMatchObject({ eligibility: "eligible", reward: 30, brand: { name: "雲豆咖啡", category: "咖啡" } });
+    expect(purchase.requirement).toContain("150");
+  });
+
+  it("推薦卡上的完成條件和任務頁完全相同（由任務模板提供）", async () => {
+    await publishCoffeeTasks();
+    const tasks = (await recommend()).body.tasks as { id: string; requirement: string }[];
+    for (const id of [coffeeSurvey, coffeePurchase, bakery]) {
+      const detail = (await call("GET", `/api/member/tasks/${id}`)).body;
+      expect(tasks.find((t) => t.id === id)?.requirement).toBe(detail.requirement);
+    }
+    expect(tasks.find((t) => t.id === coffeePurchase)?.requirement).toContain("150");
+  });
+
+  it("已經領過點數的任務不會出現在推薦中", async () => {
+    await publishCoffeeTasks();
+    const task = (await call("GET", `/api/member/tasks/${coffeeSurvey}`)).body;
+    const answers = task.questions.map((q: { index: number }) => ({ questionIndex: q.index, optionId: "interested" }));
+    expect((await call("POST", `/api/member/tasks/${coffeeSurvey}/survey`, { answers })).status).toBe(201);
+    expect(await order()).not.toContain(coffeeSurvey);
+  });
+
+  it("管理端開啟「模擬 AI 失敗」時，推薦回 503", async () => {
+    await call("PUT", "/api/settings/ai-failure", { enabled: true });
+    const res = await recommend();
+    expect(res.status).toBe(503);
+    expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
+  });
+
+  it("AI 排出不能參與的任務時視為 AI 失敗", async () => {
+    app = createApp(db, undefined, {
+      taskRanking: { name: "test", simulated: true, rank: async () => ["campaign-not-eligible"] },
+    });
+    expect((await recommend()).status).toBe(503);
   });
 });

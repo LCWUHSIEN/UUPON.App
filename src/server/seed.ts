@@ -20,6 +20,7 @@ export function seedDemo(db: Db): void {
       "task_verifications",
       "survey_responses",
       "pos_transactions",
+      "member_interests",
       "members",
       "campaign_log",
       "campaign_stores",
