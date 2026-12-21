@@ -81,7 +81,7 @@ npm run check
 ## 指令
 
 ```bash
-npm install        # 安裝（Windows 若編譯 better-sqlite3 失敗，用 npm install --ignore-scripts）
+npm install        # 安裝（Node.js 22 或 24；版本太新會被擋下，better-sqlite3 也裝不起來）
 npm run seed       # 重建示範資料（會清空 data/uupon.db 的內容）
 npm run dev        # 會員端 http://127.0.0.1:5173/ ，管理端 /admin ，API http://localhost:8787/api
 npm run typecheck  # 型別檢查

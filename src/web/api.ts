@@ -9,13 +9,22 @@ export class ApiError extends Error {
   }
 }
 
+export const SERVER_UNREACHABLE = "無法連線到伺服器，請確認伺服器已啟動後再試一次。";
+
 export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method: init?.method ?? "GET",
-    headers: { "content-type": "application/json" },
-    body: init?.body === undefined ? undefined : JSON.stringify(init.body),
-  });
-  const data = await res.json();
+  let res: Response;
+  let data: { error?: string; violations?: Violation[] };
+  try {
+    res = await fetch(`/api${path}`, {
+      method: init?.method ?? "GET",
+      headers: { "content-type": "application/json" },
+      body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+    data = await res.json();
+  } catch {
+    // 連不上或回應不是 JSON（例如後端停止、代理伺服器回錯誤頁）
+    throw new ApiError(SERVER_UNREACHABLE);
+  }
   if (!res.ok) throw new ApiError(data.error ?? "發生錯誤", data.violations ?? [], res.status);
   return data as T;
 }

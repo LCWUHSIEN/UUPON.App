@@ -31,7 +31,7 @@ export const ruleBasedCampaignDraft: CampaignDraftProvider = {
   simulated: true,
   async generate({ brief, brand, audience, stores, template }) {
     const reward = numberAfter(brief.constraints, /獎勵\s*(\d+)\s*點/) ?? template.suggestedReward;
-    const quota = numberAfter(brief.constraints, /名額\s*(\d+)/) ?? Math.max(1, Math.floor(brief.budget / reward));
+    const quota = numberAfter(brief.constraints, /名額\s*(\d+)/) ?? Math.max(1, Math.floor(brief.budget / Math.max(1, reward)));
     const named = stores.filter((s) => brief.constraints.includes(s.name.replace(brand.name, "").trim().replace(/店$/, "")));
     const placement: Placement = /首頁/.test(`${brief.goal}${brief.constraints}`) ? "home-featured" : "task-center-top";
     return {

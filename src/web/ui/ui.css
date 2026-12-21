@@ -83,6 +83,8 @@ textarea.ui-input { min-height: 72px; }
 .ui-inline-field { display: inline-flex; align-items: center; gap: 6px; }
 .ui-inline-field .ui-input { width: auto; padding: 4px 8px; }
 .ui-tabbar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 440px;
-  display: flex; justify-content: space-around; background: var(--c-surface); border-top: 1px solid var(--c-border); padding: 10px 0; }
-.ui-tabbar a { text-decoration: none; color: var(--c-muted); }
+  display: flex; background: var(--c-surface); border-top: 1px solid var(--c-border); padding: 10px 4px;
+  font-size: clamp(0.75rem, 3.6vw, 1rem); }
+/* 六個項目平分寬度，窄螢幕時字縮小，不會被切掉 */
+.ui-tabbar a { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; text-decoration: none; color: var(--c-muted); }
 .ui-tabbar a.active { color: var(--c-primary); font-weight: 600; }

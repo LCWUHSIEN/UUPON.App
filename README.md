@@ -12,7 +12,7 @@ UUPON 新一代點數平台 MVP。規格見 [docs/mvp-spec.md](docs/mvp-spec.md)
 
 ## 啟動
 
-需要 Node.js 22 以上。
+需要 Node.js 22 或 24（專案用 22 測試；更新的版本裝不起資料庫套件 `better-sqlite3`，`npm install` 會直接擋下）。Windows、macOS、Linux 都可以跑 `npm run check`。
 
 ```bash
 npm install
