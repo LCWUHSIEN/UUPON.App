@@ -53,21 +53,23 @@ export async function generateCampaignDraft(db: Db, brief: Brief, provider: Camp
   if (!parsed.success || !parsed.data.storeIds.every((id) => own.has(id))) aiUnavailable();
   const proposal = parsed.data;
 
-  const created = createCampaign(db, brief.actor, {
-    ...proposal, storeIds: [...new Set(proposal.storeIds)],
-    brandId: brand.id, templateId: template.id, startDate: brief.startDate, endDate: brief.endDate, budget: brief.budget,
-  });
-  logCampaignEvent(db, created.id, brief.actor, "ai-draft",
-    `AI 產生草稿（${provider.simulated ? "模擬 AI：只驗證操作流程" : provider.name}）`);
+  // 建立草稿、留紀錄與自動發布放在同一筆交易：中途出錯時不會留下做一半的活動
+  const { campaign, violations, autoPublished } = db.transaction(() => {
+    const created = createCampaign(db, brief.actor, {
+      ...proposal, storeIds: [...new Set(proposal.storeIds)],
+      brandId: brand.id, templateId: template.id, startDate: brief.startDate, endDate: brief.endDate, budget: brief.budget,
+    });
+    logCampaignEvent(db, created.id, brief.actor, "ai-draft",
+      `AI 產生草稿（${provider.simulated ? "模擬 AI：只驗證操作流程" : provider.name}）`);
 
-  const violations = reviewStored(db, created);
-  let autoPublished = false;
-  if (brief.autoPublish && violations.length === 0) {
-    performAction(db, created.id, SYSTEM_ACTOR, "submit");
-    performAction(db, created.id, SYSTEM_ACTOR, "approve-and-publish", "系統自動發布：已通過審核規則，未經人工核准");
-    autoPublished = true;
-  }
-  const campaign = withDisplayStatus(db, findCampaign(db, created.id));
+    const violations = reviewStored(db, created);
+    const autoPublished = brief.autoPublish && violations.length === 0;
+    if (autoPublished) {
+      performAction(db, created.id, SYSTEM_ACTOR, "submit");
+      performAction(db, created.id, SYSTEM_ACTOR, "approve-and-publish", "系統自動發布：已通過審核規則，未經人工核准");
+    }
+    return { campaign: withDisplayStatus(db, findCampaign(db, created.id)), violations, autoPublished };
+  }).immediate();
   return {
     campaign, violations, autoPublished,
     estimate: estimateBudget(proposal.reward, proposal.quota, brief.budget),
