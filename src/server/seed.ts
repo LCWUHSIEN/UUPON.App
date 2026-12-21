@@ -90,7 +90,7 @@ export function seedDemo(db: Db): void {
     );
     campaign.run(
       "campaign-cloudbean-survey", "draft", "雲豆咖啡新品問卷", "brand-cloudbean", "survey",
-      JSON.stringify({ questions: ["你想試喝季節新品嗎？"] }), "完成問卷送 50 點",
+      JSON.stringify({ questions: ["你想試喝季節新品嗎？"], openQuestions: ["你對雲豆咖啡的季節新品有什麼想法或建議？"] }), "完成問卷送 50 點",
       "2026-12-20", "2027-01-01", 50, 10, 500, "home-featured", now, now,
     );
     const linkStore = db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, ?)");
@@ -108,6 +108,25 @@ export function seedDemo(db: Db): void {
     );
     linkStore.run(purchaseId, "store-cloudbean-xinyi");
     log.run(purchaseId, now, "示範資料", "create", "由 seed 建立");
+
+    // 模擬的、已去識別化的問卷文字回覆，只用來展示摘要與原文回查，不對應任何會員、驗證或發點。
+    const surveyQuestions = JSON.stringify(["你想試喝季節新品嗎？", "你對雲豆咖啡的季節新品有什麼想法或建議？"]);
+    const insertResponse = db.prepare(
+      "INSERT INTO survey_responses (id, campaign_id, questions, answers, at) VALUES (?, ?, ?, ?, ?)",
+    );
+    [
+      ["我會想試試看", "季節限定的口味很吸引人，希望每季都有新品。"],
+      ["我會想試試看", "燕麥拿鐵味道很順口，新品如果偏甜一點會更好。"],
+      ["我想再了解", "價格如果太貴就不太會買，希望有優惠折扣。"],
+      ["我會想試試看", "想要有環保杯優惠，包裝也希望減塑。"],
+      ["我想再了解", "門市尖峰時段要排隊很久，希望新品不要增加等候時間。"],
+      ["目前沒有興趣", "咖啡太酸我不喜歡，口味可以再柔和一些。"],
+      ["我會想試試看", "用點數折抵新品的優惠很好，會想多試幾次。"],
+      ["我想再了解", "想先知道新品的成分與熱量。"],
+    ].forEach((answers, i) => {
+      insertResponse.run(`demo-response-${i + 1}`, "campaign-cloudbean-survey", surveyQuestions,
+        JSON.stringify(answers), `2026-12-1${i}T09:00:00`);
+    });
 
     const otherMember = "demo-pos-other";
     db.prepare("INSERT INTO members (id) VALUES (?)").run(otherMember);

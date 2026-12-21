@@ -9,12 +9,17 @@ export interface TemplateField {
 
 export interface SurveyAnswer {
   questionIndex: number;
-  optionId: string;
+  /** 選擇題的答案 */
+  optionId?: string;
+  /** 文字題的答案（選填） */
+  text?: string;
 }
 
 export interface SurveyQuestion {
   index: number;
   text: string;
+  /** choice：選擇模擬答案；text：自由文字（選填，請勿填個資） */
+  kind: "choice" | "text";
   options: readonly { value: string; label: string }[];
 }
 
@@ -46,18 +51,23 @@ export interface TaskTemplate {
 }
 
 export const MAX_SURVEY_QUESTIONS = 10;
-const surveyOptions = [
+/** 文字題單則回覆的長度上限 */
+export const MAX_SURVEY_TEXT_LENGTH = 200;
+export const surveyOptions = [
   { value: "interested", label: "我會想試試看" },
   { value: "unsure", label: "我想再了解" },
   { value: "not-interested", label: "目前沒有興趣" },
 ] as const;
 
-function surveyQuestions(fields: Record<string, unknown>): string[] {
-  const raw: unknown[] = Array.isArray(fields.questions) ? fields.questions : [];
+function lines(fields: Record<string, unknown>, key: string): string[] {
+  const raw: unknown[] = Array.isArray(fields[key]) ? fields[key] : [];
   return raw.filter((question): question is string => typeof question === "string")
     .map((question) => question.trim())
     .filter(Boolean);
 }
+
+const surveyQuestions = (fields: Record<string, unknown>) => lines(fields, "questions");
+const openQuestions = (fields: Record<string, unknown>) => lines(fields, "openQuestions");
 
 const survey: TaskTemplate = {
   id: "survey",
@@ -65,25 +75,47 @@ const survey: TaskTemplate = {
   maxDays: 90,
   minReward: 1,
   maxReward: 200,
-  fields: [{ key: "questions", label: `問卷題目（一行一題，最多 ${MAX_SURVEY_QUESTIONS} 題）`, kind: "lines" }],
+  fields: [
+    { key: "questions", label: `問卷題目（一行一題，最多 ${MAX_SURVEY_QUESTIONS} 題）`, kind: "lines" },
+    { key: "openQuestions", label: `文字題（一行一題，選填，與選擇題合計最多 ${MAX_SURVEY_QUESTIONS} 題）`, kind: "lines" },
+  ],
   checkFields(fields) {
-    const questions = surveyQuestions(fields);
-    if (questions.length === 0) return ["品牌問卷至少要有 1 題"];
-    if (questions.length > MAX_SURVEY_QUESTIONS) return [`品牌問卷最多 ${MAX_SURVEY_QUESTIONS} 題`];
+    const choice = surveyQuestions(fields).length;
+    const total = choice + openQuestions(fields).length;
+    if (choice === 0) return ["品牌問卷至少要有 1 題選擇題"];
+    if (total > MAX_SURVEY_QUESTIONS) return [`品牌問卷最多 ${MAX_SURVEY_QUESTIONS} 題`];
     return [];
   },
-  requirement: () => "每題選擇一個模擬答案。",
+  requirement: (fields) => openQuestions(fields).length > 0
+    ? "每題選擇一個模擬答案。文字題選填，請勿填寫個人資料。"
+    : "每題選擇一個模擬答案。",
   survey: {
-    questions: (fields) => surveyQuestions(fields).map((text, index) => ({ index, text, options: surveyOptions })),
+    questions: (fields) => [
+      ...surveyQuestions(fields).map((text) => ({ text, kind: "choice" as const, options: surveyOptions })),
+      ...openQuestions(fields).map((text) => ({ text, kind: "text" as const, options: [] })),
+    ].map((question, index) => ({ index, ...question })),
     verify(fields, answers) {
-      const questions = surveyQuestions(fields);
-      if (questions.length === 0 || questions.length > MAX_SURVEY_QUESTIONS || answers.length !== questions.length) return null;
-      const byQuestion = new Map(answers.map(({ questionIndex, optionId }) => [questionIndex, optionId]));
+      const choice = surveyQuestions(fields);
+      const open = openQuestions(fields);
+      const questions = [...choice, ...open];
+      if (choice.length === 0 || questions.length > MAX_SURVEY_QUESTIONS) return null;
+      const byQuestion = new Map<number, SurveyAnswer>();
+      for (const answer of answers) {
+        if (answer.questionIndex < 0 || answer.questionIndex >= questions.length || byQuestion.has(answer.questionIndex)) return null;
+        byQuestion.set(answer.questionIndex, answer);
+      }
       const labels: string[] = [];
       for (const index of questions.keys()) {
-        const option = surveyOptions.find(({ value }) => value === byQuestion.get(index));
-        if (!option) return null;
-        labels.push(option.label);
+        const answer = byQuestion.get(index);
+        if (index < choice.length) {
+          const option = surveyOptions.find(({ value }) => value === answer?.optionId);
+          if (!option) return null;
+          labels.push(option.label);
+        } else {
+          const text = (answer?.text ?? "").trim();
+          if (text.length > MAX_SURVEY_TEXT_LENGTH) return null;
+          labels.push(text);
+        }
       }
       return { questions, answers: labels };
     },

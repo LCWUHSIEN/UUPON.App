@@ -44,6 +44,7 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
   await expect(page.getByRole("cell", { name: "通過", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "發點紀錄" })).toBeVisible();
   await expect(page.getByRole("row", { name: /demo-member.*\+50 點/ })).toHaveCount(1);
-  await expect(page.getByText("我會想試試看")).toHaveCount(0);
+  // 驗證與發點紀錄不帶回覆原文；去識別化的原文在另一個區塊，不與會員對照
+  await expect(page.getByRole("row", { name: /我會想試試看/ })).toHaveCount(0);
   await page.screenshot({ path: evidence("mvp-02/3-admin-records.png"), fullPage: true });
 });

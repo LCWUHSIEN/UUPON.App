@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { placements } from "./campaign";
 import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, radiusOptions, testLocations, type TestLocationId } from "./search";
-import { MAX_SURVEY_QUESTIONS } from "./templates";
+import { MAX_SURVEY_QUESTIONS, MAX_SURVEY_TEXT_LENGTH } from "./templates";
 
 export const surveySubmissionSchema = z.strictObject({
   answers: z.array(z.strictObject({
     questionIndex: z.number().int().min(0).max(MAX_SURVEY_QUESTIONS - 1),
-    optionId: z.string().trim().min(1).max(32),
+    optionId: z.string().trim().min(1).max(32).optional(),
+    text: z.string().max(MAX_SURVEY_TEXT_LENGTH * 2).optional(),
   })).max(MAX_SURVEY_QUESTIONS),
 });
 
@@ -109,3 +110,9 @@ export const interestsSchema = z.object({
 
 /** AI 輸出的任務排序：任務編號的清單；不符合這個格式就視為 AI 失敗 */
 export const taskRankingSchema = z.array(z.string().min(1)).max(100);
+
+/** AI 問卷摘要的輸出：每個重點都要列出支持它的回覆編號；不符合這個格式就視為 AI 失敗 */
+export const surveySummaryOutputSchema = z.array(z.strictObject({
+  text: z.string().trim().min(1).max(200),
+  responseIds: z.array(z.string().min(1)).min(1).max(200),
+})).min(1).max(8);

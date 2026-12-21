@@ -378,15 +378,16 @@ describe("品牌問卷、任務驗證及點數", () => {
     }
     expect(await call("GET", taskPath(id))).toMatchObject({
       status: 200,
-      body: { questions: [{ index: 0, text: question, options: [
+      body: { questions: [{ index: 0, text: question, kind: "choice", options: [
         { value: "interested", label: "我會想試試看" },
         { value: "unsure", label: "我想再了解" },
         { value: "not-interested", label: "目前沒有興趣" },
-      ] }] },
+      ] }, ...(id === "campaign-cloudbean-survey" ? [{ index: 1, kind: "text", options: [] }] : [])] },
     });
     expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
-    expect(db.prepare("SELECT answers FROM survey_responses WHERE campaign_id = ?").pluck().get(id))
-      .toBe(JSON.stringify(["我會想試試看"]));
+    // 示範資料另有模擬的去識別化回覆（demo-response-*），這裡只看會員自己提交的那筆
+    expect(db.prepare("SELECT answers FROM survey_responses WHERE campaign_id = ? AND id NOT LIKE 'demo-response-%'").pluck().get(id))
+      .toBe(JSON.stringify(id === "campaign-cloudbean-survey" ? ["我會想試試看", ""] : ["我會想試試看"]));
   });
 
   it.each([
@@ -1546,5 +1547,79 @@ describe("門市核銷票券（#4）", () => {
   it("門市核銷頁可列出所有門市", async () => {
     const res = await call("GET", "/api/store/stores");
     expect(res.body.stores).toEqual(expect.arrayContaining([expect.objectContaining({ id: xinyi, name: "雲豆咖啡 信義店" })]));
+  });
+});
+
+describe("問卷摘要與原文回查（#9）", () => {
+  const id = "campaign-cloudbean-survey";
+  const base = `/api/admin/campaigns/${id}`;
+  const summary = () => call("GET", `${base}/survey-summary`);
+  const raw = () => call("GET", `${base}/survey-responses`);
+
+  it("原文只含回覆編號、題目與答案，不含會員、驗證編號或時間", async () => {
+    const { status, body } = await raw();
+    expect(status).toBe(200);
+    expect(body.responses).toHaveLength(8);
+    for (const response of body.responses) {
+      expect(Object.keys(response).sort()).toEqual(["id", "items"]);
+      expect(response.items).toHaveLength(2);
+      expect(Object.keys(response.items[0]).sort()).toEqual(["answer", "question"]);
+    }
+    expect(JSON.stringify(body)).not.toMatch(/demo-member|verification|\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it("摘要的每個重點都有存在於同一活動原文的支持回覆，並標示為模擬 AI", async () => {
+    const { status, body } = await summary();
+    expect(status).toBe(200);
+    expect(body.ai).toEqual({ provider: "mock", simulated: true });
+    expect(body.sections).toHaveLength(1);
+    const known = new Set((await raw()).body.responses.map((r: { id: string }) => r.id));
+    expect(body.sections[0]).toMatchObject({ question: "你對雲豆咖啡的季節新品有什麼想法或建議？", responseCount: 8 });
+    expect(body.sections[0].points.length).toBeGreaterThan(1);
+    for (const point of body.sections[0].points) {
+      expect(point.responseIds.length).toBeGreaterThan(0);
+      for (const responseId of point.responseIds) expect(known.has(responseId)).toBe(true);
+    }
+    const first = body.sections[0].points[0].responseIds[0];
+    const origin = await call("GET", `${base}/survey-responses/${first}`);
+    expect(origin).toMatchObject({ status: 200, body: { response: { id: first } } });
+  });
+
+  it("只取該活動的回覆：其他活動查不到這個活動的原文", async () => {
+    expect((await call("GET", "/api/admin/campaigns/campaign-wheatfield-demo/survey-responses")).body.responses).toEqual([]);
+    expect((await call("GET", "/api/admin/campaigns/campaign-wheatfield-demo/survey-responses/demo-response-1")).status).toBe(404);
+    expect((await call("GET", "/api/admin/campaigns/missing/survey-summary")).status).toBe(404);
+  });
+
+  it("沒有文字回覆時摘要為空，不呼叫 AI", async () => {
+    const provider = { name: "spy", simulated: true, summarize: vi.fn() };
+    app = createApp(db, "demo-member", { surveySummary: provider });
+    expect((await call("GET", "/api/admin/campaigns/campaign-wheatfield-demo/survey-summary")).body.sections).toEqual([]);
+    expect(provider.summarize).not.toHaveBeenCalled();
+  });
+
+  it("會員提交的文字回覆會進入原文，過長的文字被拒絕", async () => {
+    for (const action of ["submit", "approve-and-publish"]) expect((await act(id, action)).status).toBe(200);
+    const long = { answers: [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "字".repeat(201) }] };
+    expect((await call("POST", `/api/member/tasks/${id}/survey`, long)).status).toBe(422);
+    const ok = { answers: [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "新品的環保杯很棒" }] };
+    expect((await call("POST", `/api/member/tasks/${id}/survey`, ok)).status).toBe(201);
+    const responses = (await raw()).body.responses;
+    expect(responses).toHaveLength(9);
+    expect(JSON.stringify(responses)).toContain("新品的環保杯很棒");
+  });
+
+  it("AI 失敗（開關、丟錯、輸出無效、引用不存在的原文）時摘要回 503，原文仍可查看", async () => {
+    const outputs: unknown[] = [null, [{ text: "沒有原文支持", responseIds: ["missing"] }]];
+    for (const output of outputs) {
+      app = createApp(db, "demo-member", { surveySummary: { name: "bad", simulated: true, summarize: async () => output } });
+      expect(await summary()).toMatchObject({ status: 503, body: { violations: [{ code: "ai-unavailable" }] } });
+    }
+    app = createApp(db, "demo-member", { surveySummary: { name: "boom", simulated: true, summarize: async () => { throw new Error("x"); } } });
+    expect((await summary()).status).toBe(503);
+    app = createApp(db);
+    await call("PUT", "/api/settings/ai-failure", { enabled: true });
+    expect(await summary()).toMatchObject({ status: 503, body: { violations: [{ code: "ai-unavailable" }] } });
+    expect((await raw()).body.responses).toHaveLength(8);
   });
 });

@@ -42,10 +42,12 @@ import {
   adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, redemptionItems, storeOptions, useTicket,
 } from "./redemptions";
 import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
+import { ruleBasedSurveySummary, type SurveySummaryProvider } from "./ai/survey-summary";
 import { ruleBasedTaskRanking, type TaskRankingProvider } from "./ai/task-ranking";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
 import { memberAiSearch, memberSearch } from "./search";
 import { getAiFailure, getDisplayTime, setAiFailure, setDisplayTime } from "./settings";
+import { surveyResponse, surveyResponses, surveySummary } from "./survey-summary";
 import { campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
 const campaignWriteSchema = z.object({ actor: actorSchema, draft: campaignDraftSchema });
@@ -73,11 +75,14 @@ export interface AppOptions {
   searchIntent?: SearchIntentProvider;
   /** 任務推薦的 AI；預設為規則對照的模擬 AI */
   taskRanking?: TaskRankingProvider;
+  /** 問卷摘要的 AI；預設為規則對照的模擬 AI */
+  surveySummary?: SurveySummaryProvider;
 }
 
 export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions = {}) {
   const searchIntent = options.searchIntent ?? ruleBasedSearchIntent;
   const taskRanking = options.taskRanking ?? ruleBasedTaskRanking;
+  const summaryProvider = options.surveySummary ?? ruleBasedSurveySummary;
   const app = new Hono().basePath("/api");
   const catalog = createCatalog(db);
 
@@ -155,6 +160,13 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   });
 
   app.get("/admin/campaigns/:id/task-records", (c) => c.json(campaignTaskRecords(db, c.req.param("id"))));
+
+  app.get("/admin/campaigns/:id/survey-responses", (c) =>
+    c.json({ responses: surveyResponses(db, c.req.param("id")) }));
+  app.get("/admin/campaigns/:id/survey-responses/:responseId", (c) =>
+    c.json({ response: surveyResponse(db, c.req.param("id"), c.req.param("responseId")) }));
+  app.get("/admin/campaigns/:id/survey-summary", async (c) =>
+    c.json(await surveySummary(db, c.req.param("id"), summaryProvider)));
 
   app.get("/admin/redemptions", (c) => c.json({ redemptions: adminRedemptions(db) }));
 
