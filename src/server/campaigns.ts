@@ -96,6 +96,10 @@ export function reviewStored(db: Db, campaign: CampaignDraft): Violation[] {
   return reviewCampaign(campaign, { today: displayDate(db), brandStores: brandStores(db) });
 }
 
+export function logCampaignEvent(db: Db, campaignId: string, actor: string, action: string, detail = "") {
+  log(db, campaignId, actor, action, detail);
+}
+
 function log(db: Db, campaignId: string, actor: string, action: string, detail = "") {
   db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, ?, ?, ?)").run(
     campaignId, wallClock(), actor, action, detail,

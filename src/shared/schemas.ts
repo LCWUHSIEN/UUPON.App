@@ -116,3 +116,29 @@ export const surveySummaryOutputSchema = z.array(z.strictObject({
   text: z.string().trim().min(1).max(200),
   responseIds: z.array(z.string().min(1)).min(1).max(200),
 })).min(1).max(8);
+
+/** 點鑽人員給 AI 的活動需求 */
+export const campaignBriefSchema = z.strictObject({
+  actor: actorSchema,
+  brandId: z.string().trim().min(1, "請選擇品牌"),
+  audienceId: z.string().trim().min(1).nullable().default(null),
+  goal: z.string().trim().min(1, "請填寫行銷目標").max(200, "行銷目標最多 200 字"),
+  startDate: z.iso.date("請填寫開始日（YYYY-MM-DD）"),
+  endDate: z.iso.date("請填寫結束日（YYYY-MM-DD）"),
+  budget: z.number("請填寫預算").int("預算必須是整數").min(1, "預算至少 1 點"),
+  templateId: z.string().trim().min(1, "請選擇任務模板"),
+  constraints: z.string().trim().max(300, "限制最多 300 字").default(""),
+  /** 通過相同審核規則後由系統自動核准並發布 */
+  autoPublish: z.boolean().default(false),
+});
+
+/** AI 回傳的活動草稿提案；品牌、期間、預算與模板由需求決定，AI 不能更動 */
+export const aiDraftProposalSchema = z.strictObject({
+  name: z.string().trim().min(1).max(60),
+  copy: z.string().trim().min(1).max(300),
+  storeIds: z.array(z.string().min(1)).min(1).max(50),
+  templateFields: z.record(z.string(), z.unknown()),
+  reward: z.number().int().min(1),
+  quota: z.number().int().min(1),
+  placement: z.enum(Object.keys(placements) as [keyof typeof placements]),
+});

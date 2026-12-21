@@ -17,5 +17,5 @@ export const statusTone: Record<DisplayStatus, Tone> = {
 };
 export const statusLabel = (s: DisplayStatus) => statusLabels[s];
 
-const logActionLabels: Record<string, string> = { create: "建立", edit: "修改", ...actionLabels };
+const logActionLabels: Record<string, string> = { create: "建立", edit: "修改", "ai-draft": "AI 草稿", ...actionLabels };
 export const logActionLabel = (a: string) => logActionLabels[a as CampaignAction] ?? a;
