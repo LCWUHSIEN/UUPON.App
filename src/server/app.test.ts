@@ -1791,6 +1791,15 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
     expect(log.at(-1)).toMatchObject({ actor: "系統（自動發布）", detail: expect.stringContaining("審核者阿明") });
   });
 
+  it("限制寫獎勵 0 點或名額 0 時仍建立草稿，列出不符的規則，不當成 AI 失敗", async () => {
+    for (const constraints of ["獎勵 0 點", "名額 0"]) {
+      const { status, body } = await generate({ constraints, autoPublish: true });
+      expect(status).toBe(201);
+      expect(body).toMatchObject({ autoPublished: false, campaign: { status: "draft" } });
+      expect(body.violations.length).toBeGreaterThan(0);
+    }
+  });
+
   it("需求缺漏、格式錯誤或參照不存在時回 422，不建立活動", async () => {
     const before = campaignCount();
     for (const bad of [{ goal: "" }, { budget: -1 }, { startDate: "x" }, { brandId: "missing" }, { audienceId: "missing" },

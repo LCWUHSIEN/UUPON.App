@@ -9,12 +9,15 @@ export default defineConfig({
   use: { baseURL: `http://127.0.0.1:${WEB_PORT}`, deviceScaleFactor: 2 },
   webServer: [
     {
-      command: `UUPON_DB=data/e2e.db npx tsx src/server/seed-cli.ts && UUPON_DB=data/e2e.db PORT=${API_PORT} npx tsx src/server/main.ts`,
+      // 環境變數用 env 傳，不寫在指令前面（那種寫法 Windows 不支援）
+      command: "npx tsx src/server/seed-cli.ts && npx tsx src/server/main.ts",
+      env: { UUPON_DB: "data/e2e.db", PORT: String(API_PORT) },
       url: `http://localhost:${API_PORT}/api/settings`,
       reuseExistingServer: false,
     },
     {
-      command: `API_PORT=${API_PORT} npx vite --port ${WEB_PORT} --strictPort`,
+      command: `npx vite --port ${WEB_PORT} --strictPort`,
+      env: { API_PORT: String(API_PORT) },
       url: `http://127.0.0.1:${WEB_PORT}`,
       reuseExistingServer: false,
     },

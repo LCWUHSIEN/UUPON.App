@@ -27,9 +27,11 @@ describe("AI 草稿提案的格式", () => {
     reward: 50, quota: 100, placement: "home-featured",
   };
 
-  it("只接受規定欄位，獎勵與名額須為正整數、版位須存在", () => {
+  it("只接受規定欄位，獎勵與名額須為非負整數、版位須存在", () => {
     expect(aiDraftProposalSchema.safeParse(proposal).success).toBe(true);
-    for (const bad of [{ reward: 0 }, { quota: 1.5 }, { placement: "nowhere" }, { storeIds: [] }, { name: "" }, { extra: 1 }]) {
+    // 0 點、0 名額格式正確，由審核規則列為違規供修正，不當成 AI 失敗
+    expect(aiDraftProposalSchema.safeParse({ ...proposal, reward: 0, quota: 0 }).success).toBe(true);
+    for (const bad of [{ reward: -1 }, { quota: 1.5 }, { placement: "nowhere" }, { storeIds: [] }, { name: "" }, { extra: 1 }]) {
       expect(aiDraftProposalSchema.safeParse({ ...proposal, ...bad }).success).toBe(false);
     }
   });
