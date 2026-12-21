@@ -60,6 +60,11 @@ const roleActions: Record<Role, CampaignAction[]> = {
   reviewer: ["approve-and-publish", "return", "cancel", "take-down"],
 };
 
+/** 自動發布等同由系統代為核准並發布，只有能核准並發布的角色可以要求。 */
+export function canRequestAutoPublish(role: Role): boolean {
+  return roleActions[role].includes("approve-and-publish");
+}
+
 /** 角色在目前狀態可以執行的動作 */
 export function availableActions(status: StoredStatus, role: Role): CampaignAction[] {
   return roleActions[role].filter((a) => applyAction(status, a).ok);

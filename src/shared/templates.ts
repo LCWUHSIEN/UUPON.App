@@ -45,6 +45,10 @@ export interface TaskTemplate {
   checkFields(fields: Record<string, unknown>): string[];
   /** 會員要做什麼才算完成任務；任務頁與任務推薦都顯示這段文字 */
   requirement(fields: Record<string, unknown>): string;
+  /** AI 產生草稿時的建議獎勵點數（須在 minReward–maxReward 內） */
+  suggestedReward: number;
+  /** AI 產生草稿時的專屬欄位；由模板自己描述，編輯器與審核規則不需要認識模板 */
+  draftFields(context: { brandName: string; goal: string; constraints: string }): Record<string, unknown>;
   survey?: SurveyTemplate;
   purchase?: { verify: typeof verifyPurchase };
 }
@@ -101,6 +105,11 @@ const survey: TaskTemplate = {
     if (questions.length > MAX_SURVEY_QUESTIONS) return [`品牌問卷最多 ${MAX_SURVEY_QUESTIONS} 題`];
     return [];
   },
+  suggestedReward: 50,
+  draftFields: ({ brandName, goal }) => ({
+    questions: [`你對${brandName}的「${goal.slice(0, 30)}」有興趣嗎？`],
+    openQuestions: [`你對${brandName}有什麼想法或建議？`],
+  }),
   requirement: (fields) => surveyQuestions(fields).some(({ kind }) => kind === "text")
     ? `選擇題每題選擇一個模擬答案，開放式題目填寫簡短意見（每題最多 ${SURVEY_TEXT_MAX} 字，請勿填寫姓名、電話、Email 等個人資料）。`
     : "每題選擇一個模擬答案。",
@@ -135,6 +144,8 @@ const purchase: TaskTemplate = {
     }
     return [];
   },
+  suggestedReward: 30,
+  draftFields: ({ constraints }) => ({ minSpend: Number(constraints.match(/滿\s*(?:NT\$)?\s*(\d+)/)?.[1] ?? 150) }),
   requirement: (fields) => `在適用門市消費滿 NT$${String(fields.minSpend)}，選擇一筆符合條件的模擬 POS 交易。`,
   purchase: { verify: verifyPurchase },
 };

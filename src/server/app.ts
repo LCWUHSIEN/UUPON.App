@@ -6,6 +6,7 @@ import {
   actorSchema,
   audienceSchema,
   brandSchema,
+  campaignBriefSchema,
   campaignDraftSchema,
   displayTimeSchema,
   productSchema,
@@ -42,6 +43,8 @@ import {
   adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, redemptionItems, storeOptions, useTicket,
 } from "./redemptions";
 import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
+import { ruleBasedCampaignDraft, type CampaignDraftProvider } from "./ai/campaign-draft";
+import { generateCampaignDraft } from "./campaign-draft";
 import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-summary";
 import { ruleBasedTaskRanking, type TaskRankingProvider } from "./ai/task-ranking";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
@@ -77,12 +80,15 @@ export interface AppOptions {
   taskRanking?: TaskRankingProvider;
   /** 問卷摘要的 AI；預設為關鍵字對照的模擬 AI */
   surveySummary?: SurveySummaryProvider;
+  /** AI 產生活動草稿；預設為規則對照的模擬 AI */
+  campaignDraft?: CampaignDraftProvider;
 }
 
 export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions = {}) {
   const searchIntent = options.searchIntent ?? ruleBasedSearchIntent;
   const taskRanking = options.taskRanking ?? ruleBasedTaskRanking;
   const surveySummary = options.surveySummary ?? keywordSurveySummary;
+  const draftProvider = options.campaignDraft ?? ruleBasedCampaignDraft;
   const app = new Hono().basePath("/api");
   const catalog = createCatalog(db);
 
@@ -141,6 +147,9 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
       log: campaignLog(db, id),
     };
   };
+  app.get("/admin/campaign-draft/options", (c) => c.json({ ai: { provider: draftProvider.name, simulated: draftProvider.simulated } }));
+  app.post("/admin/campaign-draft", async (c) =>
+    c.json(await generateCampaignDraft(db, await parse(c, campaignBriefSchema), draftProvider), 201));
   app.get("/admin/campaigns", (c) => c.json({ campaigns: listCampaigns(db).map((x) => withDisplayStatus(db, x)) }));
   app.get("/admin/campaigns/:id", (c) => c.json(detail(c.req.param("id"))));
   app.post("/admin/campaigns", async (c) => {
