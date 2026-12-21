@@ -64,7 +64,7 @@ export async function generateCampaignDraft(db: Db, brief: Brief, provider: Camp
       brandId: brand.id, templateId: template.id, startDate: brief.startDate, endDate: brief.endDate, budget: brief.budget,
     });
     logCampaignEvent(db, created.id, brief.actor, "ai-draft",
-      `AI 產生草稿（${provider.simulated ? "模擬 AI：只驗證操作流程" : provider.name}）`);
+      `AI 產生草稿（${provider.simulated ? "模擬 AI：只驗證操作流程" : `${provider.name}，由 AI 產生，請確認內容`}）`);
 
     const violations = reviewStored(db, created);
     const autoPublished = brief.autoPublish && violations.length === 0;

@@ -62,7 +62,9 @@ export function CampaignGenerator() {
   return (
     <Stack gap={16}>
       <h1>AI 產生活動草稿</h1>
-      {refs.data?.simulated && <Badge tone="warn">模擬 AI：只驗證操作流程，草稿內容由規則產生</Badge>}
+      {refs.data && (
+        <Badge tone="warn">{refs.data.simulated ? "模擬 AI：只驗證操作流程，草稿內容由規則產生" : "由 AI 產生，請確認內容"}</Badge>
+      )}
       {refs.error && <Alert tone="danger">{refs.error}</Alert>}
       {error && (
         <Alert tone="danger" items={error.items}>

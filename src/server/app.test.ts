@@ -6,7 +6,10 @@ import { join } from "node:path";
 const migrationFiles = readdirSync(new URL("./migrations", import.meta.url)).filter((f) => f.endsWith(".sql")).sort();
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { createApp } from "./app";
+import { geminiProviders, type JsonModel } from "./ai/gemini";
+import { aiProvidersFromEnv, defaultGeminiModels } from "./ai/select";
 import { migrateDatabase, openDatabase, type Db } from "./db";
 import { comparisonQuestions, renderComparisonReport, runSearchComparison } from "./comparison";
 import { seedDemo } from "./seed";
@@ -1830,5 +1833,65 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
 
   it("選項 API 標明模擬 AI", async () => {
     expect((await call("GET", "/api/admin/campaign-draft/options")).body).toEqual({ ai: { provider: "mock", simulated: true } });
+  });
+});
+
+describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", () => {
+  type Request = Parameters<JsonModel["generate"]>[0];
+  const fakeModel = (reply: (request: Request) => unknown) => {
+    const requests: Request[] = [];
+    const model: JsonModel = { async generate(request) { requests.push(request); return reply(request); } };
+    return { model, requests };
+  };
+  const models = { fast: "fast-model", smart: "smart-model" };
+  const askAi = () => call("GET", `/api/member/search/ai?question=${encodeURIComponent("附近哪裡可以折抵咖啡？")}&location=xinyi&radius=3`);
+
+  it("AI 搜尋把問句與類別交給快速模型，回傳的條件照樣由規則判定，並標明不是模擬 AI", async () => {
+    const { model, requests } = fakeModel(() => ({ category: "咖啡", keywords: [] }));
+    app = createApp(db, undefined, geminiProviders(model, models));
+    const res = await askAi();
+    expect(res.status).toBe(200);
+    expect(res.body.ai).toMatchObject({ provider: "gemini:fast-model", simulated: false, intent: { category: "咖啡", keywords: [] } });
+    expect(requests[0]).toMatchObject({ model: "fast-model", input: { question: "附近哪裡可以折抵咖啡？" } });
+    expect((requests[0].input as { categories: string[] }).categories).toContain("咖啡");
+  });
+
+  it("模型丟出錯誤（例如額度用完的 429）時視為 AI 失敗，回 503", async () => {
+    const { model } = fakeModel(() => { throw Object.assign(new Error("RESOURCE_EXHAUSTED"), { status: 429 }); });
+    app = createApp(db, undefined, geminiProviders(model, models));
+    const res = await askAi();
+    expect(res.status).toBe(503);
+    expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
+  });
+
+  it("活動草稿交給較強的模型；模板欄位由模板決定，不由模型產生", async () => {
+    const { model, requests } = fakeModel(() => ({
+      name: "雲豆冬季新品問卷", copy: "填問卷送 50 點", storeIds: ["store-cloudbean-xinyi"], reward: 50, quota: 100, placement: "home-featured",
+    }));
+    app = createApp(db, undefined, geminiProviders(model, models));
+    const res = await call("POST", "/api/admin/campaign-draft", {
+      actor: "小美", brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品",
+      startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false, role: "reviewer",
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.ai).toEqual({ provider: "gemini:smart-model", simulated: false });
+    expect(res.body.campaign).toMatchObject({ name: "雲豆冬季新品問卷", storeIds: ["store-cloudbean-xinyi"], placement: "home-featured" });
+    expect(requests[0].model).toBe("smart-model");
+    expect(Object.keys(z.toJSONSchema(requests[0].schema).properties as object)).not.toContain("templateFields");
+  });
+
+  it("環境變數選擇供應商：沒設定用模擬 AI；gemini 需要金鑰；可覆寫模型名稱", () => {
+    expect(aiProvidersFromEnv({})).toEqual({});
+    expect(aiProvidersFromEnv({ UUPON_AI: "mock" })).toEqual({});
+    expect(() => aiProvidersFromEnv({ UUPON_AI: "gemini" })).toThrow("GEMINI_API_KEY");
+    expect(() => aiProvidersFromEnv({ UUPON_AI: "openai", GEMINI_API_KEY: "k" })).toThrow("mock 或 gemini");
+    const keys: string[] = [];
+    const options = aiProvidersFromEnv(
+      { UUPON_AI: "gemini", GEMINI_API_KEY: "test-key", UUPON_AI_MODEL_FAST: "lite" },
+      (key) => { keys.push(key); return fakeModel(() => null).model; },
+    );
+    expect(keys).toEqual(["test-key"]);
+    expect(options.searchIntent).toMatchObject({ name: "gemini:lite", simulated: false });
+    expect(options.surveySummary).toMatchObject({ name: `gemini:${defaultGeminiModels.smart}`, simulated: false });
   });
 });

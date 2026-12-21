@@ -74,7 +74,13 @@ export function Recommendations({ recommendations }: { recommendations: ReturnTy
     <section aria-labelledby="recommend-title">
       <Stack>
         <h2 id="recommend-title">為你推薦</h2>
-        {data?.ai.simulated && <Alert tone="warn">目前為模擬 AI（規則對照），只驗證操作流程，不代表真實模型的成效。</Alert>}
+        {data && (
+          <Alert tone="warn">
+            {data.ai.simulated
+              ? "目前為模擬 AI（規則對照），只驗證操作流程，不代表真實模型的成效。"
+              : "由 AI 產生，請確認內容。AI 只負責排序，能不能參加由平台規則判定。"}
+          </Alert>
+        )}
         <Card>
           <Fieldset legend="選擇你有興趣的類別" disabled={saving}>
             <Stack>

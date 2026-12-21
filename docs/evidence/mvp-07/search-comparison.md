@@ -1,7 +1,7 @@
 # 搜尋比較實測結果（#7）
 
 > **本次 AI 搜尋使用模擬 AI（規則對照，供應商：mock），結果只驗證操作流程，不代表真實模型的成效。**
-> 換成真實模型（設為 `createApp` 的預設供應商，或傳入 `runSearchComparison` 的 `searchIntent`）後重新執行 `npm run compare:search`，才會得到正式數據。
+> 換成真實模型（設定 `UUPON_AI=gemini`，見 ADR 0008）後重新執行 `npm run compare:search`，才會得到正式數據。
 
 ## 方法
 

@@ -175,15 +175,18 @@ export interface ComparisonOptions {
   questions?: ComparisonQuestion[];
   /** 要比較的 AI 供應商；省略時用 createApp 的預設（目前為模擬 AI） */
   searchIntent?: SearchIntentProvider;
+  /** 每題之間等待的毫秒數；接真實模型時用來避開每分鐘的請求上限（ADR 0008） */
+  delayMs?: number;
 }
 
 /** 以同一份題庫、資料與規則，分別執行關鍵字搜尋與 AI 搜尋。每題都用一個全新的示範資料庫。 */
 export async function runSearchComparison(options: ComparisonOptions = {}): Promise<ComparisonReport> {
-  const { questions = comparisonQuestions, searchIntent } = options;
+  const { questions = comparisonQuestions, searchIntent, delayMs = 0 } = options;
   const rows: ComparisonRow[] = [];
   let ai = { provider: "unknown", simulated: true };
   const names: ComparisonReport["names"] = { items: {}, stores: {} };
-  for (const question of questions) {
+  for (const [index, question] of questions.entries()) {
+    if (index > 0 && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
     const db = openDatabase(":memory:");
     try {
       seedDemo(db);
@@ -268,8 +271,10 @@ export function renderComparisonReport(report: ComparisonReport): string {
   if (report.ai.simulated) {
     lines.push(
       `> **本次 AI 搜尋使用模擬 AI（規則對照，供應商：${report.ai.provider}），結果只驗證操作流程，不代表真實模型的成效。**`,
-      "> 換成真實模型（設為 `createApp` 的預設供應商，或傳入 `runSearchComparison` 的 `searchIntent`）後重新執行 `npm run compare:search`，才會得到正式數據。", "",
+      "> 換成真實模型（設定 `UUPON_AI=gemini`，見 ADR 0008）後重新執行 `npm run compare:search`，才會得到正式數據。", "",
     );
+  } else {
+    lines.push(`> 本次 AI 搜尋使用真實模型（供應商：${report.ai.provider}）。模型只負責理解問句，資格仍由平台規則判定。`, "");
   }
   lines.push(
     "## 方法", "",
