@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redemptionRejection, ticketStatus } from "./redemption";
+import { redemptionRejection, ticketStatus, ticketUseRejection } from "./redemption";
 
 const item = {
   active: true, pointCost: 40, expiresOn: "2027-01-31",
@@ -35,5 +35,27 @@ describe("票券狀態", () => {
     expect(ticketStatus("unused", "2027-01-31", "2027-02-01")).toBe("expired");
     expect(ticketStatus("unused", null, "2027-02-01")).toBe("unused");
     expect(ticketStatus("used", "2027-01-31", "2027-02-01")).toBe("used");
+  });
+});
+
+describe("門市核銷資格", () => {
+  const ticket = {
+    status: "unused" as const, expiresOn: "2027-01-31", brandId: "coffee",
+    stores: [{ id: "xinyi", brandId: "coffee" }, { id: "daan", brandId: "bakery" }],
+  };
+
+  it("未使用、未失效且門市適用時可核銷，到期日當天仍可核銷", () => {
+    expect(ticketUseRejection(ticket, "xinyi", "2027-01-31")).toBeNull();
+  });
+
+  it("拒絕已使用、失效與不適用的門市", () => {
+    expect(ticketUseRejection({ ...ticket, status: "used" }, "xinyi", "2027-01-01")).toBe("ticket-used");
+    expect(ticketUseRejection(ticket, "xinyi", "2027-02-01")).toBe("ticket-expired");
+    expect(ticketUseRejection(ticket, "daan", "2027-01-01")).toBe("store-not-applicable");
+    expect(ticketUseRejection(ticket, "other", "2027-01-01")).toBe("store-not-applicable");
+  });
+
+  it("已使用優先於失效與門市不適用", () => {
+    expect(ticketUseRejection({ ...ticket, status: "used" }, "other", "2027-02-01")).toBe("ticket-used");
   });
 });
