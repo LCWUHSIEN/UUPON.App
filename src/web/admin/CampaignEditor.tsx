@@ -104,10 +104,12 @@ export function CampaignEditor() {
   const [dirty, setDirty] = useState(false);
   const [reason, setReason] = useState("");
   /** 按下退回、取消或下架後，等待填寫原因的動作 */
-  const [askingReason, setAskingReason] = useState<CampaignAction | null>(null);
+  const [pendingReasonAction, setPendingReasonAction] = useState<CampaignAction | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "danger"; text: string; items?: string[] } | null>(null);
 
   useEffect(() => {
+    setPendingReasonAction(null);
+    setReason("");
     if (!id) {
       setDetail(null);
       setDraft(emptyDraft);
@@ -162,7 +164,7 @@ export function CampaignEditor() {
       setDetail(updated);
       setDraft(toDraft(updated.campaign));
       setReason("");
-      setAskingReason(null);
+      setPendingReasonAction(null);
       setMessage({ tone: "ok", text: `已${actionLabels[action]}` });
     } catch (e) {
       fail(e);
@@ -175,6 +177,10 @@ export function CampaignEditor() {
   const template = templates.find((t) => t.id === draft.templateId);
   const cost = draft.reward !== null && draft.quota !== null ? draft.reward * draft.quota : null;
   const actions = detail ? availableActions(status, op.role) : [];
+  // 切換角色後若已不能做這個動作，就收起原因欄位
+  const reasonAction = pendingReasonAction && actions.includes(pendingReasonAction) ? pendingReasonAction : null;
+  const savedTemplate = detail ? getTaskTemplate(detail.campaign.templateId) : undefined;
+  const showParticipation = detail !== null && hasBeenPublished(detail.campaign.status);
 
   return (
     <Stack gap={16}>
@@ -297,24 +303,24 @@ export function CampaignEditor() {
               <>
                 <h2>操作（{op.name}）</h2>
                 {dirty && <Muted>請先儲存修改，再進行操作。</Muted>}
-                {askingReason ? (
+                {reasonAction ? (
                   <Stack>
-                    <Field label={`${actionLabels[askingReason]}原因`}>
+                    <Field label={`${actionLabels[reasonAction]}原因`}>
                       <Input value={reason} autoFocus onChange={(e) => setReason(e.target.value)} />
                     </Field>
                     <Row>
-                      <Button variant={actionVariant[askingReason]} disabled={dirty || reason.trim() === ""}
-                        onClick={() => run(askingReason)}>
-                        確認{actionLabels[askingReason]}
+                      <Button variant={actionVariant[reasonAction]} disabled={dirty || reason.trim() === ""}
+                        onClick={() => run(reasonAction)}>
+                        確認{actionLabels[reasonAction]}
                       </Button>
-                      <Button onClick={() => { setAskingReason(null); setReason(""); }}>返回</Button>
+                      <Button onClick={() => { setPendingReasonAction(null); setReason(""); }}>返回</Button>
                     </Row>
                   </Stack>
                 ) : (
                   <Row>
                     {actions.map((a) => (
                       <Button key={a} variant={actionVariant[a]} disabled={dirty}
-                        onClick={() => (actionsRequiringReason.includes(a) ? setAskingReason(a) : run(a))}>
+                        onClick={() => (actionsRequiringReason.includes(a) ? setPendingReasonAction(a) : run(a))}>
                         {actionLabels[a]}
                       </Button>
                     ))}
@@ -343,11 +349,11 @@ export function CampaignEditor() {
         </Card>
       )}
       {/* 問卷摘要、驗證與發點紀錄要等會員參與後才有內容，草稿和待審核時不顯示 */}
-      {detail && hasBeenPublished(detail.campaign.status) && getTaskTemplate(detail.campaign.templateId)?.survey && (
+      {showParticipation && savedTemplate?.survey && (
         <SurveySummary key={`survey-${detail.campaign.id}`} campaignId={detail.campaign.id} />
       )}
-      {detail && hasBeenPublished(detail.campaign.status) && <TaskRecords key={detail.campaign.id} campaignId={detail.campaign.id}
-        isPurchase={Boolean(getTaskTemplate(detail.campaign.templateId)?.purchase)} />}
+      {showParticipation && <TaskRecords key={detail.campaign.id} campaignId={detail.campaign.id}
+        isPurchase={Boolean(savedTemplate?.purchase)} />}
     </Stack>
   );
 }

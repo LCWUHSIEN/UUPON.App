@@ -33,9 +33,11 @@ export function MemberHome() {
           <h2 id="featured-title">{placements["home-featured"]}</h2>
           {home.error && <Alert tone="danger">{home.error}</Alert>}
           {home.data && featured.length === 0 && (
-            <Muted>
-              目前沒有精選活動。示範活動目前還是草稿，到 <Link to="/admin">點鑽管理端</Link> 送審並核准並發布後，就會出現在這裡。
-            </Muted>
+            category ? <Muted>這個類別目前沒有精選活動。</Muted> : (
+              <Muted>
+                目前沒有精選活動。示範活動一開始都是草稿，到 <Link to="/admin">點鑽管理端</Link> 送審並核准並發布後，就會出現在這裡。
+              </Muted>
+            )
           )}
           {featured.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}
         </Stack>

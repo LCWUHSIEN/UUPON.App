@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-/* 協作者介面回饋（12 點）的回歸測試：只看會員與點鑽人員看得到的結果。 */
+/* 協作者介面回饋的回歸測試：只看會員與點鑽人員看得到的結果。 */
 
 const bakery = "campaign-wheatfield-demo";
 const coffeeSurvey = "campaign-cloudbean-survey";
@@ -33,7 +33,7 @@ async function expectInsideViewport(page: Page, locator: ReturnType<Page["locato
   }
 }
 
-test("1. 點數不夠時不能按確認兌換，並顯示還差幾點與賺點數的入口", async ({ page }) => {
+test("點數不夠時不能按確認兌換，並顯示還差幾點與賺點數的入口", async ({ page }) => {
   await page.goto(`/rewards/${latte}`);
   await expect(page.getByText("點數餘額 0 點")).toBeVisible();
   await expect(page.getByRole("button", { name: "確認兌換" })).toBeDisabled();
@@ -42,7 +42,7 @@ test("1. 點數不夠時不能按確認兌換，並顯示還差幾點與賺點�
   await expect(page.getByRole("heading", { name: "任務中心", exact: true })).toBeVisible();
 });
 
-test("2、3. 首頁可以找到品牌目錄與點數紀錄，票券頁也看得到點數", async ({ page }) => {
+test("首頁可以找到品牌目錄與點數紀錄，票券頁也看得到點數", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "品牌目錄" }).click();
   await expect(page.getByRole("heading", { name: "品牌目錄" })).toBeVisible();
@@ -55,7 +55,7 @@ test("2、3. 首頁可以找到品牌目錄與點數紀錄，票券頁也看得�
   await expect(page.getByRole("heading", { name: "點數", exact: true })).toBeVisible();
 });
 
-test("3. 未使用的票券在我的票券清單就能前往門市核銷", async ({ page, request }) => {
+test("未使用的票券在我的票券清單就能前往門市核銷", async ({ page, request }) => {
   await act(request, coffeeSurvey, ["submit", "approve-and-publish"]);
   await page.goto(`/tasks/${coffeeSurvey}`);
   await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
@@ -70,13 +70,15 @@ test("3. 未使用的票券在我的票券清單就能前往門市核銷", async
   await expect(page.getByRole("heading", { name: "門市核銷（展示）" })).toBeVisible();
 });
 
-test("4. 首頁沒有精選活動時，說明原因並指向點鑽管理端", async ({ page }) => {
+test("首頁沒有精選活動時說明原因並指向點鑽管理端；篩選類別時改用中性說明", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("示範活動目前還是草稿")).toBeVisible();
+  await expect(page.getByText("示範活動一開始都是草稿")).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "點鑽管理端" })).toHaveAttribute("href", "/admin");
+  await page.getByRole("button", { name: "生活零售" }).click();
+  await expect(page.getByText("這個類別目前沒有精選活動。")).toBeVisible();
 });
 
-test("5. 推薦區已出現的任務，不在其他活動重複列出；置頂版位照常顯示", async ({ page, request }) => {
+test("推薦區已出現的任務，不在其他活動重複列出；置頂版位照常顯示", async ({ page, request }) => {
   await act(request, coffeeSurvey, ["submit", "approve-and-publish"]);
   await act(request, coffeePurchase, ["submit", "approve-and-publish"]);
   await page.goto("/tasks");
@@ -88,7 +90,7 @@ test("5. 推薦區已出現的任務，不在其他活動重複列出；置頂�
   await expect(page.getByTestId(`campaign-${bakery}`)).toBeVisible();
 });
 
-test("6、7. 手機寬度下，首頁類別標籤與興趣選項都完整顯示", async ({ page }) => {
+test("手機寬度下，首頁類別標籤與興趣選項都完整顯示", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "生活零售" })).toBeVisible();
@@ -98,7 +100,7 @@ test("6、7. 手機寬度下，首頁類別標籤與興趣選項都完整顯示"
   await expectInsideViewport(page, page.getByRole("group", { name: "選擇你有興趣的類別" }).locator("label"));
 });
 
-test("8. 草稿頁不顯示問卷與發點紀錄，發布後才出現", async ({ page, request }) => {
+test("草稿頁不顯示問卷與發點紀錄，發布後才出現", async ({ page, request }) => {
   await page.goto(`/admin/campaigns/${coffeeSurvey}`);
   await expect(page.getByRole("heading", { name: "活動紀錄" })).toBeVisible();
   for (const name of ["問卷摘要", "任務驗證紀錄", "發點紀錄"]) {
@@ -111,7 +113,7 @@ test("8. 草稿頁不顯示問卷與發點紀錄，發布後才出現", async ({
   }
 });
 
-test("9、10. 退回時才要求填原因；活動紀錄標明是實際時間", async ({ page, request }) => {
+test("退回時才要求填原因；活動紀錄標明是實際時間", async ({ page, request }) => {
   await act(request, coffeeSurvey, ["submit"]);
   await page.goto("/admin");
   await page.getByLabel("角色", { exact: true }).selectOption({ label: "審核者" });
@@ -129,7 +131,7 @@ test("9、10. 退回時才要求填原因；活動紀錄標明是實際時間", 
   await expect(page.getByLabel("退回原因", { exact: true })).toHaveCount(0);
 });
 
-test("11. 手機寬度下，管理端狀態標籤不會被拆成一字一行", async ({ page }) => {
+test("手機寬度下，管理端狀態標籤不會被拆成一字一行", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/admin");
   const badge = page.getByRole("table").getByText("草稿", { exact: true }).first();
@@ -137,7 +139,7 @@ test("11. 手機寬度下，管理端狀態標籤不會被拆成一字一行", a
   expect(box!.height).toBeLessThan(30);
 });
 
-test("12. AI 草稿表單把開始日、結束日、預算放在同一排", async ({ page }) => {
+test("AI 草稿表單把開始日、結束日、預算放在同一排", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/admin/campaigns/generate");
   const tops = await Promise.all(["開始日", "結束日", "預算（點）"].map(async (label) =>

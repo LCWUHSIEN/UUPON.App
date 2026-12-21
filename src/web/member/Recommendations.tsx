@@ -11,7 +11,7 @@ interface InterestsResponse {
   selected: string[];
 }
 
-export interface RecommendationsResponse {
+interface RecommendationsResponse {
   ai: { provider: string; simulated: boolean };
   interests: { id: string; name: string }[];
   tasks: RecommendedTask[];
