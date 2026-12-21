@@ -9,6 +9,7 @@ UUPON 新一代點數平台 MVP。規格見 [docs/mvp-spec.md](docs/mvp-spec.md)
 | 要一起寫程式的人 | [CONTRIBUTING.md](CONTRIBUTING.md)（怎麼領任務、怎麼交作業）和 [docs/architecture.md](docs/architecture.md)（專案長什麼樣子、哪些骨架不能動） |
 | AI 寫程式工具（Claude Code、ChatGPT 等） | [AGENTS.md](AGENTS.md) |
 | 想了解產品要做什麼 | [docs/mvp-spec.md](docs/mvp-spec.md) 和 [GLOSSARY.md](GLOSSARY.md) |
+| 企業評估者、想看交付成果 | [docs/delivery.md](docs/delivery.md)（主要入口、首版範圍、咖啡品牌主線、AI 說明與驗證結果） |
 
 ## 啟動
 
