@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { ticketStatusLabels, type MemberTicket, type TicketStatus } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Badge, Card, Muted, Row, Stack } from "../ui";
+import { Alert, Badge, ButtonLink, Card, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 import { RedemptionLocations } from "./RedemptionCatalog";
 
@@ -51,7 +51,13 @@ function TicketDetailView({ id }: { id: string }) {
             <p>兌換扣除 {ticket.pointsSpent} 點</p>
             <p>兌換時間 {ticket.at.replace("T", " ")}</p>
             {ticket.expiresOn && <p>有效至 {ticket.expiresOn}（含當日）</p>}
+            {ticket.usedAt && ticket.usedStore && (
+              <p>已於 {ticket.usedAt.replace("T", " ")} 在 {ticket.usedStore.name} 核銷</p>
+            )}
             <RedemptionLocations brand={ticket.brand} stores={ticket.stores} />
+            {ticket.status === "unused" && (
+              <ButtonLink to={`/store-redeem?ticket=${encodeURIComponent(ticket.id)}`}>前往門市核銷（展示）</ButtonLink>
+            )}
           </Stack>
         </Card>
       )}

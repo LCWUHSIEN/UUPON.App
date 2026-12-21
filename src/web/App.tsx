@@ -12,6 +12,7 @@ import { PointsPage } from "./member/PointsPage";
 import { RedemptionCatalog } from "./member/RedemptionCatalog";
 import { RedemptionConfirm } from "./member/RedemptionConfirm";
 import { StorePage } from "./member/StorePage";
+import { StoreRedeem } from "./member/StoreRedeem";
 import { TaskCenter } from "./member/TaskCenter";
 import { TaskDetail } from "./member/TaskDetail";
 import { TicketDetail, TicketsPage } from "./member/TicketsPage";
@@ -39,6 +40,7 @@ export function App() {
         <Route path="tickets/:id" element={<TicketDetail />} />
         <Route path="brands" element={<BrandDirectory />} />
         <Route path="brands/:id" element={<BrandPage />} />
+        <Route path="store-redeem" element={<StoreRedeem />} />
         <Route path="stores/:id" element={<StorePage />} />
       </Route>
     </Routes>

@@ -1,0 +1,61 @@
+import { execFileSync } from "node:child_process";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { evidence } from "./evidence";
+
+function resetDemoDatabase() {
+  execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
+    env: { ...process.env, UUPON_DB: "data/e2e.db" },
+  });
+}
+
+test.beforeEach(resetDemoDatabase);
+test.afterAll(resetDemoDatabase);
+
+async function earnAndRedeem(request: APIRequestContext) {
+  const id = "campaign-cloudbean-survey";
+  for (const action of ["submit", "approve-and-publish"]) {
+    expect((await request.post(`/api/admin/campaigns/${id}/actions`, {
+      data: { actor: "點鑽人員（展示）", action },
+    })).ok()).toBe(true);
+  }
+  expect((await request.post(`/api/member/tasks/${id}/survey`, {
+    data: { answers: [{ questionIndex: 0, optionId: "interested" }] },
+  })).ok()).toBe(true);
+  const redeemed = await request.post("/api/member/redemptions", {
+    data: { itemId: "redemption-cloudbean-latte", requestId: crypto.randomUUID(), expectedPoints: 40 },
+  });
+  expect(redeemed.status()).toBe(201);
+  return (await redeemed.json()).ticketId as string;
+}
+
+test("票券在適用門市核銷一次，之後無法重複核銷，會員與管理端都看到已使用", async ({ page, request }) => {
+  const ticketId = await earnAndRedeem(request);
+
+  await page.goto(`/tickets/${ticketId}`);
+  await expect(page.getByText("未使用", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "前往門市核銷（展示）" }).click();
+  await expect(page.getByLabel("票券編號")).toHaveValue(ticketId);
+
+  await page.getByLabel("本門市").selectOption({ label: "麥穗烘焙所 中山店" });
+  await page.getByRole("button", { name: "確認核銷" }).click();
+  await expect(page.getByRole("alert")).toContainText("不適用於本門市");
+  await page.screenshot({ path: evidence("mvp-04/1-store-not-applicable.png"), fullPage: true });
+
+  await page.getByLabel("本門市").selectOption({ label: "雲豆咖啡 大安店" });
+  await page.getByRole("button", { name: "確認核銷" }).click();
+  await expect(page.getByRole("status")).toContainText("核銷成功");
+  await page.screenshot({ path: evidence("mvp-04/2-redeemed.png"), fullPage: true });
+
+  await page.getByRole("button", { name: "確認核銷" }).click();
+  await expect(page.getByRole("alert")).toContainText("已使用");
+
+  await page.goto(`/tickets/${ticketId}`);
+  await expect(page.getByText("已使用", { exact: true })).toBeVisible();
+  await expect(page.getByText(/在 雲豆咖啡 大安店 核銷/)).toBeVisible();
+  await page.screenshot({ path: evidence("mvp-04/3-ticket-used.png"), fullPage: true });
+
+  await page.goto("/admin/redemptions");
+  const row = page.getByRole("row", { name: /燕麥拿鐵兌換券.*已使用.*雲豆咖啡 大安店/ });
+  await expect(row).toBeVisible();
+  await page.screenshot({ path: evidence("mvp-04/4-admin-record.png"), fullPage: true });
+});

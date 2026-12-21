@@ -1481,3 +1481,70 @@ describe("任務推薦（#8）", () => {
     expect((await recommend()).status).toBe(503);
   });
 });
+
+
+describe("門市核銷票券（#4）", () => {
+  const xinyi = "store-cloudbean-xinyi";
+  const daan = "store-cloudbean-daan";
+  const useTicket = (ticketId: string, storeId: string) =>
+    call("POST", `/api/store/tickets/${ticketId}/use`, { storeId });
+  const ticketStatusOf = async (id: string) =>
+    (await call("GET", `/api/member/tickets/${id}`)).body.ticket;
+
+  async function newTicket(itemId = latte, expectedPoints = 40) {
+    credit(expectedPoints);
+    return (await redeem({ itemId, expectedPoints })).body.ticketId as string;
+  }
+
+  it("適用門市核銷有效票券：票券變為已使用，會員與管理端都看得到", async () => {
+    const ticketId = await newTicket();
+    const result = await useTicket(ticketId, daan);
+    expect(result).toMatchObject({ status: 200, body: { ticketId, status: "used", store: { id: daan } } });
+    expect(await ticketStatusOf(ticketId)).toMatchObject({
+      status: "used", usedAt: expect.any(String), usedStore: { id: daan, name: "雲豆咖啡 大安店" },
+    });
+    expect((await adminRedemptions()).body.redemptions).toEqual([expect.objectContaining({
+      ticketId, status: "used", usedAt: expect.any(String), usedStoreName: "雲豆咖啡 大安店",
+    })]);
+  });
+
+  it("每張票券只能核銷一次，重複核銷被拒絕且紀錄不變", async () => {
+    const ticketId = await newTicket();
+    expect((await useTicket(ticketId, xinyi)).status).toBe(200);
+    const before = await ticketStatusOf(ticketId);
+    expect(await useTicket(ticketId, daan)).toMatchObject({ status: 409, body: { violations: [{ code: "ticket-used" }] } });
+    expect(await ticketStatusOf(ticketId)).toEqual(before);
+    expect(db.prepare("SELECT count(*) AS n FROM ticket_uses WHERE ticket_id = ?").get(ticketId)).toEqual({ n: 1 });
+  });
+
+  it("門市不適用時拒絕核銷並維持未使用", async () => {
+    const ticketId = await newTicket(beans, 60); // 單品豆只適用信義店
+    expect(await useTicket(ticketId, daan)).toMatchObject({ status: 409, body: { violations: [{ code: "store-not-applicable" }] } });
+    expect(await useTicket(ticketId, "store-wheatfield-zhongshan")).toMatchObject({ status: 409 });
+    expect(await ticketStatusOf(ticketId)).toMatchObject({ status: "unused", usedAt: null });
+    expect((await useTicket(ticketId, xinyi)).status).toBe(200);
+  });
+
+  it("以展示時間判斷失效：到期日當天可核銷，隔天拒絕且仍顯示失效", async () => {
+    const ticketId = await newTicket();
+    await setTime("2027-01-31T10:00");
+    expect(await ticketStatusOf(ticketId)).toMatchObject({ status: "unused" });
+    await setTime("2027-02-01T10:00");
+    expect(await ticketStatusOf(ticketId)).toMatchObject({ status: "expired" });
+    expect(await useTicket(ticketId, xinyi)).toMatchObject({ status: 409, body: { violations: [{ code: "ticket-expired" }] } });
+    expect(await ticketStatusOf(ticketId)).toMatchObject({ status: "expired", usedAt: null });
+  });
+
+  it("找不到票券或門市回 404，請求格式錯誤回 422", async () => {
+    const ticketId = await newTicket();
+    expect((await useTicket("missing", xinyi)).status).toBe(404);
+    expect((await useTicket(ticketId, "missing")).status).toBe(404);
+    expect((await call("POST", `/api/store/tickets/${ticketId}/use`, {})).status).toBe(422);
+    expect(await ticketStatusOf(ticketId)).toMatchObject({ status: "unused" });
+  });
+
+  it("門市核銷頁可列出所有門市", async () => {
+    const res = await call("GET", "/api/store/stores");
+    expect(res.body.stores).toEqual(expect.arrayContaining([expect.objectContaining({ id: xinyi, name: "雲豆咖啡 信義店" })]));
+  });
+});
