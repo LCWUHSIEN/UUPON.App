@@ -19,6 +19,10 @@ export const redemptionRequestSchema = z.strictObject({
   expectedPoints: z.number().int().positive(),
 });
 
+export const ticketUseSchema = z.strictObject({
+  storeId: z.string().min(1).max(128),
+});
+
 const optionalText = z.string().trim().nullable().transform((v) => (v === "" ? null : v));
 const optionalInt = z.number().int().nullable();
 

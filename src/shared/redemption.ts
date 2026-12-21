@@ -53,6 +53,15 @@ export interface MemberTicket {
   expiresOn: string | null;
   pointsSpent: number;
   at: string;
+  usedAt: string | null;
+  usedStore: NamedLink | null;
+}
+
+export interface TicketUseResult {
+  ticketId: string;
+  status: "used";
+  usedAt: string;
+  store: NamedLink;
 }
 
 export interface AdminRedemption {
@@ -64,6 +73,8 @@ export interface AdminRedemption {
   pointsSpent: number;
   status: TicketStatus;
   at: string;
+  usedAt: string | null;
+  usedStoreName: string | null;
 }
 
 type Offer = Pick<RedemptionItem, "pointCost" | "expiresOn" | "brand" | "stores"> & { active: boolean };
@@ -73,6 +84,12 @@ export const redemptionRejectionLabels = {
   "cost-changed": "所需點數已變更，請重新確認。",
   "insufficient-points": "兌換未成立，點數不足。",
   "request-conflict": "此請求編號已用於不同的兌換。",
+} as const;
+
+export const ticketUseRejectionLabels = {
+  "ticket-used": "此票券已使用，無法再次核銷。",
+  "ticket-expired": "此票券已失效，無法核銷。",
+  "store-not-applicable": "此票券不適用於本門市。",
 } as const;
 
 function isExpired(expiresOn: string | null, today: string): boolean {
@@ -95,5 +112,16 @@ keyof typeof redemptionRejectionLabels | null {
   if (!isRedemptionItemAvailable(item, today)) return "item-unavailable";
   if (item.pointCost !== expectedPoints) return "cost-changed";
   if (balance < item.pointCost) return "insufficient-points";
+  return null;
+}
+
+export function ticketUseRejection(
+  ticket: { status: StoredTicketStatus; expiresOn: string | null; storeIds: readonly string[] },
+  storeId: string,
+  today: string,
+): keyof typeof ticketUseRejectionLabels | null {
+  if (ticket.status === "used") return "ticket-used";
+  if (isExpired(ticket.expiresOn, today)) return "ticket-expired";
+  if (!ticket.storeIds.includes(storeId)) return "store-not-applicable";
   return null;
 }

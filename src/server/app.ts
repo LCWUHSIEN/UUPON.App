@@ -16,6 +16,7 @@ import {
   redemptionRequestSchema,
   searchQuerySchema,
   storeSchema,
+  ticketUseSchema,
   surveySubmissionSchema,
 } from "../shared/schemas";
 import { radiusOptions, testLocations } from "../shared/search";
@@ -37,7 +38,9 @@ import { DEMO_MEMBER_ID } from "./members";
 import { brandDirectory, brandPage, memberHome, storePage } from "./member";
 import { memberPoints, pointBalance } from "./points";
 import { submitPurchase } from "./purchases";
-import { adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, redemptionItems } from "./redemptions";
+import {
+  adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, redemptionItems, storeOptions, useTicket,
+} from "./redemptions";
 import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
 import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-summary";
 import { ruleBasedTaskRanking, type TaskRankingProvider } from "./ai/task-ranking";
@@ -162,6 +165,11 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     c.json(await summarizeSurvey(db, c.req.param("id"), surveySummary)));
 
   app.get("/admin/redemptions", (c) => c.json({ redemptions: adminRedemptions(db) }));
+
+  // 門市核銷（展示用，首版不登入）
+  app.get("/store/stores", (c) => c.json({ stores: storeOptions(db) }));
+  app.post("/store/tickets/:id/use", async (c) =>
+    c.json(useTicket(db, c.req.param("id"), (await parse(c, ticketUseSchema)).storeId)));
 
   // 會員端
   app.get("/member/home", (c) => c.json({
