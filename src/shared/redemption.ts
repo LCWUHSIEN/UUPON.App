@@ -116,12 +116,12 @@ keyof typeof redemptionRejectionLabels | null {
 }
 
 export function ticketUseRejection(
-  ticket: { status: StoredTicketStatus; expiresOn: string | null; storeIds: readonly string[] },
+  ticket: { status: StoredTicketStatus; expiresOn: string | null; brandId: string; stores: readonly Pick<ApplicableStore, "id" | "brandId">[] },
   storeId: string,
   today: string,
 ): keyof typeof ticketUseRejectionLabels | null {
   if (ticket.status === "used") return "ticket-used";
   if (isExpired(ticket.expiresOn, today)) return "ticket-expired";
-  if (!ticket.storeIds.includes(storeId)) return "store-not-applicable";
+  if (!ticket.stores.some((s) => s.id === storeId && s.brandId === ticket.brandId)) return "store-not-applicable";
   return null;
 }

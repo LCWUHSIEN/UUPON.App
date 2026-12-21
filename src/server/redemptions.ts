@@ -177,12 +177,17 @@ export function useTicket(db: Db, ticketId: string, storeId: string): TicketUseR
   return db.transaction(() => {
     const store = db.prepare("SELECT id, name FROM stores WHERE id = ?").get(storeId) as { id: string; name: string } | undefined;
     if (!store) throw new HttpError(404, "找不到門市。");
-    const ticket = db.prepare("SELECT status, expires_on AS expiresOn FROM tickets WHERE id = ?")
-      .get(ticketId) as { status: StoredTicketStatus; expiresOn: string | null } | undefined;
+    const ticket = db.prepare(
+      `SELECT t.status, t.expires_on AS expiresOn, r.brand_id AS brandId
+       FROM tickets t JOIN redemptions r ON r.id = t.redemption_id WHERE t.id = ?`,
+    )
+      .get(ticketId) as { status: StoredTicketStatus; expiresOn: string | null; brandId: string } | undefined;
     if (!ticket) throw new HttpError(404, "找不到票券。");
-    const storeIds = (db.prepare("SELECT store_id AS id FROM ticket_stores WHERE ticket_id = ?").all(ticketId) as { id: string }[])
-      .map((row) => row.id);
-    const code = ticketUseRejection({ ...ticket, storeIds }, storeId, displayDate(db));
+    const stores = db.prepare(
+      `SELECT s.id, s.brand_id AS brandId FROM ticket_stores m JOIN stores s ON s.id = m.store_id
+       WHERE m.ticket_id = ?`,
+    ).all(ticketId) as { id: string; brandId: string }[];
+    const code = ticketUseRejection({ ...ticket, stores }, storeId, displayDate(db));
     if (code) {
       const message = ticketUseRejectionLabels[code];
       throw new HttpError(409, message, [{ code, message }]);
