@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redemptionRejection, ticketStatus, ticketUseRejection } from "./redemption";
+import { pointsShortfall, redemptionRejection, ticketStatus, ticketUseRejection } from "./redemption";
 
 const item = {
   active: true, pointCost: 40, expiresOn: "2027-01-31",
@@ -57,5 +57,16 @@ describe("門市核銷資格", () => {
 
   it("已使用優先於失效與門市不適用", () => {
     expect(ticketUseRejection({ ...ticket, status: "used" }, "other", "2027-02-01")).toBe("ticket-used");
+  });
+});
+
+describe("兌換還差的點數", () => {
+  it("點數不夠時回傳差額", () => {
+    expect(pointsShortfall(40, 0)).toBe(40);
+    expect(pointsShortfall(40, 25)).toBe(15);
+  });
+  it("點數剛好或有剩時是 0", () => {
+    expect(pointsShortfall(40, 40)).toBe(0);
+    expect(pointsShortfall(40, 90)).toBe(0);
   });
 });

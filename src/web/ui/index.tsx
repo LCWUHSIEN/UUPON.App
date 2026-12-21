@@ -101,12 +101,15 @@ export function Alert({ tone, children, items }: { tone: "danger" | "warn" | "ok
   );
 }
 
+/** 表格。畫面太窄時表格本身左右捲動，不把欄位內容擠成一字一行。 */
 export function Table({ head, children }: { head: string[]; children: ReactNode }) {
   return (
-    <table className="ui-table">
-      <thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
-      <tbody>{children}</tbody>
-    </table>
+    <div className="ui-table-wrap">
+      <table className="ui-table">
+        <thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
   );
 }
 
@@ -122,6 +125,16 @@ export function Checkbox({ label, checked, onChange }: { label: string; checked:
   return (
     <label className="ui-checkbox">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> {label}
+    </label>
+  );
+}
+
+/** 圓角標籤樣式的勾選項，外觀與 Chips 一致，可以複選。 */
+export function CheckChip({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="ui-chip ui-check-chip">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {label}
     </label>
   );
 }

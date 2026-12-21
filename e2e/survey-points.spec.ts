@@ -14,7 +14,8 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
   const card = page.getByTestId(`campaign-${id}`);
   await card.getByRole("link", { name: "前往任務中心" }).click();
   await expect(page.getByRole("heading", { name: "任務中心", exact: true })).toBeVisible();
-  await page.getByTestId(`campaign-${id}`).getByRole("link", { name: "查看任務" }).click();
+  // 推薦區已列出的任務不在「其他活動」重複出現，從推薦卡片前往
+  await page.getByTestId(`recommendation-${id}`).getByRole("link", { name: "查看任務" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "雲豆咖啡新品問卷" })).toBeVisible();
   await expect(page.getByText("資格：可參與")).toBeVisible();
   await expect(page.getByText("完成條件：每題選擇一個模擬答案。")).toBeVisible();

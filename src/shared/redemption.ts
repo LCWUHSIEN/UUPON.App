@@ -107,11 +107,16 @@ export function isRedemptionItemAvailable(item: Offer, today: string): boolean {
     && !isExpired(item.expiresOn, today);
 }
 
+/** 兌換還差多少點；點數足夠時是 0。 */
+export function pointsShortfall(pointCost: number, balance: number): number {
+  return Math.max(0, pointCost - balance);
+}
+
 export function redemptionRejection(item: Offer, today: string, expectedPoints: number, balance: number):
 keyof typeof redemptionRejectionLabels | null {
   if (!isRedemptionItemAvailable(item, today)) return "item-unavailable";
   if (item.pointCost !== expectedPoints) return "cost-changed";
-  if (balance < item.pointCost) return "insufficient-points";
+  if (pointsShortfall(item.pointCost, balance) > 0) return "insufficient-points";
   return null;
 }
 

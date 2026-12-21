@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, availableActions, canEdit, canEditAs, canRequestAutoPublish, displayStatus, isVisibleToMembers, type StoredStatus } from "./lifecycle";
+import { applyAction, availableActions, canEdit, canEditAs, canRequestAutoPublish, displayStatus, hasBeenPublished, isVisibleToMembers, type StoredStatus } from "./lifecycle";
 
 describe("活動狀態轉換", () => {
   it.each([
@@ -71,5 +71,17 @@ describe("自動發布的權限", () => {
   it("只有審核者可以要求自動發布，點鑽人員不行", () => {
     expect(canRequestAutoPublish("reviewer")).toBe(true);
     expect(canRequestAutoPublish("staff")).toBe(false);
+  });
+});
+
+describe("活動是否發布過", () => {
+  it.each([
+    ["draft", false],
+    ["pending", false],
+    ["cancelled", false],
+    ["published", true],
+    ["taken-down", true],
+  ] as const)("%s → %s", (status, expected) => {
+    expect(hasBeenPublished(status)).toBe(expected);
   });
 });

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { RecommendedTask } from "../../shared/recommendation";
 import { taskDecisionLabels } from "../../shared/task-verification";
 import { api } from "../api";
-import { Alert, Badge, Button, Card, Checkbox, Fieldset, Muted, Row, Stack } from "../ui";
+import { Alert, Badge, Button, Card, CheckChip, Fieldset, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 
 interface InterestsResponse {
@@ -38,10 +38,12 @@ function RecommendedCard({ task }: { task: RecommendedTask }) {
   );
 }
 
+/** 推薦結果由任務中心讀取，讓一般任務清單知道哪些任務已經推薦過。 */
+export const useRecommendations = () => useLoad(() => api<RecommendationsResponse>("/member/recommendations"), []);
+
 /** 任務推薦：會員選擇興趣，看到依興趣排序、且可以參與的任務。推薦失敗時提示改看一般任務清單。 */
-export function Recommendations() {
+export function Recommendations({ recommendations }: { recommendations: ReturnType<typeof useRecommendations> }) {
   const interests = useLoad(() => api<InterestsResponse>("/member/interests"), []);
-  const recommendations = useLoad(() => api<RecommendationsResponse>("/member/recommendations"), []);
   const [selected, setSelected] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -75,14 +77,16 @@ export function Recommendations() {
         {data?.ai.simulated && <Alert tone="warn">目前為模擬 AI（規則對照），只驗證操作流程，不代表真實模型的成效。</Alert>}
         <Card>
           <Fieldset legend="選擇你有興趣的類別" disabled={saving}>
-            <Row gap={12}>
-              {(interests.data?.categories ?? []).map((c) => (
-                <Checkbox key={c.id} label={c.name} checked={selected.includes(c.id)} onChange={(checked) => toggle(c.id, checked)} />
-              ))}
-            </Row>
-            <Row>
-              <Button variant="primary" onClick={save}>{saving ? "儲存中…" : "儲存興趣"}</Button>
-            </Row>
+            <Stack>
+              <Row>
+                {(interests.data?.categories ?? []).map((c) => (
+                  <CheckChip key={c.id} label={c.name} checked={selected.includes(c.id)} onChange={(checked) => toggle(c.id, checked)} />
+                ))}
+              </Row>
+              <Row>
+                <Button variant="primary" onClick={save}>{saving ? "儲存中…" : "儲存興趣"}</Button>
+              </Row>
+            </Stack>
           </Fieldset>
         </Card>
         {saveError && <Alert tone="danger">{saveError}</Alert>}

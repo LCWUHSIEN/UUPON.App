@@ -34,8 +34,9 @@ test("從 50 點問卷到兌換咖啡券、扣除紀錄與品牌門市", async (
   await expect(page.getByText("雲豆咖啡季節單品豆")).toBeVisible();
   await expect(page.getByText("60 點", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: voucher }).click();
-  await page.getByRole("button", { name: "確認兌換" }).click();
-  await expect(page.getByRole("alert")).toContainText("點數不足");
+  // 點數不夠時按鈕先停用，並寫出還差幾點；伺服器端的「點數不足」檢查由 API 測試涵蓋
+  await expect(page.getByRole("button", { name: "確認兌換" })).toBeDisabled();
+  await expect(page.getByText("還差 40 點")).toBeVisible();
   await expect(page.getByText("點數餘額 0 點")).toBeVisible();
   await page.screenshot({ path: evidence("mvp-03/1-insufficient-points.png"), fullPage: true });
 
