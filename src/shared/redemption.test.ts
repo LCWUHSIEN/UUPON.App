@@ -39,7 +39,10 @@ describe("票券狀態", () => {
 });
 
 describe("門市核銷資格", () => {
-  const ticket = { status: "unused" as const, expiresOn: "2027-01-31", storeIds: ["xinyi", "daan"] };
+  const ticket = {
+    status: "unused" as const, expiresOn: "2027-01-31", brandId: "coffee",
+    stores: [{ id: "xinyi", brandId: "coffee" }, { id: "daan", brandId: "bakery" }],
+  };
 
   it("未使用、未失效且門市適用時可核銷，到期日當天仍可核銷", () => {
     expect(ticketUseRejection(ticket, "xinyi", "2027-01-31")).toBeNull();
@@ -48,6 +51,7 @@ describe("門市核銷資格", () => {
   it("拒絕已使用、失效與不適用的門市", () => {
     expect(ticketUseRejection({ ...ticket, status: "used" }, "xinyi", "2027-01-01")).toBe("ticket-used");
     expect(ticketUseRejection(ticket, "xinyi", "2027-02-01")).toBe("ticket-expired");
+    expect(ticketUseRejection(ticket, "daan", "2027-01-01")).toBe("store-not-applicable");
     expect(ticketUseRejection(ticket, "other", "2027-01-01")).toBe("store-not-applicable");
   });
 

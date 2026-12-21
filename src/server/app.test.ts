@@ -1509,6 +1509,29 @@ describe("門市核銷票券（#4）", () => {
     })]);
   });
 
+  it("發券後門市改隸其他品牌，原票券不得在該門市核銷", async () => {
+    const ticketId = await newTicket();
+    db.prepare("UPDATE stores SET brand_id = 'brand-wheatfield' WHERE id = ?").run(daan);
+    expect(await useTicket(ticketId, daan)).toMatchObject({
+      status: 409, body: { violations: [{ code: "store-not-applicable" }] },
+    });
+    expect(await ticketStatusOf(ticketId)).toMatchObject({ status: "unused", usedAt: null });
+    expect((await useTicket(ticketId, xinyi)).status).toBe(200);
+  });
+
+  it("到期日兩間門市同時核銷，只成功一次且不再扣點", async () => {
+    credit(50);
+    const { ticketId } = (await redeem()).body;
+    await setTime("2027-01-31T23:59");
+    const before = await points();
+    expect(before.body.balance).toBe(10);
+    const attempts = await Promise.all([useTicket(ticketId, daan), useTicket(ticketId, xinyi)]);
+    expect(attempts.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(db.prepare("SELECT store_id FROM ticket_uses WHERE ticket_id = ?").all(ticketId))
+      .toEqual([{ store_id: attempts.find((r) => r.status === 200)!.body.store.id }]);
+    expect(await points()).toEqual(before);
+  });
+
   it("每張票券只能核銷一次，重複核銷被拒絕且紀錄不變", async () => {
     const ticketId = await newTicket();
     expect((await useTicket(ticketId, xinyi)).status).toBe(200);

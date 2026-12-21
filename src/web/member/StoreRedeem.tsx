@@ -17,10 +17,14 @@ export function StoreRedeem() {
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
 
-  const submit = async () => {
-    setWorking(true);
+  const clearFeedback = () => {
     setResult(undefined);
     setError("");
+  };
+
+  const submit = async () => {
+    setWorking(true);
+    clearFeedback();
     try {
       setResult(await api<TicketUseResult>(`/store/tickets/${encodeURIComponent(ticketId.trim())}/use`, {
         method: "POST", body: { storeId },
@@ -41,14 +45,15 @@ export function StoreRedeem() {
         <Stack>
           <Field label="本門市">
             <Select
+              disabled={working}
               value={storeId}
-              onChange={(e) => setStoreId(e.target.value)}
+              onChange={(e) => { clearFeedback(); setStoreId(e.target.value); }}
               placeholder="請選擇門市"
               options={(stores.data?.stores ?? []).map((s) => ({ value: s.id, label: s.name }))}
             />
           </Field>
           <Field label="票券編號">
-            <Input value={ticketId} onChange={(e) => setTicketId(e.target.value)} />
+            <Input disabled={working} value={ticketId} onChange={(e) => { clearFeedback(); setTicketId(e.target.value); }} />
           </Field>
           <Button variant="primary" disabled={working || !storeId || !ticketId.trim()} onClick={submit}>確認核銷</Button>
         </Stack>
