@@ -5,7 +5,7 @@ for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 700 });
     await page.goto("/");
     const links = page.getByRole("navigation", { name: "會員端導覽" }).getByRole("link");
-    await expect(links).toHaveCount(6);
+    await expect(links).toHaveCount(5);
     for (const link of await links.all()) {
       const box = await link.boundingBox();
       expect(box).not.toBeNull();

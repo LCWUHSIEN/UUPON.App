@@ -1,9 +1,13 @@
 import { Link, useParams } from "react-router-dom";
+import type { PointSummary } from "../../shared/points";
 import { ticketStatusLabels, type MemberTicket, type TicketStatus } from "../../shared/redemption";
 import { api } from "../api";
 import { Alert, Badge, ButtonLink, Card, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
+import { PointsBalance } from "./PointsBalance";
 import { RedemptionLocations } from "./RedemptionCatalog";
+
+const storeRedeemPath = (ticketId: string) => `/store-redeem?ticket=${encodeURIComponent(ticketId)}`;
 
 const ticketTones = { unused: "ok", used: "neutral", expired: "warn" } as const;
 
@@ -13,9 +17,11 @@ function TicketBadge({ status }: { status: TicketStatus }) {
 
 export function TicketsPage() {
   const tickets = useLoad(() => api<{ tickets: MemberTicket[] }>("/member/tickets"), []);
+  const points = useLoad(() => api<PointSummary>("/member/points"), []);
   return (
     <Stack gap={16}>
       <h1>我的票券</h1>
+      {points.data && <PointsBalance balance={points.data.balance} />}
       {tickets.error && <Alert tone="danger">{tickets.error}</Alert>}
       {!tickets.data && !tickets.error && <Muted>載入中…</Muted>}
       {tickets.data?.tickets.length === 0 && <Muted>目前沒有票券。</Muted>}
@@ -27,6 +33,7 @@ export function TicketsPage() {
               <TicketBadge status={ticket.status} />
             </Row>
             <RedemptionLocations brand={ticket.brand} stores={ticket.stores} />
+            {ticket.status === "unused" && <ButtonLink to={storeRedeemPath(ticket.id)}>前往門市核銷（展示）</ButtonLink>}
           </Stack>
         </Card>
       ))}
@@ -56,7 +63,7 @@ function TicketDetailView({ id }: { id: string }) {
             )}
             <RedemptionLocations brand={ticket.brand} stores={ticket.stores} />
             {ticket.status === "unused" && (
-              <ButtonLink to={`/store-redeem?ticket=${encodeURIComponent(ticket.id)}`}>前往門市核銷（展示）</ButtonLink>
+              <ButtonLink to={storeRedeemPath(ticket.id)}>前往門市核銷（展示）</ButtonLink>
             )}
           </Stack>
         </Card>

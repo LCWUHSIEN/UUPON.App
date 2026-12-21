@@ -18,7 +18,6 @@ export function MemberLayout() {
           { to: "/search", text: "折抵搜尋" },
           { to: "/rewards", text: "兌點商城" },
           { to: "/tickets", text: "我的票券" },
-          { to: "/brands", text: "品牌" },
         ]}
       >
         <Outlet />

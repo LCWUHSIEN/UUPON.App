@@ -77,30 +77,34 @@ export function CampaignGenerator() {
       )}
       <Card>
         <Stack>
-          <Field label="品牌">
-            <Select value={form.brandId} placeholder="請選擇" onChange={(e) => set({ brandId: e.target.value })}
-              options={(refs.data?.brands ?? []).map((b) => ({ value: b.id, label: b.name }))} />
-          </Field>
-          <Field label="目標客群">
-            <Select value={form.audienceId} placeholder="不指定" onChange={(e) => set({ audienceId: e.target.value })}
-              options={(refs.data?.audiences ?? []).map((a) => ({ value: a.id, label: a.name }))} />
-          </Field>
+          <Row gap={12}>
+            <Field label="品牌">
+              <Select value={form.brandId} placeholder="請選擇" onChange={(e) => set({ brandId: e.target.value })}
+                options={(refs.data?.brands ?? []).map((b) => ({ value: b.id, label: b.name }))} />
+            </Field>
+            <Field label="目標客群">
+              <Select value={form.audienceId} placeholder="不指定" onChange={(e) => set({ audienceId: e.target.value })}
+                options={(refs.data?.audiences ?? []).map((a) => ({ value: a.id, label: a.name }))} />
+            </Field>
+            <Field label="任務模板">
+              <Select value={form.templateId} placeholder="請選擇" onChange={(e) => set({ templateId: e.target.value })}
+                options={(refs.data?.templates ?? []).map((t) => ({ value: t.id, label: t.name }))} />
+            </Field>
+          </Row>
           <Field label="行銷目標">
             <Input value={form.goal} maxLength={200} onChange={(e) => set({ goal: e.target.value })} />
           </Field>
-          <Field label="任務模板">
-            <Select value={form.templateId} placeholder="請選擇" onChange={(e) => set({ templateId: e.target.value })}
-              options={(refs.data?.templates ?? []).map((t) => ({ value: t.id, label: t.name }))} />
-          </Field>
-          <Field label="開始日">
-            <Input type="date" value={form.startDate} onChange={(e) => set({ startDate: e.target.value })} />
-          </Field>
-          <Field label="結束日">
-            <Input type="date" value={form.endDate} onChange={(e) => set({ endDate: e.target.value })} />
-          </Field>
-          <Field label="預算（點）">
-            <Input type="number" value={form.budget} onChange={(e) => set({ budget: e.target.value })} />
-          </Field>
+          <Row gap={12}>
+            <Field label="開始日">
+              <Input type="date" value={form.startDate} onChange={(e) => set({ startDate: e.target.value })} />
+            </Field>
+            <Field label="結束日">
+              <Input type="date" value={form.endDate} onChange={(e) => set({ endDate: e.target.value })} />
+            </Field>
+            <Field label="預算（點）">
+              <Input type="number" value={form.budget} onChange={(e) => set({ budget: e.target.value })} />
+            </Field>
+          </Row>
           <Field label="限制（選填，例如：獎勵 40 點、名額 20、只在大安店、放首頁）">
             <TextArea value={form.constraints} maxLength={300} onChange={(e) => set({ constraints: e.target.value })} />
           </Field>

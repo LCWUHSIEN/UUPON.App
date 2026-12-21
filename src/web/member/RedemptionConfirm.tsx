@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import type { RedemptionItem, RedemptionRequest, RedemptionResult } from "../../shared/redemption";
+import { pointsShortfall, type RedemptionItem, type RedemptionRequest, type RedemptionResult } from "../../shared/redemption";
 import { api, ApiError } from "../api";
-import { Alert, Button, ButtonLink, Card, Muted, Stack } from "../ui";
+import { Alert, Button, ButtonLink, Card, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 import { RedemptionLocations } from "./RedemptionCatalog";
 
@@ -49,9 +49,11 @@ function ConfirmItem({ id }: { id: string }) {
   const [working, setWorking] = useState(false);
   const item = quote.data?.item;
   const needFreshQuote = awaitingQuote && quote.data === previousQuote.current;
+  // 已保存的原兌換請求一律可以重試；新的兌換在點數不夠時先擋下，不必等伺服器回覆
+  const shortfall = !pending && item && quote.data ? pointsShortfall(item.pointCost, quote.data.balance) : 0;
 
   async function confirm() {
-    if (sending.current || (!pending && (needFreshQuote || quote.error))) return;
+    if (sending.current || (!pending && (needFreshQuote || quote.error || shortfall > 0))) return;
     const request = pending ?? (item && { itemId: id, requestId: crypto.randomUUID(), expectedPoints: item.pointCost });
     if (!request) return;
     try {
@@ -111,7 +113,13 @@ function ConfirmItem({ id }: { id: string }) {
             {item && <RedemptionLocations brand={item.brand} stores={item.stores} />}
             {item?.expiresOn && <p>票券有效至 {item.expiresOn}（含當日）</p>}
             {pending && <Muted>原兌換請求已保存於此分頁。</Muted>}
-            <Button variant="primary" disabled={working || !initial.storageAvailable || (!pending && (needFreshQuote || Boolean(quote.error)))} onClick={confirm}>
+            {shortfall > 0 && (
+              <Row>
+                <strong>還差 {shortfall} 點</strong>
+                <Link to="/tasks">去做任務賺點數</Link>
+              </Row>
+            )}
+            <Button variant="primary" disabled={working || !initial.storageAvailable || shortfall > 0 || (!pending && (needFreshQuote || Boolean(quote.error)))} onClick={confirm}>
               {working ? "兌換處理中…" : pending ? "重試原兌換請求" : "確認兌換"}
             </Button>
           </Stack>

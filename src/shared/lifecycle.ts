@@ -46,6 +46,11 @@ export function applyAction(from: StoredStatus, action: CampaignAction): ActionR
   return { ok: true, status: to };
 }
 
+/** 活動曾經發布過（發布中、已結束或已下架）。之後才會有參與、驗證與發點紀錄。 */
+export function hasBeenPublished(status: StoredStatus): boolean {
+  return status === "published" || status === "taken-down";
+}
+
 export function canEdit(status: StoredStatus): boolean {
   return status === "draft" || status === "pending";
 }

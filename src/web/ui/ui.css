@@ -44,16 +44,21 @@ p { margin: 0 0 8px; }
 .ui-input { border: 1px solid var(--c-border); border-radius: 8px; padding: 8px 10px; font: inherit; background: #fff; width: 100%; }
 textarea.ui-input { min-height: 72px; }
 
-.ui-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; border: 1px solid currentColor; }
+.ui-badge { display: inline-block; white-space: nowrap; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; border: 1px solid currentColor; }
 .ui-badge--neutral { color: var(--c-muted); }
 .ui-badge--ok { color: var(--c-ok); }
 .ui-badge--warn { color: var(--c-warn); }
 .ui-badge--danger { color: var(--c-danger); }
 .ui-badge--primary { color: var(--c-primary); }
 
-.ui-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+/* 標籤一律換行顯示，不會被切掉，也不必猜要不要往右滑 */
+.ui-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .ui-chip { border: 1px solid var(--c-border); background: var(--c-surface); border-radius: 999px; padding: 6px 12px;
   font: inherit; cursor: pointer; white-space: nowrap; }
+.ui-check-chip { position: relative; display: inline-flex; align-items: center; }
+.ui-check-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ui-check-chip:has(input:focus-visible) { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+.ui-check-chip:has(input:checked),
 .ui-chip[aria-pressed="true"] { background: var(--c-primary); color: var(--c-primary-text); border-color: var(--c-primary); }
 
 .ui-alert { border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; }
@@ -61,6 +66,7 @@ textarea.ui-input { min-height: 72px; }
 .ui-alert--warn { background: #fff4d6; color: var(--c-warn); }
 .ui-alert--ok { background: #e6f4ec; color: var(--c-ok); }
 
+.ui-table-wrap { overflow-x: auto; }
 .ui-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .ui-table th, .ui-table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--c-border); vertical-align: top; }
 .ui-table th { color: var(--c-muted); font-weight: 500; }
@@ -85,6 +91,6 @@ textarea.ui-input { min-height: 72px; }
 .ui-tabbar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 440px;
   display: flex; background: var(--c-surface); border-top: 1px solid var(--c-border); padding: 10px 4px;
   font-size: clamp(0.75rem, 3.6vw, 1rem); }
-/* 六個項目平分寬度，窄螢幕時字縮小，不會被切掉 */
+/* 項目平分寬度，窄螢幕時字縮小，不會被切掉 */
 .ui-tabbar a { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; text-decoration: none; color: var(--c-muted); }
 .ui-tabbar a.active { color: var(--c-primary); font-weight: 600; }

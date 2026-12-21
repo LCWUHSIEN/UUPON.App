@@ -6,6 +6,7 @@ import {
   actionsRequiringReason,
   availableActions,
   canEditAs,
+  hasBeenPublished,
   type CampaignAction,
 } from "../../shared/lifecycle";
 import { getTaskTemplate, type TemplateField } from "../../shared/templates";
@@ -102,6 +103,8 @@ export function CampaignEditor() {
   const [draft, setDraft] = useState<CampaignDraft>(emptyDraft);
   const [dirty, setDirty] = useState(false);
   const [reason, setReason] = useState("");
+  /** 按下退回、取消或下架後，等待填寫原因的動作 */
+  const [askingReason, setAskingReason] = useState<CampaignAction | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "danger"; text: string; items?: string[] } | null>(null);
 
   useEffect(() => {
@@ -159,6 +162,7 @@ export function CampaignEditor() {
       setDetail(updated);
       setDraft(toDraft(updated.campaign));
       setReason("");
+      setAskingReason(null);
       setMessage({ tone: "ok", text: `已${actionLabels[action]}` });
     } catch (e) {
       fail(e);
@@ -292,19 +296,30 @@ export function CampaignEditor() {
             {actions.length > 0 && (
               <>
                 <h2>操作（{op.name}）</h2>
-                {actions.some((a) => actionsRequiringReason.includes(a)) && (
-                  <Field label="原因（退回、取消、下架時必填）">
-                    <Input value={reason} onChange={(e) => setReason(e.target.value)} />
-                  </Field>
-                )}
                 {dirty && <Muted>請先儲存修改，再進行操作。</Muted>}
-                <Row>
-                  {actions.map((a) => (
-                    <Button key={a} variant={actionVariant[a]} disabled={dirty} onClick={() => run(a)}>
-                      {actionLabels[a]}
-                    </Button>
-                  ))}
-                </Row>
+                {askingReason ? (
+                  <Stack>
+                    <Field label={`${actionLabels[askingReason]}原因`}>
+                      <Input value={reason} autoFocus onChange={(e) => setReason(e.target.value)} />
+                    </Field>
+                    <Row>
+                      <Button variant={actionVariant[askingReason]} disabled={dirty || reason.trim() === ""}
+                        onClick={() => run(askingReason)}>
+                        確認{actionLabels[askingReason]}
+                      </Button>
+                      <Button onClick={() => { setAskingReason(null); setReason(""); }}>返回</Button>
+                    </Row>
+                  </Stack>
+                ) : (
+                  <Row>
+                    {actions.map((a) => (
+                      <Button key={a} variant={actionVariant[a]} disabled={dirty}
+                        onClick={() => (actionsRequiringReason.includes(a) ? setAskingReason(a) : run(a))}>
+                        {actionLabels[a]}
+                      </Button>
+                    ))}
+                  </Row>
+                )}
               </>
             )}
           </Stack>
@@ -314,7 +329,8 @@ export function CampaignEditor() {
       {detail && (
         <Card>
           <h2>活動紀錄</h2>
-          <Table head={["時間", "操作者", "動作", "說明"]}>
+          <Muted>紀錄的是操作當下的實際時間，不是展示時間。</Muted>
+          <Table head={["時間（實際時間）", "操作者", "動作", "說明"]}>
             {detail.log.map((l, i) => (
               <tr key={i}>
                 <td>{l.at.replace("T", " ")}</td>
@@ -326,10 +342,11 @@ export function CampaignEditor() {
           </Table>
         </Card>
       )}
-      {detail && getTaskTemplate(detail.campaign.templateId)?.survey && (
+      {/* 問卷摘要、驗證與發點紀錄要等會員參與後才有內容，草稿和待審核時不顯示 */}
+      {detail && hasBeenPublished(detail.campaign.status) && getTaskTemplate(detail.campaign.templateId)?.survey && (
         <SurveySummary key={`survey-${detail.campaign.id}`} campaignId={detail.campaign.id} />
       )}
-      {detail && <TaskRecords key={detail.campaign.id} campaignId={detail.campaign.id}
+      {detail && hasBeenPublished(detail.campaign.status) && <TaskRecords key={detail.campaign.id} campaignId={detail.campaign.id}
         isPurchase={Boolean(getTaskTemplate(detail.campaign.templateId)?.purchase)} />}
     </Stack>
   );

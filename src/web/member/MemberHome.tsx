@@ -3,9 +3,10 @@ import { Link } from "react-router-dom";
 import { placements } from "../../shared/campaign";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api, type Category, type MemberCampaign } from "../api";
-import { Alert, Chips, Muted, Stack } from "../ui";
+import { Alert, Card, Chips, Muted, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
+import { PointsBalance } from "./PointsBalance";
 import { RedemptionCard } from "./RedemptionCatalog";
 
 export function MemberHome() {
@@ -20,7 +21,7 @@ export function MemberHome() {
   return (
     <Stack gap={16}>
       <h1>UUPON</h1>
-      {home.data && <Link to="/points">點數餘額 {home.data.balance} 點</Link>}
+      {home.data && <PointsBalance balance={home.data.balance} />}
       <Chips
         label="品牌類別"
         value={category}
@@ -31,7 +32,11 @@ export function MemberHome() {
         <Stack>
           <h2 id="featured-title">{placements["home-featured"]}</h2>
           {home.error && <Alert tone="danger">{home.error}</Alert>}
-          {home.data && featured.length === 0 && <Muted>目前沒有精選活動。</Muted>}
+          {home.data && featured.length === 0 && (
+            <Muted>
+              目前沒有精選活動。示範活動目前還是草稿，到 <Link to="/admin">點鑽管理端</Link> 送審並核准並發布後，就會出現在這裡。
+            </Muted>
+          )}
           {featured.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}
         </Stack>
       </section>
@@ -42,9 +47,13 @@ export function MemberHome() {
           {home.data?.featuredRedemptionItems.map((item) => <RedemptionCard key={item.id} item={item} />)}
         </Stack>
       </section>
-      <Muted>
-        更多活動請到 <Link to="/tasks">任務中心</Link>，或從 <Link to="/brands">品牌目錄</Link> 找商家。
-      </Muted>
+      <Card to="/brands">
+        <Stack gap={4}>
+          <h2>品牌目錄</h2>
+          <Muted>依類別找商家、門市與營業時間。</Muted>
+        </Stack>
+      </Card>
+      <Muted>更多活動請到 <Link to="/tasks">任務中心</Link>。</Muted>
     </Stack>
   );
 }
