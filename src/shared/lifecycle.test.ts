@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, availableActions, canEdit, canEditAs, displayStatus, isVisibleToMembers, type StoredStatus } from "./lifecycle";
+import { applyAction, availableActions, canEdit, canEditAs, canRequestAutoPublish, displayStatus, isVisibleToMembers, type StoredStatus } from "./lifecycle";
 
 describe("活動狀態轉換", () => {
   it.each([
@@ -64,5 +64,12 @@ describe("角色可以做的事", () => {
     expect(availableActions("pending", "reviewer")).toEqual(["approve-and-publish", "return", "cancel"]);
     expect(availableActions("published", "staff")).toEqual(["take-down"]);
     expect(availableActions("taken-down", "reviewer")).toEqual([]);
+  });
+});
+
+describe("自動發布的權限", () => {
+  it("只有審核者可以要求自動發布，點鑽人員不行", () => {
+    expect(canRequestAutoPublish("reviewer")).toBe(true);
+    expect(canRequestAutoPublish("staff")).toBe(false);
   });
 });

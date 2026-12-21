@@ -1699,7 +1699,7 @@ describe("門市核銷票券（#4）", () => {
 describe("AI 產生活動草稿與自動發布（#10）", () => {
   const brief = {
     actor: "小美", brandId: "brand-cloudbean", audienceId: "audience-office", goal: "推廣冬季新品",
-    startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
+    startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false, role: "reviewer",
   };
   const generate = (overrides: Record<string, unknown> = {}) => call("POST", "/api/admin/campaign-draft", { ...brief, ...overrides });
   const campaignCount = () => (db.prepare("SELECT count(*) AS n FROM campaigns").get() as { n: number }).n;
@@ -1770,6 +1770,25 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
     expect(log.map((l) => l.action)).toEqual(["create", "ai-draft", "submit", "approve-and-publish"]);
     expect(log.at(-1)).toMatchObject({ actor: "系統（自動發布）", detail: expect.stringContaining("自動發布") });
     expect((await act(body.campaign.id, "take-down", "測試下架")).status).toBe(200);
+  });
+
+  it("只有審核者可以要求自動發布：點鑽人員要求時回 403，不建立活動", async () => {
+    const before = campaignCount();
+    const res = await generate({ role: "staff", autoPublish: true });
+    expect(res.status).toBe(403);
+    expect(campaignCount()).toBe(before);
+  });
+
+  it("點鑽人員不要求自動發布時可以產生草稿；未帶角色時視為點鑽人員", async () => {
+    expect((await generate({ role: "staff" })).body.campaign.status).toBe("draft");
+    const { role: _omit, ...withoutRole } = brief;
+    expect((await call("POST", "/api/admin/campaign-draft", { ...withoutRole, autoPublish: true })).status).toBe(403);
+  });
+
+  it("自動發布的紀錄寫明是哪位審核者要求的", async () => {
+    const { body } = await generate({ autoPublish: true, actor: "阿明" });
+    const log = (await call("GET", `/api/admin/campaigns/${body.campaign.id}`)).body.log as { actor: string; detail: string }[];
+    expect(log.at(-1)).toMatchObject({ actor: "系統（自動發布）", detail: expect.stringContaining("審核者阿明") });
   });
 
   it("需求缺漏、格式錯誤或參照不存在時回 422，不建立活動", async () => {
