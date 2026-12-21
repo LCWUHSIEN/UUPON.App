@@ -6,7 +6,9 @@ import { MAX_SURVEY_QUESTIONS } from "./templates";
 export const surveySubmissionSchema = z.strictObject({
   answers: z.array(z.strictObject({
     questionIndex: z.number().int().min(0).max(MAX_SURVEY_QUESTIONS - 1),
-    optionId: z.string().trim().min(1).max(32),
+    // 選擇題填 optionId，開放式題目填 text；題型與字數由任務模板檢查
+    optionId: z.string().trim().min(1).max(32).optional(),
+    text: z.string().max(1000).optional(),
   })).max(MAX_SURVEY_QUESTIONS),
 });
 
@@ -105,3 +107,11 @@ export const interestsSchema = z.object({
 
 /** AI 輸出的任務排序：任務編號的清單；不符合這個格式就視為 AI 失敗 */
 export const taskRankingSchema = z.array(z.string().min(1)).max(100);
+
+/** AI 輸出的問卷摘要；不符合這個格式就視為 AI 失敗。引用的回覆另由 acceptSummary 檢查 */
+export const surveySummarySchema = z.strictObject({
+  points: z.array(z.strictObject({
+    title: z.string().trim().min(1).max(60),
+    responseIds: z.array(z.string().min(1)).max(200),
+  })).max(10),
+});

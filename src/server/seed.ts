@@ -1,4 +1,5 @@
 import type { Db } from "./db";
+import { TASK_GRANT_SOURCE } from "../shared/points";
 import { DEMO_MEMBER_ID } from "./members";
 import { wallClock } from "./settings";
 
@@ -108,6 +109,8 @@ export function seedDemo(db: Db): void {
     linkStore.run(purchaseId, "store-cloudbean-xinyi");
     log.run(purchaseId, now, "示範資料", "create", "由 seed 建立");
 
+    seedAutumnSurvey(db, now);
+
     const otherMember = "demo-pos-other";
     db.prepare("INSERT INTO members (id) VALUES (?)").run(otherMember);
     const pos = db.prepare(
@@ -123,4 +126,63 @@ export function seedDemo(db: Db): void {
     pos.run("demo-pos-voided", DEMO_MEMBER_ID, brandId, xinyi, 180, "2026-12-20T09:10", "voided");
     pos.run("demo-pos-refunded", DEMO_MEMBER_ID, brandId, xinyi, 180, "2026-12-20T09:15", "refunded");
   })();
+}
+
+/** 已結束的雲豆咖啡問卷：18 位模擬會員的去識別化回覆，供問卷摘要與原文回查（#9）示範 */
+const autumnReplies: [choice: string, text: string][] = [
+  ["我會想試試看", "楓糖拿鐵太甜了，希望可以選半糖。"],
+  ["我會想試試看", "很喜歡桂花烏龍拿鐵的香氣，希望延長供應。"],
+  ["我想再了解", "一杯 150 元有點貴，希望會員有優惠。"],
+  ["我會想試試看", "希望秋季飲品也能換成燕麥奶。"],
+  ["我想再了解", "早上排隊等了快十分鐘，外帶可以再快一點。"],
+  ["我會想試試看", "甜度剛好，栗子風味很香。"],
+  ["我會想試試看", "有新品可以打 0912-345-678 通知我。"],
+  ["我想再了解", "價格比連鎖店高，但品質不錯。"],
+  ["我會想試試看", "黑糖燕麥拿鐵太甜，燕麥奶的味道很好。"],
+  ["目前沒有興趣", "希望能用紙吸管或鼓勵自備杯。"],
+  ["我會想試試看", "南瓜拿鐵很好喝，明年還想再喝。"],
+  ["目前沒有興趣", "假日人很多，等飲料等很久。"],
+  ["我會想試試看", "糖漿可以少一點，喝完有點膩。"],
+  ["我會想試試看", "希望有豆奶或其他植物奶。"],
+  ["我想再了解", "杯套很好看，但希望改成環保材質。"],
+  ["我會想試試看", "店員很親切，服務很好。"],
+  ["目前沒有興趣", "如果有買一送一的優惠會更常來。"],
+  ["我想再了解", "飲料搭配點心可以便宜一點嗎？"],
+];
+
+function seedAutumnSurvey(db: Db, now: string) {
+  const id = "campaign-cloudbean-autumn-survey";
+  const questions = ["你會想再喝到秋季限定飲品嗎？", "你對這次的秋季飲品有什麼想法？"];
+  const reward = 20;
+  db.prepare(
+    `INSERT INTO campaigns (id, status, name, brand_id, template_id, template_fields, copy, start_date, end_date,
+       reward, quota, budget, placement, created_at, updated_at)
+     VALUES (?, 'published', ?, 'brand-cloudbean', 'survey', ?, ?, '2026-10-01', '2026-11-30', ?, 100, 2000, 'task-center-top', ?, ?)`,
+  ).run(id, "雲豆咖啡秋季飲品回饋問卷",
+    JSON.stringify({ questions: [questions[0]], openQuestions: [questions[1]] }),
+    "分享你對秋季飲品的想法，完成送 20 點", reward, now, now);
+  db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, 'store-cloudbean-xinyi')").run(id);
+  db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, '示範資料', 'approve-and-publish', '由 seed 建立')")
+    .run(id, now);
+
+  const member = db.prepare("INSERT INTO members (id) VALUES (?)");
+  const response = db.prepare("INSERT INTO survey_responses (id, campaign_id, questions, answers, at) VALUES (?, ?, ?, ?, ?)");
+  const verification = db.prepare(
+    `INSERT INTO task_verifications (member_id, campaign_id, template_id, result, reason, response_id, display_time, at)
+     VALUES (?, ?, 'survey', 'passed', NULL, ?, ?, ?)`,
+  );
+  const grant = db.prepare(
+    `INSERT INTO point_transactions (id, member_id, campaign_id, verification_id, source_kind, source_id, delta, at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  autumnReplies.forEach(([choice, text], i) => {
+    const n = String(i + 1).padStart(2, "0");
+    const memberId = `demo-survey-member-${n}`;
+    const responseId = `demo-autumn-response-${n}`;
+    member.run(memberId);
+    response.run(responseId, id, JSON.stringify(questions), JSON.stringify([choice, text]), now);
+    const { lastInsertRowid } = verification.run(memberId, id, responseId, `2026-11-${n}T12:00`, now);
+    grant.run(`demo-autumn-grant-${n}`, memberId, id, lastInsertRowid, TASK_GRANT_SOURCE,
+      `verification:${lastInsertRowid}`, reward, now);
+  });
 }

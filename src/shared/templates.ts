@@ -7,14 +7,18 @@ export interface TemplateField {
   kind: "lines" | "number";
 }
 
+/** 選擇題填 optionId，開放式題目填 text */
 export interface SurveyAnswer {
   questionIndex: number;
-  optionId: string;
+  optionId?: string;
+  text?: string;
 }
 
 export interface SurveyQuestion {
   index: number;
+  kind: "choice" | "text";
   text: string;
+  /** 開放式題目沒有選項 */
   options: readonly { value: string; label: string }[];
 }
 
@@ -46,17 +50,39 @@ export interface TaskTemplate {
 }
 
 export const MAX_SURVEY_QUESTIONS = 10;
+/** 開放式題目每題的字數上限 */
+export const SURVEY_TEXT_MAX = 200;
 const surveyOptions = [
   { value: "interested", label: "我會想試試看" },
   { value: "unsure", label: "我想再了解" },
   { value: "not-interested", label: "目前沒有興趣" },
 ] as const;
 
-function surveyQuestions(fields: Record<string, unknown>): string[] {
-  const raw: unknown[] = Array.isArray(fields.questions) ? fields.questions : [];
-  return raw.filter((question): question is string => typeof question === "string")
-    .map((question) => question.trim())
+function lines(value: unknown): string[] {
+  const raw: unknown[] = Array.isArray(value) ? value : [];
+  return raw.filter((line): line is string => typeof line === "string")
+    .map((line) => line.trim())
     .filter(Boolean);
+}
+
+/** 選擇題在前、開放式題目在後，題號依這個順序 */
+function surveyQuestions(fields: Record<string, unknown>): SurveyQuestion[] {
+  return [
+    ...lines(fields.questions).map((text) => ({ kind: "choice" as const, text, options: surveyOptions })),
+    ...lines(fields.openQuestions).map((text) => ({ kind: "text" as const, text, options: [] })),
+  ].map((question, index) => ({ index, ...question }));
+}
+
+/** 回傳要保存的答案文字；答案不符合題型就回傳 null */
+function answerText(question: SurveyQuestion, answer: SurveyAnswer | undefined): string | null {
+  if (!answer) return null;
+  if (question.kind === "choice") {
+    if (answer.text !== undefined) return null;
+    return surveyOptions.find(({ value }) => value === answer.optionId)?.label ?? null;
+  }
+  if (answer.optionId !== undefined) return null;
+  const text = answer.text?.trim() ?? "";
+  return text.length > 0 && text.length <= SURVEY_TEXT_MAX ? text : null;
 }
 
 const survey: TaskTemplate = {
@@ -65,27 +91,32 @@ const survey: TaskTemplate = {
   maxDays: 90,
   minReward: 1,
   maxReward: 200,
-  fields: [{ key: "questions", label: `問卷題目（一行一題，最多 ${MAX_SURVEY_QUESTIONS} 題）`, kind: "lines" }],
+  fields: [
+    { key: "questions", label: `選擇題（一行一題；選擇題與開放式題目合計最多 ${MAX_SURVEY_QUESTIONS} 題）`, kind: "lines" },
+    { key: "openQuestions", label: `開放式題目（一行一題，會員自由填寫，每題最多 ${SURVEY_TEXT_MAX} 字，可留空）`, kind: "lines" },
+  ],
   checkFields(fields) {
     const questions = surveyQuestions(fields);
     if (questions.length === 0) return ["品牌問卷至少要有 1 題"];
     if (questions.length > MAX_SURVEY_QUESTIONS) return [`品牌問卷最多 ${MAX_SURVEY_QUESTIONS} 題`];
     return [];
   },
-  requirement: () => "每題選擇一個模擬答案。",
+  requirement: (fields) => surveyQuestions(fields).some(({ kind }) => kind === "text")
+    ? `選擇題每題選擇一個模擬答案，開放式題目填寫簡短意見（每題最多 ${SURVEY_TEXT_MAX} 字，請勿填寫姓名、電話等個人資料）。`
+    : "每題選擇一個模擬答案。",
   survey: {
-    questions: (fields) => surveyQuestions(fields).map((text, index) => ({ index, text, options: surveyOptions })),
+    questions: surveyQuestions,
     verify(fields, answers) {
       const questions = surveyQuestions(fields);
       if (questions.length === 0 || questions.length > MAX_SURVEY_QUESTIONS || answers.length !== questions.length) return null;
-      const byQuestion = new Map(answers.map(({ questionIndex, optionId }) => [questionIndex, optionId]));
-      const labels: string[] = [];
-      for (const index of questions.keys()) {
-        const option = surveyOptions.find(({ value }) => value === byQuestion.get(index));
-        if (!option) return null;
-        labels.push(option.label);
+      const byQuestion = new Map(answers.map((answer) => [answer.questionIndex, answer]));
+      const texts: string[] = [];
+      for (const question of questions) {
+        const text = answerText(question, byQuestion.get(question.index));
+        if (text === null) return null;
+        texts.push(text);
       }
-      return { questions, answers: labels };
+      return { questions: questions.map(({ text }) => text), answers: texts };
     },
   },
 };
