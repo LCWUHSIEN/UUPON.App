@@ -33,7 +33,9 @@ export interface SurveySummary {
 
 export const MASKED = "[已遮蔽]";
 const email = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
-const digitRun = /\d[\d\s()-]*\d/g;
+// 半形與全形數字；分隔可以是空白、-、.、括號（含全形），開頭可以是區碼的左括號
+const digitRun = /[(（]?[0-9０-９][0-9０-９\s().\-（）]*[0-9０-９]/g;
+const digit = /[0-9０-９]/g;
 /** 這麼多位數以上的數字串視為電話或證號 */
 const MIN_ID_DIGITS = 8;
 
@@ -41,7 +43,7 @@ const MIN_ID_DIGITS = 8;
 export function maskPersonalData(text: string): string {
   return text
     .replace(email, MASKED)
-    .replace(digitRun, (run) => (run.replace(/\D/g, "").length >= MIN_ID_DIGITS ? MASKED : run));
+    .replace(digitRun, (run) => ((run.match(digit)?.length ?? 0) >= MIN_ID_DIGITS ? MASKED : run));
 }
 
 /**

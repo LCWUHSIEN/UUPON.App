@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Db } from "./db";
 import { TASK_GRANT_SOURCE } from "../shared/points";
 import { DEMO_MEMBER_ID } from "./members";
@@ -178,7 +179,8 @@ function seedAutumnSurvey(db: Db, now: string) {
   autumnReplies.forEach(([choice, text], i) => {
     const n = String(i + 1).padStart(2, "0");
     const memberId = `demo-survey-member-${n}`;
-    const responseId = `demo-autumn-response-${n}`;
+    // 回覆編號不能透露是哪位會員或第幾筆：用答案內容雜湊成固定但無關的編號
+    const responseId = `demo-response-${createHash("sha256").update(text).digest("hex").slice(0, 12)}`;
     member.run(memberId);
     response.run(responseId, id, JSON.stringify(questions), JSON.stringify([choice, text]), now);
     const { lastInsertRowid } = verification.run(memberId, id, responseId, `2026-11-${n}T12:00`, now);

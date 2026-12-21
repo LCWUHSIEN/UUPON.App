@@ -6,7 +6,8 @@ import { MAX_SURVEY_QUESTIONS } from "./templates";
 export const surveySubmissionSchema = z.strictObject({
   answers: z.array(z.strictObject({
     questionIndex: z.number().int().min(0).max(MAX_SURVEY_QUESTIONS - 1),
-    // 選擇題填 optionId，開放式題目填 text；題型與字數由任務模板檢查
+    // 選擇題填 optionId，開放式題目填 text。這裡只擋明顯過大的輸入；題型與字數上限（SURVEY_TEXT_MAX）
+    // 由任務模板檢查，未通過會留下「未通過」的驗證紀錄並回傳友善的訊息。
     optionId: z.string().trim().min(1).max(32).optional(),
     text: z.string().max(1000).optional(),
   })).max(MAX_SURVEY_QUESTIONS),

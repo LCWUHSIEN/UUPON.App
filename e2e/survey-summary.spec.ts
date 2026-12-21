@@ -42,7 +42,7 @@ test("摘要失敗時提示，點鑽人員仍能查看全部問卷原文", async
   await expect(page.getByTestId("survey-summary")).toContainText("摘要暫時無法產生，請直接查看下方的問卷原文。");
   await expect(page.getByTestId("survey-summary").locator("[data-testid^=summary-point-]")).toHaveCount(0);
   await expect(page.getByTestId("survey-responses").getByTestId(/^survey-response-/)).toHaveCount(18);
-  await expect(page.getByTestId("survey-response-1")).toContainText("楓糖拿鐵太甜了");
+  await expect(page.getByTestId("survey-responses")).toContainText("楓糖拿鐵太甜了，希望可以選半糖。");
   await page.screenshot({ path: evidence("mvp-09/2-summary-failed-originals.png"), fullPage: true });
 });
 
@@ -60,7 +60,7 @@ test("會員填寫開放式題目，點鑽人員在同一活動看到去識別�
   }
 
   await page.goto(`/tasks/${id}`);
-  await expect(page.getByText("請勿填寫姓名、電話、Email 等個人資料")).toBeVisible();
+  await expect(page.getByText(/完成條件：.*請勿填寫姓名、電話、Email 等個人資料/)).toBeVisible();
   await page.getByLabel("你想試喝冬季新品嗎？").selectOption({ label: "我會想試試看" });
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("alert")).toContainText("開放式題目請填寫 1–200 字");

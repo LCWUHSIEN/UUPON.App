@@ -4,7 +4,9 @@ import { acceptSummary, maskPersonalData, tallyChoices } from "./survey-summary"
 describe("問卷原文的去識別化", () => {
   it.each([
     ["有活動請打 0912-345-678 通知我", "有活動請打 [已遮蔽] 通知我"],
-    ["家裡電話 (02)2345 6789", "家裡電話 ([已遮蔽]"],
+    ["家裡電話 (02)2345 6789", "家裡電話 [已遮蔽]"],
+    ["手機 0912.345.678", "手機 [已遮蔽]"],
+    ["全形 ０９１２３４５６７８ 也要遮", "全形 [已遮蔽] 也要遮"],
     ["寄到 coffee.lover@example.com 謝謝", "寄到 [已遮蔽] 謝謝"],
   ])("遮蔽電話與 Email：%s", (text, masked) => {
     expect(maskPersonalData(text)).toBe(masked);

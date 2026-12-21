@@ -114,7 +114,7 @@ describe("品牌問卷的開放式題目", () => {
   });
 
   it("完成條件提醒會員不要填寫個人資料", () => {
-    expect(template.requirement(fields)).toContain("請勿填寫姓名、電話等個人資料");
+    expect(template.requirement(fields)).toContain("請勿填寫姓名、電話、Email 等個人資料");
     expect(template.requirement({ questions: ["只有選擇題"] })).toBe("每題選擇一個模擬答案。");
   });
 });

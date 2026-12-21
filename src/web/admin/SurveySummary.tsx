@@ -59,9 +59,9 @@ export function SurveySummary({ campaignId }: { campaignId: string }) {
               ))}
               {summary.data.points.length === 0 ? <Muted>目前沒有可摘要的文字回覆。</Muted> : (
                 <Stack gap={8}>
-                  <h3>重點</h3>
+                  <h3>摘要重點</h3>
                   {summary.data.points.map(({ title, responseIds }, i) => (
-                    <Card key={title} testId={`summary-point-${i + 1}`}>
+                    <Card key={i} testId={`summary-point-${i + 1}`}>
                       <Stack gap={8}>
                         <Row>
                           <strong>{title}</strong>

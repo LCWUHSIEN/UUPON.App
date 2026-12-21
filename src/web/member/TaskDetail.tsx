@@ -58,9 +58,6 @@ function MemberTask({ id }: { id: string }) {
             <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
               <Fieldset legend="品牌問卷（模擬）" disabled={pending}>
                 <Stack>
-                  {data.questions.some(({ kind }) => kind === "text") && (
-                    <Muted>開放式題目請填寫簡短意見，請勿填寫姓名、電話、Email 等個人資料。</Muted>
-                  )}
                   {data.questions.map(({ index, kind, text, options }) => (
                     <Field key={index} label={text}>
                       {kind === "text" ? (

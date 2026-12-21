@@ -18,14 +18,15 @@ function surveyCampaign(db: Db, campaignId: string) {
 }
 
 /**
- * 去識別化的回覆：只取這個活動通過驗證的回覆，依驗證順序編號。
+ * 去識別化的回覆：只取這個活動通過驗證的回覆（通過驗證與發點在同一筆交易完成，所以等於已成功發點）。
  * 只投影回覆編號、題目與答案，不帶會員、驗證編號與時間；答案再遮蔽像電話、Email 的內容。
+ * 依回覆編號（隨機的 UUID）排序，不依驗證順序：否則「回覆 #3」就是任務驗證紀錄裡第 3 筆通過的會員。
  */
 function responseViews(db: Db, campaignId: string): SurveyResponseView[] {
   const rows = db.prepare(
     `SELECT r.id, r.questions, r.answers FROM survey_responses r
      JOIN task_verifications v ON v.response_id = r.id AND v.result = 'passed'
-     WHERE r.campaign_id = ? ORDER BY v.id`,
+     WHERE r.campaign_id = ? ORDER BY r.id`,
   ).all(campaignId) as { id: string; questions: string; answers: string }[];
   return rows.map((row, i) => {
     const questions = JSON.parse(row.questions) as string[];

@@ -1510,6 +1510,16 @@ describe("問卷摘要與原文回查（#9）", () => {
       .toEqual(["你會想再喝到秋季限定飲品嗎？", "你對這次的秋季飲品有什麼想法？"]);
   });
 
+  it("回覆的編號與順序不跟著驗證紀錄的順序，無法用「第幾筆通過」對回會員", async () => {
+    const texts = (await responses(autumn)).body.responses
+      .map((r: { answers: { answer: string }[] }) => r.answers[1].answer);
+    const verificationOrder = (await call("GET", `/api/admin/campaigns/${autumn}/task-records`)).body.verifications
+      .map((v: { id: number }) => v.id);
+    expect(verificationOrder).toHaveLength(18);
+    expect(texts[0]).not.toBe("楓糖拿鐵太甜了，希望可以選半糖。"); // 示範資料第一位會員的回覆
+    expect(JSON.stringify((await responses(autumn)).body)).not.toMatch(/member|-0[1-9]\b/);
+  });
+
   it("會員填寫開放式題目後，點鑽人員可以在同一活動看到原文", async () => {
     const id = await createDraft({ templateFields: { questions: ["你想試喝冬季新品嗎？"], openQuestions: ["你對冬季新品有什麼建議？"] } });
     await act(id, "submit");
@@ -1560,8 +1570,18 @@ describe("問卷摘要與原文回查（#9）", () => {
     expect((await responses(autumn)).body.responses).toHaveLength(18);
   });
 
+  it("AI 引用別的活動的回覆時視為摘要失敗", async () => {
+    const bakery = "campaign-wheatfield-demo";
+    const answers = [{ questionIndex: 0, optionId: "interested" }];
+    expect((await call("POST", `/api/member/tasks/${bakery}/survey`, { answers })).status).toBe(201);
+    const [other] = (await responses(bakery)).body.responses;
+    app = createApp(db, undefined, { surveySummary: { name: "test", simulated: true,
+      summarize: async () => ({ points: [{ title: "烘焙意見", responseIds: [other.id] }] }) } });
+    expect((await summary(autumn)).status).toBe(503);
+  });
+
   it.each([
-    ["引用別的活動的回覆", async () => ({ points: [{ title: "不存在", responseIds: ["other-campaign-response"] }] })],
+    ["引用不存在的回覆", async () => ({ points: [{ title: "不存在", responseIds: ["no-such-response"] }] })],
     ["格式不符", async () => ({ points: "很多人覺得太甜" })],
     ["供應商出錯", async () => { throw new Error("timeout"); }],
   ])("AI %s 時視為摘要失敗", async (_, summarize) => {

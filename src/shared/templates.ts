@@ -102,7 +102,7 @@ const survey: TaskTemplate = {
     return [];
   },
   requirement: (fields) => surveyQuestions(fields).some(({ kind }) => kind === "text")
-    ? `選擇題每題選擇一個模擬答案，開放式題目填寫簡短意見（每題最多 ${SURVEY_TEXT_MAX} 字，請勿填寫姓名、電話等個人資料）。`
+    ? `選擇題每題選擇一個模擬答案，開放式題目填寫簡短意見（每題最多 ${SURVEY_TEXT_MAX} 字，請勿填寫姓名、電話、Email 等個人資料）。`
     : "每題選擇一個模擬答案。",
   survey: {
     questions: surveyQuestions,

@@ -45,8 +45,8 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
   await expect(page.getByRole("heading", { name: "發點紀錄" })).toBeVisible();
   await expect(page.getByRole("row", { name: /demo-member.*\+50 點/ })).toHaveCount(1);
   // 驗證與發點紀錄不帶問卷答案；答案只出現在獨立的「問卷原文（去識別化）」區塊（#9）
-  for (const heading of ["任務驗證紀錄", "發點紀錄"]) {
-    await expect(page.locator(".ui-card", { has: page.getByRole("heading", { name: heading }) })).not.toContainText("我會想試試看");
+  for (const records of ["task-verifications", "task-grants"]) {
+    await expect(page.getByTestId(records)).not.toContainText("我會想試試看");
   }
   await expect(page.getByTestId("survey-responses")).not.toContainText("demo-member");
   await page.screenshot({ path: evidence("mvp-02/3-admin-records.png"), fullPage: true });
