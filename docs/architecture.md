@@ -161,3 +161,20 @@ ADR 是「架構決定紀錄」，放在 `docs/adr/`，記下**為什麼**這樣
 | 為什麼選這些工具 | [docs/adr/](adr/) |
 | 怎麼領任務、怎麼交作業 | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | 議題怎麼管理 | [docs/agents/issue-tracker.md](agents/issue-tracker.md) |
+| 已交付什麼、各 AI 功能怎麼做、驗證結果 | [docs/delivery.md](delivery.md) |
+| 某個功能的實作細節（交接文件） | 見下表 |
+
+### 交接文件
+
+每個功能做完時留下的技術交接：運作方式、API、資料表、做過的取捨與之後怎麼擴充。改動這些功能前先讀對應的文件。
+
+| 功能 | 交接文件 |
+| --- | --- |
+| #2 品牌問卷累點、點數台帳 | [mvp02-points-handoff.md](mvp02-points-handoff.md) |
+| #3 兌點商城與票券 | [mvp03-redemption-handoff.md](mvp03-redemption-handoff.md) |
+| #5 折抵搜尋（關鍵字） | [mvp05-search-handoff.md](mvp05-search-handoff.md) |
+| #6 AI 搜尋 | [mvp06-ai-search-handoff.md](mvp06-ai-search-handoff.md) |
+| #7 搜尋比較 | [mvp07-search-comparison-handoff.md](mvp07-search-comparison-handoff.md) |
+| #8 任務推薦 | [mvp08-recommendation-handoff.md](mvp08-recommendation-handoff.md) |
+| #11 指定消費 | [mvp11-purchase-handoff.md](mvp11-purchase-handoff.md) |
+| #1、#4、#9、#10 | 沒有獨立交接文件：#1、#10 見 [ADR 0002](adr/0002-campaign-lifecycle-and-review.md)、[ADR 0007](adr/0007-ai-campaign-draft-and-auto-publish.md)；#4 見 [ADR 0004](adr/0004-ticket-snapshots-and-redemption-idempotency.md)；#9 見 [docs/delivery.md](delivery.md) 的「AI 功能說明」 |
