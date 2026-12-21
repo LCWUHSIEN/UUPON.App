@@ -10,6 +10,11 @@ const purchase = "campaign-cloudbean-purchase";
 const latte = "redemption-cloudbean-latte";
 const voucher = "雲豆咖啡燕麥拿鐵兌換券";
 const openQuestion = "你對季節新品有什麼建議？";
+const bakery = "campaign-wheatfield-demo";
+const question = "我現在附近哪裡可以用點數折抵咖啡？";
+const xinyiStore = "store-cloudbean-xinyi";
+const posUnderMinSpend = "demo-pos-100";
+const posQualified = "demo-pos-180";
 
 function resetDemoDatabase() {
   // 專案只用一個 worker，這個資料庫只給 E2E 使用。
@@ -37,10 +42,10 @@ async function submitAndPublish(page: Page, id: string) {
 }
 
 /** 會員端下方導覽列的項目（內文也可能有同名連結） */
-const tab = (page: Page, name: string) =>
+const memberTab = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "會員端導覽" }).getByRole("link", { name, exact: true });
 
-const balance = (page: Page, points: number) => expect(page.getByText(`點數餘額 ${points} 點`).first()).toBeVisible();
+const expectBalance = (page: Page, points: number) => expect(page.getByText(`點數餘額 ${points} 點`).first()).toBeVisible();
 
 test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、折抵搜尋、兌券、核銷、指定消費、摘要與管理端紀錄", async ({ page }) => {
   // 1. 草稿：示範資料的雲豆咖啡活動都還是草稿，會員端看不到
@@ -57,55 +62,64 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await page.getByRole("button", { name: "儲存修改" }).click();
   await expect(page.getByText("已儲存")).toBeVisible();
 
-  // 2. 審核發布：點鑽人員送審，審核者核准並發布
+  // 2. 送審、核准並發布：點鑽人員送審，審核者核准並發布
   await submitAndPublish(page, survey);
+  // 活動紀錄依序記下修改、送審、核准並發布
+  await expect(page.getByRole("heading", { name: "活動紀錄" })).toBeVisible();
+  for (const [actor, action] of [["小美", "修改"], ["小美", "送審"], ["阿明", "核准並發布"]]) {
+    await expect(page.getByRole("row", { name: new RegExp(`${actor} ${action}`) })).toBeVisible();
+  }
   await page.screenshot({ path: evidence("mvp-12/02-admin-published.png"), fullPage: true });
   await submitAndPublish(page, purchase);
 
   await page.goto("/");
   const featured = page.locator("section", { has: page.getByRole("heading", { name: "首頁精選" }) });
   await expect(featured.getByText("雲豆咖啡新品問卷")).toBeVisible();
-  await balance(page, 0);
+  await expectBalance(page, 0);
   await page.screenshot({ path: evidence("mvp-12/03-member-home.png"), fullPage: true });
 
   // 3. 任務推薦：選咖啡興趣後，咖啡任務排在烘焙任務前面
-  await tab(page, "任務中心").click();
+  await memberTab(page, "任務中心").click();
   await page.getByLabel("咖啡", { exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
   const recommended = page.getByTestId(/^recommendation-/);
   await expect(recommended.first()).toContainText("符合你的興趣");
   const order = await recommended.evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
-  expect(order.indexOf("recommendation-campaign-wheatfield-demo")).toBeGreaterThan(order.indexOf(`recommendation-${survey}`));
+  expect(order.indexOf(`recommendation-${bakery}`)).toBeGreaterThan(order.indexOf(`recommendation-${survey}`));
+  const surveyCard = page.getByTestId(`recommendation-${survey}`);
+  await expect(surveyCard).toContainText("資格：可參與");
+  await expect(surveyCard).toContainText("條件：");
+  await expect(surveyCard).toContainText("+50 點");
   await page.screenshot({ path: evidence("mvp-12/04-recommendations.png"), fullPage: true });
 
   // 4. 問卷累點：完成問卷取得 50 點
-  await page.getByTestId(`recommendation-${survey}`).getByRole("link", { name: "查看任務" }).click();
+  await surveyCard.getByRole("link", { name: "查看任務" }).click();
   await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
   await page.getByLabel(openQuestion).fill("楓糖口味有點太甜，希望可以選半糖。");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("status")).toContainText("已取得 50 點");
-  await balance(page, 50);
+  await expectBalance(page, 50);
   await page.screenshot({ path: evidence("mvp-12/05-survey-points.png"), fullPage: true });
 
   // 5. 折抵搜尋：AI 理解問句；還沒兌券時標示「需先兌券」
-  await tab(page, "折抵搜尋").click();
+  await memberTab(page, "折抵搜尋").click();
   await expect(page.getByText("目前為模擬 AI（規則對照），只驗證操作流程")).toBeVisible();
-  await page.getByLabel("想找什麼？", { exact: true }).fill("我現在附近哪裡可以用點數折抵咖啡？");
+  await page.getByLabel("想找什麼？", { exact: true }).fill(question);
   await page.getByRole("button", { name: "搜尋", exact: true }).click();
-  const xinyi = page.getByTestId(`result-${latte}-store-cloudbean-xinyi`);
+  const xinyi = page.getByTestId(`result-${latte}-${xinyiStore}`);
   await expect(xinyi).toContainText("需先兌券");
   await page.screenshot({ path: evidence("mvp-12/06-search-needs-ticket.png"), fullPage: true });
 
   // 6. 兌券：扣 40 點並建立票券
-  await tab(page, "兌點商城").click();
+  await memberTab(page, "兌點商城").click();
   await page.getByRole("link", { name: voucher }).click();
   await page.getByRole("button", { name: "確認兌換" }).click();
   await expect(page.getByRole("status")).toContainText("兌換成功");
-  await balance(page, 10);
+  await expectBalance(page, 10);
 
   // 兌券後同一個搜尋變成「現在可用」，並可前往適用門市
-  await tab(page, "折抵搜尋").click();
-  await page.getByLabel("想找什麼？", { exact: true }).fill("我現在附近哪裡可以用點數折抵咖啡？");
+  await memberTab(page, "折抵搜尋").click();
+  await page.getByLabel("想找什麼？", { exact: true }).fill(question);
   await page.getByRole("button", { name: "搜尋", exact: true }).click();
   await expect(xinyi).toContainText("現在可用");
   await page.screenshot({ path: evidence("mvp-12/07-search-now-available.png"), fullPage: true });
@@ -115,7 +129,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await page.screenshot({ path: evidence("mvp-12/08-store-page.png"), fullPage: true });
 
   // 7. 模擬核銷：從票券前往門市核銷，在適用門市完成一次核銷
-  await tab(page, "我的票券").click();
+  await memberTab(page, "我的票券").click();
   await page.getByRole("link", { name: voucher }).click();
   await expect(page.getByText("未使用", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "前往門市核銷（展示）" }).click();
@@ -127,17 +141,17 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await expect(page.getByRole("alert")).toContainText("已使用");
 
   // 8. 指定消費：模擬 POS 交易未達門檻不發點，合格交易發 30 點
-  await tab(page, "任務中心").click();
+  await memberTab(page, "任務中心").click();
   await page.getByTestId(`recommendation-${purchase}`).getByRole("link", { name: "查看任務" }).click();
   const transactions = page.getByLabel("選擇交易");
-  await transactions.selectOption("demo-pos-100");
+  await transactions.selectOption(posUnderMinSpend);
   await page.getByRole("button", { name: "驗證消費" }).click();
   await expect(page.getByRole("alert")).toContainText("交易金額未達最低消費門檻");
-  await balance(page, 10);
-  await transactions.selectOption("demo-pos-180");
+  await expectBalance(page, 10);
+  await transactions.selectOption(posQualified);
   await page.getByRole("button", { name: "驗證消費" }).click();
   await expect(page.getByRole("status")).toContainText("已取得 30 點");
-  await balance(page, 40);
+  await expectBalance(page, 40);
   await page.screenshot({ path: evidence("mvp-12/10-purchase-points.png"), fullPage: true });
 
   // 9. 摘要與管理端紀錄：同一活動的問卷摘要、任務驗證與發點、兌換與核銷
@@ -147,7 +161,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   const sweetness = summary.locator("[data-testid^=summary-point-]", { hasText: "甜度偏高" });
   await sweetness.getByRole("button", { name: /查看原文/ }).click();
   await expect(sweetness).toContainText("希望可以選半糖");
-  await expect(page.getByTestId("task-grants")).toContainText("50");
+  await expect(page.getByTestId("task-grants").getByRole("row", { name: /demo-member.*\+50 點/ })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-12/11-admin-summary-records.png"), fullPage: true });
 
   await page.goto(`/admin/campaigns/${purchase}`);
