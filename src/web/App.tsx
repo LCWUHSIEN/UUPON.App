@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router-dom";
 import { AdminLayout } from "./admin/AdminLayout";
 import { CampaignEditor } from "./admin/CampaignEditor";
+import { CampaignGenerator } from "./admin/CampaignGenerator";
 import { CampaignList } from "./admin/CampaignList";
 import { CatalogPage } from "./admin/CatalogPage";
 import { RedemptionsPage } from "./admin/RedemptionsPage";
@@ -23,6 +24,7 @@ export function App() {
     <Routes>
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<CampaignList />} />
+        <Route path="campaigns/generate" element={<CampaignGenerator />} />
         <Route path="campaigns/new" element={<CampaignEditor />} />
         <Route path="campaigns/:id" element={<CampaignEditor />} />
         <Route path="catalog" element={<CatalogPage />} />

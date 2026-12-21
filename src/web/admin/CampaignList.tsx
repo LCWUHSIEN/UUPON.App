@@ -28,6 +28,7 @@ export function CampaignList() {
       <Row>
         <h1>活動</h1>
         <ButtonLink variant="primary" to="/admin/campaigns/new">新增活動</ButtonLink>
+        <ButtonLink to="/admin/campaigns/generate">AI 產生活動草稿</ButtonLink>
       </Row>
       <Chips label="活動狀態" value={filter} onChange={setFilter} items={filters} />
       {list.error && <Alert tone="danger">{list.error}</Alert>}
