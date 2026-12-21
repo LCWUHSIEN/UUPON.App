@@ -30,6 +30,7 @@ import {
 } from "../ui";
 import { useLoad } from "../useLoad";
 import { useOperator } from "./operator";
+import { SurveySummary } from "./SurveySummary";
 import { TaskRecords } from "./TaskRecords";
 
 const emptyDraft: CampaignDraft = {
@@ -324,6 +325,9 @@ export function CampaignEditor() {
             ))}
           </Table>
         </Card>
+      )}
+      {detail && getTaskTemplate(detail.campaign.templateId)?.survey && (
+        <SurveySummary key={`survey-${detail.campaign.id}`} campaignId={detail.campaign.id} />
       )}
       {detail && <TaskRecords key={detail.campaign.id} campaignId={detail.campaign.id}
         isPurchase={Boolean(getTaskTemplate(detail.campaign.templateId)?.purchase)} />}

@@ -1481,3 +1481,128 @@ describe("任務推薦（#8）", () => {
     expect((await recommend()).status).toBe(503);
   });
 });
+
+describe("問卷摘要與原文回查（#9）", () => {
+  const autumn = "campaign-cloudbean-autumn-survey";
+  const responses = (id: string) => call("GET", `/api/admin/campaigns/${id}/survey-responses`);
+  const summary = (id: string) => call("GET", `/api/admin/campaigns/${id}/survey-summary`);
+
+  it("示範資料有一個已結束的雲豆咖啡問卷，帶 18 則模擬文字回覆，名額與發點紀錄一致", async () => {
+    const res = await responses(autumn);
+    expect(res.status).toBe(200);
+    expect(res.body.campaignName).toBe("雲豆咖啡秋季飲品回饋問卷");
+    expect(res.body.responses).toHaveLength(18);
+    expect(res.body.responses.map((r: { number: number }) => r.number)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
+    const records = (await call("GET", `/api/admin/campaigns/${autumn}/task-records`)).body;
+    expect(records.grants).toHaveLength(18);
+    expect(records.verifications.every((v: { result: string }) => v.result === "passed")).toBe(true);
+    expect(await homeCampaignIds()).not.toContain(autumn);
+  });
+
+  it("原文只有回覆編號、題目與答案，不含會員、驗證編號與時間，電話已遮蔽", async () => {
+    const { body } = await responses(autumn);
+    for (const response of body.responses) expect(Object.keys(response).sort()).toEqual(["answers", "id", "number"]);
+    const text = JSON.stringify(body);
+    expect(text).not.toMatch(/demo-survey-member|verification|2026-\d\d-\d\dT/);
+    expect(text).not.toContain("0912");
+    expect(text).toContain("[已遮蔽]");
+    expect(body.responses[0].answers.map((a: { question: string }) => a.question))
+      .toEqual(["你會想再喝到秋季限定飲品嗎？", "你對這次的秋季飲品有什麼想法？"]);
+  });
+
+  it("回覆的編號與順序不跟著驗證紀錄的順序，無法用「第幾筆通過」對回會員", async () => {
+    const texts = (await responses(autumn)).body.responses
+      .map((r: { answers: { answer: string }[] }) => r.answers[1].answer);
+    const verificationOrder = (await call("GET", `/api/admin/campaigns/${autumn}/task-records`)).body.verifications
+      .map((v: { id: number }) => v.id);
+    expect(verificationOrder).toHaveLength(18);
+    expect(texts[0]).not.toBe("楓糖拿鐵太甜了，希望可以選半糖。"); // 示範資料第一位會員的回覆
+    expect(JSON.stringify((await responses(autumn)).body)).not.toMatch(/member|-0[1-9]\b/);
+  });
+
+  it("會員填寫開放式題目後，點鑽人員可以在同一活動看到原文", async () => {
+    const id = await createDraft({ templateFields: { questions: ["你想試喝冬季新品嗎？"], openQuestions: ["你對冬季新品有什麼建議？"] } });
+    await act(id, "submit");
+    await act(id, "approve-and-publish");
+    const task = (await call("GET", `/api/member/tasks/${id}`)).body;
+    expect(task.questions.map((q: { kind: string }) => q.kind)).toEqual(["choice", "text"]);
+    const answers = [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "希望有無糖選項" }];
+    expect((await call("POST", `/api/member/tasks/${id}/survey`, { answers })).status).toBe(201);
+    const { body } = await responses(id);
+    expect(body.responses).toEqual([{ id: expect.any(String), number: 1, answers: [
+      { question: "你想試喝冬季新品嗎？", answer: "我會想試試看" },
+      { question: "你對冬季新品有什麼建議？", answer: "希望有無糖選項" },
+    ] }]);
+    expect(JSON.stringify(body)).not.toContain("demo-member");
+  });
+
+  it("開放式題目留白或超過字數上限時不發點", async () => {
+    const id = await createDraft({ templateFields: { openQuestions: ["有什麼建議？"] } });
+    await act(id, "submit");
+    await act(id, "approve-and-publish");
+    const submit = (text: string) => call("POST", `/api/member/tasks/${id}/survey`, { answers: [{ questionIndex: 0, text }] });
+    expect((await submit(" ")).status).toBe(422);
+    expect((await submit("太".repeat(201))).status).toBe(422);
+    expect((await responses(id)).body.responses).toEqual([]);
+  });
+
+  it("模擬 AI 摘要：每項重點都引用同一活動的回覆；選擇題統計由規則計算", async () => {
+    const res = await summary(autumn);
+    expect(res.status).toBe(200);
+    expect(res.body.ai).toEqual({ provider: "mock", simulated: true });
+    expect(res.body.responseCount).toBe(18);
+    const counts = res.body.choices[0].counts.map((c: { count: number }) => c.count);
+    expect(counts.reduce((a: number, b: number) => a + b, 0)).toBe(18);
+    const ids = new Set((await responses(autumn)).body.responses.map((r: { id: string }) => r.id));
+    expect(res.body.points.length).toBeGreaterThanOrEqual(3);
+    for (const point of res.body.points) {
+      expect(point.responseIds.length).toBeGreaterThan(0);
+      for (const id of point.responseIds) expect(ids.has(id)).toBe(true);
+    }
+    expect(res.body.points.map((p: { title: string }) => p.title).join("")).toContain("甜度");
+  });
+
+  it("摘要失敗（模擬 AI 失敗開關）時回 503，原文仍可查看", async () => {
+    await call("PUT", "/api/settings/ai-failure", { enabled: true });
+    const res = await summary(autumn);
+    expect(res.status).toBe(503);
+    expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
+    expect((await responses(autumn)).body.responses).toHaveLength(18);
+  });
+
+  it("AI 引用別的活動的回覆時視為摘要失敗", async () => {
+    const bakery = "campaign-wheatfield-demo";
+    const answers = [{ questionIndex: 0, optionId: "interested" }];
+    expect((await call("POST", `/api/member/tasks/${bakery}/survey`, { answers })).status).toBe(201);
+    const [other] = (await responses(bakery)).body.responses;
+    app = createApp(db, undefined, { surveySummary: { name: "test", simulated: true,
+      summarize: async () => ({ points: [{ title: "烘焙意見", responseIds: [other.id] }] }) } });
+    expect((await summary(autumn)).status).toBe(503);
+  });
+
+  it.each([
+    ["引用不存在的回覆", async () => ({ points: [{ title: "不存在", responseIds: ["no-such-response"] }] })],
+    ["格式不符", async () => ({ points: "很多人覺得太甜" })],
+    ["供應商出錯", async () => { throw new Error("timeout"); }],
+  ])("AI %s 時視為摘要失敗", async (_, summarize) => {
+    app = createApp(db, undefined, { surveySummary: { name: "test", simulated: true, summarize } });
+    expect((await summary(autumn)).status).toBe(503);
+  });
+
+  it("送給摘要供應商的只有開放式題目的去識別化文字", async () => {
+    let received: unknown;
+    app = createApp(db, undefined, {
+      surveySummary: { name: "test", simulated: true, summarize: async (input) => { received = input; return { points: [] }; } },
+    });
+    await summary(autumn);
+    const text = JSON.stringify(received);
+    expect(text).not.toMatch(/0912|demo-survey-member|我會想試試看/);
+    expect(text).toContain("你對這次的秋季飲品有什麼想法？");
+  });
+
+  it("不是品牌問卷或不存在的活動回 404", async () => {
+    expect((await responses("campaign-cloudbean-purchase")).status).toBe(404);
+    expect((await summary("campaign-cloudbean-purchase")).status).toBe(404);
+    expect((await responses("campaign-missing")).status).toBe(404);
+  });
+});

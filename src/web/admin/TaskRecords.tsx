@@ -11,7 +11,7 @@ export function TaskRecords({ campaignId, isPurchase }: { campaignId: string; is
   const { verifications, grants } = records.data;
   return (
     <Stack>
-      <Card>
+      <Card testId="task-verifications">
         <h2>{isPurchase ? "模擬 POS 消費驗證紀錄" : "任務驗證紀錄"}</h2>
         {verifications.length === 0 ? <Muted>目前沒有任務驗證紀錄。</Muted> : (
           <Table head={["驗證編號", "時間", "模擬會員", "結果", "原因"]}>
@@ -27,7 +27,7 @@ export function TaskRecords({ campaignId, isPurchase }: { campaignId: string; is
           </Table>
         )}
       </Card>
-      <Card>
+      <Card testId="task-grants">
         <h2>發點紀錄</h2>
         {grants.length === 0 ? <Muted>目前沒有發點紀錄。</Muted> : (
           <Table head={["時間", "模擬會員", "點數", "驗證編號"]}>

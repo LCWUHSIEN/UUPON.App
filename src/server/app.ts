@@ -39,8 +39,10 @@ import { memberPoints, pointBalance } from "./points";
 import { submitPurchase } from "./purchases";
 import { adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, redemptionItems } from "./redemptions";
 import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
+import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-summary";
 import { ruleBasedTaskRanking, type TaskRankingProvider } from "./ai/task-ranking";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
+import { summarizeSurvey, surveyResponses } from "./survey-summary";
 import { memberAiSearch, memberSearch } from "./search";
 import { getAiFailure, getDisplayTime, setAiFailure, setDisplayTime } from "./settings";
 import { campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
@@ -70,11 +72,14 @@ export interface AppOptions {
   searchIntent?: SearchIntentProvider;
   /** 任務推薦的 AI；預設為規則對照的模擬 AI */
   taskRanking?: TaskRankingProvider;
+  /** 問卷摘要的 AI；預設為關鍵字對照的模擬 AI */
+  surveySummary?: SurveySummaryProvider;
 }
 
 export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions = {}) {
   const searchIntent = options.searchIntent ?? ruleBasedSearchIntent;
   const taskRanking = options.taskRanking ?? ruleBasedTaskRanking;
+  const surveySummary = options.surveySummary ?? keywordSurveySummary;
   const app = new Hono().basePath("/api");
   const catalog = createCatalog(db);
 
@@ -152,6 +157,9 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   });
 
   app.get("/admin/campaigns/:id/task-records", (c) => c.json(campaignTaskRecords(db, c.req.param("id"))));
+  app.get("/admin/campaigns/:id/survey-responses", (c) => c.json(surveyResponses(db, c.req.param("id"))));
+  app.get("/admin/campaigns/:id/survey-summary", async (c) =>
+    c.json(await summarizeSurvey(db, c.req.param("id"), surveySummary)));
 
   app.get("/admin/redemptions", (c) => c.json({ redemptions: adminRedemptions(db) }));
 

@@ -2,7 +2,7 @@ import type { CampaignDraft } from "./campaign";
 import { isVisibleToMembers, type StoredStatus } from "./lifecycle";
 import type { PointGrantRecord, PointTransaction } from "./points";
 import { purchaseDecisionLabels, type PosTransactionOption, type PurchaseRejection } from "./purchase";
-import { getTaskTemplate, type SurveyQuestion } from "./templates";
+import { getTaskTemplate, SURVEY_TEXT_MAX, type SurveyQuestion } from "./templates";
 
 type GrantCampaign = Pick<CampaignDraft, "startDate" | "endDate" | "templateId" | "templateFields" | "reward" | "quota" | "budget"> & {
   status: StoredStatus;
@@ -23,7 +23,7 @@ export const taskDecisionLabels = {
   "quota-exhausted": "活動名額已用盡",
   "budget-insufficient": "活動剩餘預算不足",
   ...purchaseDecisionLabels,
-  "invalid-answers": "請為每題選擇有效的模擬答案",
+  "invalid-answers": `請為每題選擇有效的模擬答案，開放式題目請填寫 1–${SURVEY_TEXT_MAX} 字`,
 } as const;
 
 export type TaskDecision = keyof typeof taskDecisionLabels;

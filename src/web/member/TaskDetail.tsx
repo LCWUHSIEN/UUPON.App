@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { taskDecisionLabels, type PurchaseTaskDetail, type SurveyCompletion, type TaskDetail as TaskData } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
-import { Alert, Button, Card, Field, Fieldset, Muted, Select, Stack } from "../ui";
+import { SURVEY_TEXT_MAX } from "../../shared/templates";
+import { Alert, Button, Card, Field, Fieldset, Muted, Select, Stack, TextArea } from "../ui";
 import { PurchaseTask } from "./PurchaseTask";
 import { useLoad } from "../useLoad";
 
@@ -27,7 +28,9 @@ function MemberTask({ id }: { id: string }) {
     try {
       setCompletion(await api<SurveyCompletion>(`${path}/survey`, {
         method: "POST",
-        body: { answers: data.questions.map(({ index }) => ({ questionIndex: index, optionId: answers[index] ?? "" })) },
+        body: { answers: data.questions.map(({ index, kind }) => kind === "text"
+          ? { questionIndex: index, text: answers[index] ?? "" }
+          : { questionIndex: index, optionId: answers[index] ?? "" }) },
       }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "提交失敗，請稍後再試");
@@ -55,14 +58,24 @@ function MemberTask({ id }: { id: string }) {
             <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
               <Fieldset legend="品牌問卷（模擬）" disabled={pending}>
                 <Stack>
-                  {data.questions.map(({ index, text, options }) => (
+                  {data.questions.map(({ index, kind, text, options }) => (
                     <Field key={index} label={text}>
-                      <Select
-                        options={options}
-                        placeholder="請選擇"
-                        value={answers[index] ?? ""}
-                        onChange={(event) => setAnswers({ ...answers, [index]: event.target.value })}
-                      />
+                      {kind === "text" ? (
+                        <TextArea
+                          rows={3}
+                          maxLength={SURVEY_TEXT_MAX}
+                          placeholder={`最多 ${SURVEY_TEXT_MAX} 字`}
+                          value={answers[index] ?? ""}
+                          onChange={(event) => setAnswers({ ...answers, [index]: event.target.value })}
+                        />
+                      ) : (
+                        <Select
+                          options={options}
+                          placeholder="請選擇"
+                          value={answers[index] ?? ""}
+                          onChange={(event) => setAnswers({ ...answers, [index]: event.target.value })}
+                        />
+                      )}
                     </Field>
                   ))}
                   <Button type="submit" variant="primary">{pending ? "提交中…" : "提交問卷"}</Button>

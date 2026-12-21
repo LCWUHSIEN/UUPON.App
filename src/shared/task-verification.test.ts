@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { taskGrantEligibility } from "./task-verification";
-import { taskTemplates } from "./templates";
+import { MAX_SURVEY_QUESTIONS, SURVEY_TEXT_MAX, taskTemplates } from "./templates";
 
 const campaign = {
   status: "published" as const,
@@ -66,5 +66,55 @@ describe("品牌問卷的模擬回覆", () => {
     [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 2, optionId: "unsure" }],
   ])("缺答、重複或未允許的答案 %j 不能通過", (...answers) => {
     expect(survey().verify(fields, answers)).toBeNull();
+  });
+});
+
+describe("品牌問卷的開放式題目", () => {
+  const template = taskTemplates.survey;
+  const fields = { questions: ["你想試喝冬季新品嗎？"], openQuestions: ["  你對新品有什麼想法？ ", ""] };
+
+  it("選擇題在前、開放式題目在後，開放式題目沒有選項", () => {
+    expect(template.survey!.questions(fields)).toEqual([
+      { index: 0, kind: "choice", text: "你想試喝冬季新品嗎？", options: expect.any(Array) },
+      { index: 1, kind: "text", text: "你對新品有什麼想法？", options: [] },
+    ]);
+  });
+
+  it("保存會員填寫的文字（去掉前後空白）", () => {
+    expect(template.survey!.verify(fields, [
+      { questionIndex: 0, optionId: "interested" },
+      { questionIndex: 1, text: "  希望甜度可以再低一點 " },
+    ])).toEqual({
+      questions: ["你想試喝冬季新品嗎？", "你對新品有什麼想法？"],
+      answers: ["我會想試試看", "希望甜度可以再低一點"],
+    });
+  });
+
+  it.each([
+    [{ questionIndex: 1, text: "   " }],
+    [{ questionIndex: 1, text: "太".repeat(SURVEY_TEXT_MAX + 1) }],
+    [{ questionIndex: 1, optionId: "interested" }],
+  ])("空白、過長或用選項回答開放式題目 %j 不能通過", (answer) => {
+    expect(template.survey!.verify(fields, [{ questionIndex: 0, optionId: "interested" }, answer])).toBeNull();
+  });
+
+  it("選擇題不能用文字回答", () => {
+    expect(template.survey!.verify(fields, [
+      { questionIndex: 0, text: "我會想試試看" },
+      { questionIndex: 1, text: "很好喝" },
+    ])).toBeNull();
+  });
+
+  it("可以只有開放式題目；兩種題目合計不能超過題數上限", () => {
+    expect(template.checkFields({ openQuestions: ["有什麼建議？"] })).toEqual([]);
+    expect(template.checkFields({
+      questions: Array.from({ length: 6 }, (_, i) => `選擇題 ${i}`),
+      openQuestions: Array.from({ length: 5 }, (_, i) => `開放題 ${i}`),
+    })).toEqual([`品牌問卷最多 ${MAX_SURVEY_QUESTIONS} 題`]);
+  });
+
+  it("完成條件提醒會員不要填寫個人資料", () => {
+    expect(template.requirement(fields)).toContain("請勿填寫姓名、電話、Email 等個人資料");
+    expect(template.requirement({ questions: ["只有選擇題"] })).toBe("每題選擇一個模擬答案。");
   });
 });
