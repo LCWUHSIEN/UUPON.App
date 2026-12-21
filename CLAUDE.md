@@ -1,7 +1,5 @@
 # UUPON.App
 
-開始實作前，依序讀取：[AGENTS.md](AGENTS.md)（鐵則與完成的定義）、[架構說明](docs/architecture.md)、[MVP 規格](docs/mvp-spec.md)、[領域詞彙表](GLOSSARY.md)。人類成員的入口是 [CONTRIBUTING.md](CONTRIBUTING.md)。
-
 @AGENTS.md
 
 ## Agent skills
