@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, type Category, type MemberBrand } from "../api";
-import { Badge, Card, Chips, Heading, Muted, Stack } from "../ui";
+import { Alert, Badge, Card, Chips, Grid, Heading, Loading, Muted, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 
 export function BrandDirectory() {
@@ -20,15 +20,19 @@ export function BrandDirectory() {
         items={[{ value: "", label: "全部" }, ...(categories.data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))]}
       />
       {brands.data?.brands.length === 0 && <Muted>這個類別目前沒有品牌。</Muted>}
-      {brands.data?.brands.map((b) => (
-        <Card key={b.id} to={`/brands/${b.id}`} label={b.name}>
-          <Stack gap={6}>
-            <Heading level={3}>{b.name}</Heading>
-            <div><Badge tone="primary">{b.category.name}</Badge></div>
-            <Muted>{b.description}</Muted>
-          </Stack>
-        </Card>
-      ))}
+      {!brands.data && !brands.error && <Loading />}
+      {brands.error && <Alert tone="danger">{brands.error}</Alert>}
+      <Grid>
+        {brands.data?.brands.map((b) => (
+          <Card key={b.id} to={`/brands/${b.id}`} label={b.name}>
+            <Stack gap={6}>
+              <Heading level={3}>{b.name}</Heading>
+              <div><Badge tone="primary">{b.category.name}</Badge></div>
+              <Muted>{b.description}</Muted>
+            </Stack>
+          </Card>
+        ))}
+      </Grid>
     </Stack>
   );
 }

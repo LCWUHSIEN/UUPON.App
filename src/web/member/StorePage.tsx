@@ -1,20 +1,7 @@
 import { useParams } from "react-router-dom";
 import { weekdayDisplayOrder, weekdayLabels } from "../../shared/hours";
 import { api, type MemberBrand, type MemberStore } from "../api";
-import {
-  Alert,
-  Badge,
-  Card,
-  ExternalButtonLink,
-  Heading,
-  Muted,
-  Row,
-  Stack,
-  Table,
-  TableCell,
-  TableRow,
-  TextLink,
-} from "../ui";
+import { Alert, Badge, Card, ExternalButtonLink, Heading, Loading, Row, Stack, Table, TableCell, TableRow, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 
 /** Google 地圖的導航網址：以門市地址為目的地，出發地由地圖用目前位置 */
@@ -25,7 +12,7 @@ export function StorePage() {
   const { id } = useParams();
   const page = useLoad(() => api<{ store: MemberStore; brand: MemberBrand }>(`/member/stores/${id}`), [id]);
   if (page.error) return <Alert tone="danger">{page.error}</Alert>;
-  if (!page.data) return <Muted>載入中…</Muted>;
+  if (!page.data) return <Loading />;
   const { store, brand } = page.data;
   return (
     <Stack gap={16}>

@@ -1,6 +1,6 @@
 import { useParams } from "react-router-dom";
 import { api, type MemberBrand, type MemberCampaign, type MemberStore } from "../api";
-import { Alert, Badge, Card, Heading, Muted, Row, Stack, Text } from "../ui";
+import { Alert, Badge, Card, Grid, Heading, Loading, Muted, Row, Stack, Text } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
 
@@ -11,7 +11,7 @@ export function BrandPage() {
     [id],
   );
   if (page.error) return <Alert tone="danger">{page.error}</Alert>;
-  if (!page.data) return <Muted>載入中…</Muted>;
+  if (!page.data) return <Loading />;
   const { brand, stores, campaigns } = page.data;
   return (
     <Stack gap={16}>
@@ -24,7 +24,7 @@ export function BrandPage() {
         <Stack>
           <Heading level={2} id="brand-campaigns">進行中的活動</Heading>
           {campaigns.length === 0 && <Muted>目前沒有進行中的活動。</Muted>}
-          {campaigns.map((c) => <CampaignCard key={c.id} campaign={c} />)}
+          {campaigns.length > 0 && <Grid>{campaigns.map((c) => <CampaignCard key={c.id} campaign={c} />)}</Grid>}
         </Stack>
       </section>
       <section aria-labelledby="brand-stores">

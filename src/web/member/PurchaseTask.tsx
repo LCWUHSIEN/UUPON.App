@@ -2,7 +2,7 @@ import { useState } from "react";
 import { posStateLabels } from "../../shared/purchase";
 import { taskDecisionLabels, type PurchaseTaskDetail, type TaskCompletion } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
-import { Alert, Button, Card, Field, Fieldset, Heading, Muted, Select, Stack, Text, TextLink } from "../ui";
+import { Alert, Button, Card, Fact, Facts, Field, Fieldset, Heading, Muted, Points, Select, Stack, Text, TextLink } from "../ui";
 import { taskKinds, withVerb } from "./taskKind";
 
 export function PurchaseTask({ path, data, reload }: {
@@ -43,10 +43,12 @@ export function PurchaseTask({ path, data, reload }: {
       <Card>
         <Stack>
           <Heading level={2}>模擬 POS</Heading>
-          <Text>資格：{taskDecisionLabels[eligibility]}</Text>
-          <Text>活動期間：{data.startDate} 至 {data.endDate}</Text>
-          <Text>最低消費：NT${data.minSpend ?? "—"}</Text>
-          <Text>獎勵：{data.reward ?? "—"} 點</Text>
+          <Facts>
+            <Fact label="獎勵"><Points>{data.reward ?? "—"} 點</Points></Fact>
+            <Fact label="最低消費">NT${data.minSpend ?? "—"}</Fact>
+            <Fact label="活動期間">{data.startDate} 至 {data.endDate}</Fact>
+            <Fact label="資格">{taskDecisionLabels[eligibility]}</Fact>
+          </Facts>
           <Text>點數餘額 {completion?.balance ?? data.balance} 點</Text>
           {completion && <Alert tone="ok">已取得 {completion.transaction.delta} 點。</Alert>}
           {error && <Alert tone="danger">{error}</Alert>}

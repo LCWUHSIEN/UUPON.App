@@ -1,49 +1,43 @@
-import type { PointSummary } from "../../shared/points";
+import type { PointSummary, PointTransaction } from "../../shared/points";
 import { api } from "../api";
-import { Alert, Card, Heading, Muted, Stack, Table, TableCell, TableRow, Text, TextLink } from "../ui";
+import { Alert, Card, Heading, Loading, Muted, Points, RecordList, RecordRow, Stack, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
+import { TaskBadge } from "./TaskBadge";
+
+function Records({ title, empty, items }: { title: string; empty: string; items: PointTransaction[] }) {
+  return (
+    <Card>
+      <Heading level={2}>{title}</Heading>
+      {items.length === 0 ? <Muted>{empty}</Muted> : (
+        <RecordList>
+          {items.map(({ id, templateId, campaignName, sourceLabel, delta, at }) => (
+            <RecordRow key={id} end={<Points>{delta > 0 ? "+" : ""}{delta} 點</Points>}>
+              {templateId && <TaskBadge templateId={templateId} />}
+              <strong>{campaignName ?? sourceLabel ?? "—"}</strong>
+              <Muted>{at.replace("T", " ")}</Muted>
+            </RecordRow>
+          ))}
+        </RecordList>
+      )}
+    </Card>
+  );
+}
 
 export function PointsPage() {
   const points = useLoad(() => api<PointSummary>("/member/points"), []);
   if (points.error) return <Alert tone="danger">{points.error}</Alert>;
-  if (!points.data) return <Muted>載入中…</Muted>;
-
-  const { balance, transactions } = points.data;
-  const earned = transactions.filter(({ delta }) => delta > 0);
-  const spent = transactions.filter(({ delta }) => delta < 0);
+  const transactions = points.data?.transactions ?? [];
   return (
     <Stack gap={16}>
       <TextLink to="/me">返回我的</TextLink>
       <Heading level={1}>點數</Heading>
-      <Card><Text>點數餘額 {balance} 點</Text></Card>
-      <Card>
-        <Heading level={2}>點數取得紀錄</Heading>
-        {earned.length === 0 ? <Muted>目前沒有點數取得紀錄。</Muted> : (
-          <Table head={["時間", "活動", "點數"]}>
-            {earned.map(({ id, campaignName, delta, at }) => (
-              <TableRow key={id}>
-                <TableCell>{at.replace("T", " ")}</TableCell>
-                <TableCell>{campaignName ?? "—"}</TableCell>
-                <TableCell>+{delta} 點</TableCell>
-              </TableRow>
-            ))}
-          </Table>
-        )}
-      </Card>
-      <Card>
-        <Heading level={2}>點數扣除紀錄</Heading>
-        {spent.length === 0 ? <Muted>目前沒有點數扣除紀錄。</Muted> : (
-          <Table head={["時間", "項目", "點數"]}>
-            {spent.map(({ id, sourceLabel, delta, at }) => (
-              <TableRow key={id}>
-                <TableCell>{at.replace("T", " ")}</TableCell>
-                <TableCell>{sourceLabel ?? "—"}</TableCell>
-                <TableCell>{delta} 點</TableCell>
-              </TableRow>
-            ))}
-          </Table>
-        )}
-      </Card>
+      <Card><Text>點數餘額 <Points size="lg">{points.data?.balance ?? "…"} 點</Points></Text></Card>
+      {!points.data ? <Loading /> : (
+        <>
+          <Records title="點數取得紀錄" empty="目前沒有點數取得紀錄。" items={transactions.filter(({ delta }) => delta > 0)} />
+          <Records title="點數扣除紀錄" empty="目前沒有點數扣除紀錄。" items={transactions.filter(({ delta }) => delta < 0)} />
+        </>
+      )}
     </Stack>
   );
 }
