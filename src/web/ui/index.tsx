@@ -20,12 +20,14 @@ import { Button as AstryxButton } from "@astryxdesign/core/Button";
 import { Card as AstryxCard } from "@astryxdesign/core/Card";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { ClickableCard } from "@astryxdesign/core/ClickableCard";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Field as AstryxField } from "@astryxdesign/core/Field";
 import { Grid as AstryxGrid } from "@astryxdesign/core/Grid";
 import { Heading as AstryxHeading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link as AstryxLink, LinkProvider } from "@astryxdesign/core/Link";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import {
   Table as AstryxTable,
@@ -92,8 +94,8 @@ export function Heading({ level, id, children }: { level: 1 | 2 | 3; id?: string
 }
 
 /** 一段內文 */
-export function Text({ children }: { children: ReactNode }) {
-  return <AstryxText as="p" display="block" className="ui-block-text">{children}</AstryxText>;
+export function Text({ children, strong }: { children: ReactNode; strong?: boolean }) {
+  return <AstryxText as="p" display="block" weight={strong ? "semibold" : undefined} className="ui-block-text">{children}</AstryxText>;
 }
 
 /** 點數數字，全站同一種寫法。紅字只放在白底或頁面底色上，放在頁首淡黃上對比不足。 */
@@ -123,6 +125,45 @@ export function FitLine({ children, fallback }: { children: ReactNode; fallback:
   );
 }
 
+/** 可以收合的框。收合時仍看得到 summary。 */
+export function Disclosure({ summary, isOpen, onOpenChange, children }: {
+  summary: ReactNode;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <AstryxCard padding={4}>
+      <Collapsible trigger={summary} isOpen={isOpen} onOpenChange={onOpenChange}>
+        <div className="ui-disclosure-content">{children}</div>
+      </Collapsible>
+    </AstryxCard>
+  );
+}
+
+/** 「標籤＋內容」清單，children 是 Fact */
+export function Facts({ children }: { children: ReactNode }) {
+  return <MetadataList label={{ position: "start", width: "5em" }}>{children}</MetadataList>;
+}
+
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return <MetadataListItem label={label}>{children}</MetadataListItem>;
+}
+
+/** 紀錄清單：每筆左邊是內容，右邊是數字，窄螢幕也不會擠成一字一行。children 是 RecordRow */
+export function RecordList({ children }: { children: ReactNode }) {
+  return <ul className="ui-records">{children}</ul>;
+}
+
+export function RecordRow({ children, end }: { children: ReactNode; end: ReactNode }) {
+  return (
+    <li>
+      <VStack gap={1}>{children}</VStack>
+      {end}
+    </li>
+  );
+}
+
 /** 載入中：先畫出卡片形狀，內容出現時版面不跳動；報讀器會唸「載入中」。 */
 export function Loading() {
   return (
@@ -143,12 +184,14 @@ export function Muted({ children }: { children: ReactNode }) {
 }
 
 /** 卡片。有 to 時整張可點，label 是卡片標題，也是報讀器唸出的連結名稱；卡片裡的其他連結仍可單獨點。 */
-export function Card({ children, featured, testId, ...link }: {
+export function Card({ children, featured, subdued, testId, ...link }: {
   children: ReactNode;
   featured?: boolean;
+  /** 弱化，用在已經結束、只供查閱的內容 */
+  subdued?: boolean;
   testId?: string;
 } & ({ to: string; label: string } | { to?: undefined; label?: undefined })) {
-  const props = { className: featured ? "ui-card--featured" : undefined, "data-testid": testId, padding: 4, children } as const;
+  const props = { className: featured ? "ui-card--featured" : undefined, "data-testid": testId, padding: 4, variant: subdued ? "muted" : "default", children } as const;
   return link.to === undefined ? <AstryxCard {...props} /> : <ClickableCard href={link.to} label={link.label} {...props} />;
 }
 

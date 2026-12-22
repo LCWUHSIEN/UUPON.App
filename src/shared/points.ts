@@ -4,6 +4,8 @@ export interface PointTransaction {
   id: string;
   campaignId: string | null;
   campaignName: string | null;
+  /** 任務模板，用來標示任務性質；不是任務的異動（例如兌換）為 null */
+  templateId: string | null;
   sourceKind: string;
   sourceId: string;
   sourceLabel?: string | null;

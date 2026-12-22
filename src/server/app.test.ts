@@ -329,7 +329,7 @@ describe("品牌問卷、任務驗證及點數", () => {
     const result = await call("POST", surveyPath(id), validAnswers);
     expect(result).toMatchObject({ status: 201, body: {
       balance: 50, progress: "completed",
-      transaction: { campaignId: id, delta: 50, sourceKind: "task-grant", sourceId: expect.stringMatching(/^verification:/) },
+      transaction: { campaignId: id, templateId: "survey", delta: 50, sourceKind: "task-grant", sourceId: expect.stringMatching(/^verification:/) },
     } });
     expect((await call("GET", taskPath(id))).body).toMatchObject({ eligibility: "already-claimed", progress: "completed" });
     expect((await points()).body).toEqual({ balance: 50, transactions: [result.body.transaction] });
@@ -533,7 +533,7 @@ describe("品牌問卷、任務驗證及點數", () => {
     const wallet = (await points()).body;
     expect(wallet.balance).toBe(30);
     expect(wallet.transactions).toEqual(expect.arrayContaining([
-      expect.objectContaining({ sourceKind: "redemption", delta: -20, campaignId: null }),
+      expect.objectContaining({ sourceKind: "redemption", delta: -20, campaignId: null, templateId: null }),
     ]));
     expect((await records(id)).body.grants).toHaveLength(1);
   });

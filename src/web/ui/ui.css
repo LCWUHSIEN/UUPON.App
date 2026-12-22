@@ -45,7 +45,7 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 /* 可複選的圓角標籤（Astryx 沒有外觀是標籤的勾選框） */
 .ui-chip { border: 1px solid var(--color-border-control); background: var(--color-background-surface); border-radius: var(--radius-full);
   padding: var(--spacing-1-5) var(--spacing-3); cursor: pointer; white-space: nowrap; }
-.ui-check-chip { position: relative; display: inline-flex; align-items: center; }
+.ui-check-chip { position: relative; min-height: var(--size-element-md); display: inline-flex; align-items: center; }
 .ui-check-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 /* 斜線後的空字串：打勾符號只是裝飾，報讀器不要唸進標籤名稱 */
 .ui-check-chip:has(input:checked)::before { content: "✓"; content: "✓" / ""; margin-inline-end: var(--spacing-1); }
@@ -111,3 +111,9 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bo
 .ui-fit-line { position: relative; min-width: 0; overflow: hidden; }
 .ui-fit-line-content { display: flex; align-items: center; gap: var(--spacing-2); width: max-content; white-space: nowrap; }
 .ui-fit-line-content[inert] { position: absolute; visibility: hidden; }
+
+.ui-disclosure-content { padding-block-start: var(--spacing-3); }
+
+.ui-records { list-style: none; margin: 0; padding: 0; }
+.ui-records li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-1) var(--spacing-3);
+  padding-block: var(--spacing-3); border-top: var(--border-width) solid var(--color-border); }

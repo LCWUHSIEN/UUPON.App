@@ -88,7 +88,7 @@ export function submitSurvey(db: Db, memberId: string, campaignId: string, answe
     const id = appendPointTransaction(db, { ...entry, memberId, verificationId: Number(lastInsertRowid) });
     const completion: SurveyCompletion = {
       progress: "completed", balance: pointBalance(db, memberId),
-      transaction: { id, ...entry, campaignName: campaign.name },
+      transaction: { id, ...entry, campaignName: campaign.name, templateId: campaign.templateId },
     };
     return { completion };
   }).immediate();
