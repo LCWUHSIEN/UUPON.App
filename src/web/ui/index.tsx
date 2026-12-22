@@ -13,7 +13,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Badge as AstryxBadge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button as AstryxButton } from "@astryxdesign/core/Button";
@@ -428,15 +428,59 @@ export function BulletList({ items }: { items: string[] }) {
 
 /* 版面 */
 
+/** 會員端最上方的展示列 */
 export function TopBar({ children }: { children: ReactNode }) {
   return <div className="ui-topbar">{children}</div>;
 }
 
-export function NavLinks({ label, links }: { label: string; links: { to: string; text: string; end?: boolean }[] }) {
+/** 767px 以下的收合按鈕；較寬時由樣式隱藏，內容一直顯示。 */
+function CollapseToggle({ label, controls, isOpen, onToggle }: { label: string; controls: string; isOpen: boolean; onToggle: () => void }) {
   return (
-    <nav className="ui-nav" aria-label={label}>
-      {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end}>{l.text}</NavLink>)}
-    </nav>
+    <button type="button" className="ui-collapse-toggle" aria-expanded={isOpen} aria-controls={controls} onClick={onToggle}>
+      {label}
+    </button>
+  );
+}
+
+/**
+ * 點鑽管理端外框：上方是選單，下方是獨立的「展示控制」。
+ * 767px 以下兩者都收合成按鈕；選單與控制項只畫一次，收合只由樣式決定。
+ */
+export function AdminFrame({ brand, navLabel, links, exit, controlsLabel, controlsSummary, controls, children }: {
+  brand: string;
+  navLabel: string;
+  links: { to: string; text: string; current: boolean }[];
+  /** 離開管理端的連結，外觀是文字連結，不是選單項目 */
+  exit: { to: string; text: string };
+  controlsLabel: string;
+  /** 收合時接在標題後面，看得到目前的設定 */
+  controlsSummary: string;
+  controls: ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState({ menu: false, controls: false });
+  const [menuId, controlsId] = [useId(), useId()];
+  const closeMenu = () => setOpen((o) => ({ ...o, menu: false }));
+  return (
+    <>
+      <header className="ui-admin-bar">
+        <strong>{brand}</strong>
+        <CollapseToggle label="選單" controls={menuId} isOpen={open.menu} onToggle={() => setOpen((o) => ({ ...o, menu: !o.menu }))} />
+        <nav id={menuId} className="ui-admin-menu ui-collapsible" data-open={open.menu} aria-label={navLabel} onClick={closeMenu}>
+          {links.map((l) => (
+            <Link key={l.to} to={l.to} className="ui-admin-menu-item" aria-current={l.current ? "page" : undefined}>{l.text}</Link>
+          ))}
+          <Link to={exit.to} className="ui-admin-exit">{exit.text}</Link>
+        </nav>
+      </header>
+      <section className="ui-controls" aria-label={controlsLabel}>
+        <strong className="ui-controls-title">{controlsLabel}</strong>
+        <CollapseToggle label={`${controlsLabel}：${controlsSummary}`} controls={controlsId} isOpen={open.controls}
+          onToggle={() => setOpen((o) => ({ ...o, controls: !o.controls }))} />
+        <div id={controlsId} className="ui-controls-items ui-collapsible" data-open={open.controls}>{controls}</div>
+      </section>
+      <main className="ui-wide">{children}</main>
+    </>
   );
 }
 
@@ -470,10 +514,6 @@ export function MemberFrame({ children, tabs }: {
       <main className="ui-member">{children}</main>
     </>
   );
-}
-
-export function WideLayout({ children }: { children: ReactNode }) {
-  return <main className="ui-wide">{children}</main>;
 }
 
 /**

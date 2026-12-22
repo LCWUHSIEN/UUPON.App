@@ -22,6 +22,9 @@ async function submit(request: APIRequestContext) {
 
 async function open(page: Page, id: string, role: "點鑽人員" | "審核者") {
   await page.goto(`/admin/campaigns/${id}`);
+  // 767px 以下展示控制是收合的
+  const toggle = page.getByRole("button", { name: /^展示控制/ });
+  if (await toggle.isVisible() && await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
   await page.getByLabel("角色", { exact: true }).selectOption({ label: role });
 }
 
