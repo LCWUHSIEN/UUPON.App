@@ -1,7 +1,6 @@
 import { placements } from "../../shared/campaign";
-import { Link } from "react-router-dom";
 import { api, type CompletedTask, type MemberCampaign } from "../api";
-import { Alert, Heading, Muted, Stack } from "../ui";
+import { Alert, Heading, Muted, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
 import { Recommendations, useRecommendations } from "./Recommendations";
@@ -23,7 +22,7 @@ export function TaskCenter() {
   return (
     <Stack gap={16}>
       <Heading level={1}>任務中心</Heading>
-      <Link to="/tasks/completed">已完成的任務</Link>
+      <TextLink to="/tasks/completed">已完成的任務</TextLink>
       <Recommendations recommendations={recommendations} />
       <section aria-labelledby="general-title">
         <Stack>

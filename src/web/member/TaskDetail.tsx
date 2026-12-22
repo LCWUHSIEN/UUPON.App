@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { taskDecisionLabels, type PurchaseTaskDetail, type SurveyCompletion, type TaskDetail as TaskData } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
 import { SURVEY_TEXT_MAX } from "../../shared/templates";
-import { Alert, Button, Card, Field, Fieldset, Heading, Muted, Select, Stack, Text, TextArea } from "../ui";
+import { Alert, Button, Card, Field, Fieldset, Heading, Muted, Select, Stack, Text, TextArea, TextLink } from "../ui";
 import { PurchaseTask } from "./PurchaseTask";
 import { useLoad } from "../useLoad";
 
@@ -42,7 +42,7 @@ function MemberTask({ id }: { id: string }) {
 
   return (
     <Stack gap={16}>
-      <Link to="/tasks">返回任務中心</Link>
+      <TextLink to="/tasks">返回任務中心</TextLink>
       <Heading level={1}>{data.name}</Heading>
       <Text>{data.copy}</Text>
       <Card>
@@ -83,7 +83,7 @@ function MemberTask({ id }: { id: string }) {
               </Fieldset>
             </form>
           )}
-          <Link to="/points">查看點數取得紀錄</Link>
+          <TextLink to="/points">查看點數取得紀錄</TextLink>
         </Stack>
       </Card>
     </Stack>

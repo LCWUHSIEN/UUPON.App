@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import type { RecommendedTask } from "../../shared/recommendation";
 import { taskDecisionLabels } from "../../shared/task-verification";
 import { api } from "../api";
-import { Alert, Badge, Button, Card, CheckChip, Fieldset, Heading, Muted, Row, Stack } from "../ui";
+import { Alert, Badge, Button, Card, CheckChip, Fieldset, Heading, Muted, Row, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 
 interface InterestsResponse {
@@ -31,7 +30,7 @@ function RecommendedCard({ task }: { task: RecommendedTask }) {
         <Muted>條件：{task.requirement}</Muted>
         <Row>
           <Badge tone="ok">+{task.reward} 點</Badge>
-          <Link to={`/tasks/${encodeURIComponent(task.id)}`}>查看任務</Link>
+          <TextLink to={`/tasks/${encodeURIComponent(task.id)}`}>查看任務</TextLink>
         </Row>
       </Stack>
     </Card>

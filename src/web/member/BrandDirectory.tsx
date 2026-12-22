@@ -21,7 +21,7 @@ export function BrandDirectory() {
       />
       {brands.data?.brands.length === 0 && <Muted>這個類別目前沒有品牌。</Muted>}
       {brands.data?.brands.map((b) => (
-        <Card key={b.id} to={`/brands/${b.id}`}>
+        <Card key={b.id} to={`/brands/${b.id}`} label={b.name}>
           <Stack gap={6}>
             <Heading level={3}>{b.name}</Heading>
             <div><Badge tone="primary">{b.category.name}</Badge></div>

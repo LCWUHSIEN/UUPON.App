@@ -1,8 +1,8 @@
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import type { PointSummary } from "../../shared/points";
 import { ticketStatusLabels, type MemberTicket, type TicketStatus } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Badge, ButtonLink, Card, Heading, Muted, Row, Stack, Text } from "../ui";
+import { Alert, Badge, ButtonLink, Card, Heading, Muted, Row, Stack, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { PointsBalance } from "./PointsBalance";
 import { RedemptionLocations } from "./RedemptionCatalog";
@@ -29,7 +29,7 @@ export function TicketsPage() {
         <Card key={ticket.id}>
           <Stack>
             <Row>
-              <Link to={`/tickets/${encodeURIComponent(ticket.id)}`}>{ticket.title}</Link>
+              <TextLink to={`/tickets/${encodeURIComponent(ticket.id)}`}>{ticket.title}</TextLink>
               <TicketBadge status={ticket.status} />
             </Row>
             <RedemptionLocations brand={ticket.brand} stores={ticket.stores} />
@@ -46,7 +46,7 @@ function TicketDetailView({ id }: { id: string }) {
   const ticket = result.data?.ticket;
   return (
     <Stack gap={16}>
-      <Link to="/tickets">返回我的票券</Link>
+      <TextLink to="/tickets">返回我的票券</TextLink>
       {result.error && <Alert tone="danger">{result.error}</Alert>}
       {!ticket && !result.error && <Muted>載入中…</Muted>}
       {ticket && (

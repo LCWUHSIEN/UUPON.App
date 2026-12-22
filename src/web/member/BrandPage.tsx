@@ -31,7 +31,7 @@ export function BrandPage() {
         <Stack>
           <Heading level={2} id="brand-stores">門市</Heading>
           {stores.map((s) => (
-            <Card key={s.id} to={`/stores/${s.id}`}>
+            <Card key={s.id} to={`/stores/${s.id}`} label={s.name}>
               <Row>
                 <strong>{s.name}</strong>
                 <Badge tone={s.openNow ? "ok" : "neutral"}>{s.openNow ? "營業中" : "已打烊"}</Badge>

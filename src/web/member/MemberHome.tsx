@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { placements } from "../../shared/campaign";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api, type Category, type MemberCampaign } from "../api";
-import { Alert, Card, Chips, Heading, Muted, Stack } from "../ui";
+import { Alert, Card, Chips, Heading, Muted, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
 import { PointsBalance } from "./PointsBalance";
@@ -35,7 +34,7 @@ export function MemberHome() {
           {home.data && featured.length === 0 && (
             category ? <Muted>這個類別目前沒有精選活動。</Muted> : (
               <Muted>
-                目前沒有精選活動。點鑽人員核准並發布活動後，就會出現在這裡；可以到 <Link to="/admin">點鑽管理端</Link> 試試看。
+                目前沒有精選活動。點鑽人員核准並發布活動後，就會出現在這裡；可以到 <TextLink to="/admin">點鑽管理端</TextLink> 試試看。
               </Muted>
             )
           )}
@@ -49,13 +48,13 @@ export function MemberHome() {
           {home.data?.featuredRedemptionItems.map((item) => <RedemptionInfoCard key={item.id} item={item} />)}
         </Stack>
       </section>
-      <Card to="/brands">
+      <Card to="/brands" label="品牌目錄">
         <Stack gap={4}>
           <Heading level={2}>品牌目錄</Heading>
           <Muted>依類別找商家、門市與營業時間。</Muted>
         </Stack>
       </Card>
-      <Muted>更多活動請到 <Link to="/tasks">任務中心</Link>。</Muted>
+      <Muted>更多活動請到 <TextLink to="/tasks">任務中心</TextLink>。</Muted>
     </Stack>
   );
 }

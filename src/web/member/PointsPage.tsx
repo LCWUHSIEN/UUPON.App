@@ -1,7 +1,6 @@
-import { Link } from "react-router-dom";
 import type { PointSummary } from "../../shared/points";
 import { api } from "../api";
-import { Alert, Card, Heading, Muted, Stack, Table, Text } from "../ui";
+import { Alert, Card, Heading, Muted, Stack, Table, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 
 export function PointsPage() {
@@ -14,7 +13,7 @@ export function PointsPage() {
   const spent = transactions.filter(({ delta }) => delta < 0);
   return (
     <Stack gap={16}>
-      <Link to="/">返回首頁</Link>
+      <TextLink to="/">返回首頁</TextLink>
       <Heading level={1}>點數</Heading>
       <Card><Text>點數餘額 {balance} 點</Text></Card>
       <Card>

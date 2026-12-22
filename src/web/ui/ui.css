@@ -9,17 +9,12 @@ a { color: var(--color-text-accent); text-decoration: underline; }
 /* 導覽連結橫排 */
 .ui-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); }
 
-.ui-card { background: var(--color-background-surface); border: 1px solid var(--color-border); border-radius: var(--radius-container); padding: 16px; }
-.ui-card--link { display: block; text-decoration: none; color: inherit; }
-.ui-card--link:hover { border-color: var(--color-text-primary); }
-.ui-card--featured { border: 2px solid var(--color-accent); background: var(--color-accent-muted); }
+/* 整張可點的卡片：Astryx 的連結只有 1px，靠點擊事件換頁。這裡把連結鋪滿卡片，
+   讓長按、中鍵開新分頁等瀏覽器原本的連結功能也能用。卡片裡因此不能再放其他連結。 */
+.astryx-clickable-card > a:first-child { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; clip: auto; clip-path: none; z-index: 1; }
 
-.ui-button { border: 1px solid var(--color-border); background: var(--color-background-surface); color: var(--color-text-primary); border-radius: 8px;
-  padding: 8px 14px; font: inherit; cursor: pointer; }
-.ui-button--lg { padding: 12px 28px; font-size: 1.1em; min-width: 112px; }
-.ui-button:disabled { opacity: 0.5; cursor: not-allowed; }
-.ui-button--primary { background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); }
-.ui-button--danger { color: var(--color-text-error); border-color: var(--color-text-error); }
+/* 首頁精選與置頂的活動卡：橘框加淡橘底 */
+.ui-card--featured { border: 2px solid var(--color-accent); background: var(--color-accent-muted); }
 
 .ui-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
 .ui-field > label { color: var(--color-text-secondary); }

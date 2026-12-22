@@ -25,7 +25,7 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
   await expect(page.getByRole("alert")).toContainText("請為每題選擇有效的模擬答案");
   await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
   await page.getByRole("button", { name: "提交問卷" }).click();
-  await expect(page.getByRole("status")).toContainText("已取得 50 點");
+  await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();
   await expect(page.getByText("進度：已完成")).toBeVisible();
   await page.reload();
   await expect(page.getByText("資格：已領取點數")).toBeVisible();

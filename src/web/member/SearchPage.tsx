@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
   DEFAULT_LOCATION_ID,
   DEFAULT_RADIUS_KM,
@@ -23,6 +23,7 @@ import {
   Row,
   Select,
   Stack,
+  TextLink,
 } from "../ui";
 import { useLoad } from "../useLoad";
 
@@ -64,8 +65,8 @@ function ResultCard({ result }: { result: SearchResult }) {
           <strong>{result.title}</strong>
         </Row>
         <Row>
-          <Link to={`/brands/${encodeURIComponent(result.brand.id)}`}>{result.brand.name}</Link>
-          <Link to={`/stores/${encodeURIComponent(store.id)}`}>{store.name}</Link>
+          <TextLink to={`/brands/${encodeURIComponent(result.brand.id)}`}>{result.brand.name}</TextLink>
+          <TextLink to={`/stores/${encodeURIComponent(store.id)}`}>{store.name}</TextLink>
           <Muted>{store.distanceKm} 公里 · {store.openNow ? "營業中" : "已打烊"}</Muted>
         </Row>
         <Muted>{store.address}</Muted>

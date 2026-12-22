@@ -1,17 +1,26 @@
 import {
+  Children,
   cloneElement,
+  createContext,
+  useContext,
   useId,
-  type ButtonHTMLAttributes,
+  type AnchorHTMLAttributes,
+  type MouseEventHandler,
   type InputHTMLAttributes,
   type ReactElement,
   type ReactNode,
+  type Ref,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
 import { Link, NavLink } from "react-router-dom";
+import { Button as AstryxButton } from "@astryxdesign/core/Button";
+import { Card as AstryxCard } from "@astryxdesign/core/Card";
+import { ClickableCard } from "@astryxdesign/core/ClickableCard";
 import { Grid as AstryxGrid } from "@astryxdesign/core/Grid";
 import { Heading as AstryxHeading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Link as AstryxLink, LinkProvider } from "@astryxdesign/core/Link";
 import { Text as AstryxText } from "@astryxdesign/core/Text";
 import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -25,8 +34,20 @@ import { uuponTheme } from "./theme/uupon";
 
 /** 包在整個 App 外面，提供 UUPON 主題。只做淺色，不跟隨系統的深色模式。 */
 export function AppTheme({ children }: { children: ReactNode }) {
-  return <Theme theme={uuponTheme} mode="light">{children}</Theme>;
+  return (
+    <Theme theme={uuponTheme} mode="light">
+      <LinkProvider component={RouterLink}>{children}</LinkProvider>
+    </Theme>
+  );
 }
+
+/** Astryx 的連結都經過這裡：站內路徑用 React Router 換頁，外部網址用一般連結。 */
+function RouterLink({ href = "", ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { ref?: Ref<HTMLAnchorElement> }) {
+  return href.startsWith("/") ? <Link to={href} {...props} /> : <a href={href} {...props} />;
+}
+
+/** 取出 children 的文字，給需要字串 label 的 Astryx 元件用（例如「確認{動作}」會拆成兩段文字）。 */
+const textOf = (children: ReactNode): string => Children.toArray(children).filter((c) => typeof c !== "object").join("");
 
 /* 排版 */
 
@@ -61,22 +82,55 @@ export function Muted({ children }: { children: ReactNode }) {
   return <AstryxText type="supporting" color="secondary">{children}</AstryxText>;
 }
 
-export function Card({ children, to, featured, testId }: { children: ReactNode; to?: string; featured?: boolean; testId?: string }) {
-  const className = `ui-card${to ? " ui-card--link" : ""}${featured ? " ui-card--featured" : ""}`;
-  return to ? (
-    <Link className={className} to={to} data-testid={testId}>{children}</Link>
-  ) : (
-    <div className={className} data-testid={testId}>{children}</div>
+/** 卡片。有 to 時整張可點，label 是卡片標題，也是報讀器唸出的連結名稱；這種卡片裡不要再放其他連結。 */
+export function Card({ children, featured, testId, ...link }: {
+  children: ReactNode;
+  featured?: boolean;
+  testId?: string;
+} & ({ to: string; label: string } | { to?: undefined; label?: undefined })) {
+  const props = { className: featured ? "ui-card--featured" : undefined, "data-testid": testId, children };
+  return link.to === undefined ? <AstryxCard {...props} /> : <ClickableCard href={link.to} label={link.label} {...props} />;
+}
+
+/* 按鈕與連結 */
+
+export type ButtonVariant = "default" | "primary" | "danger";
+const buttonVariants = { default: "secondary", primary: "primary", danger: "destructive" } as const;
+
+export function Button({ variant = "default", size = "md", type = "button", disabled = false, onClick, children }: {
+  variant?: ButtonVariant;
+  size?: "md" | "lg";
+  type?: "button" | "submit";
+  disabled?: boolean;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
+  children: ReactNode;
+}) {
+  const groupDisabled = useContext(DisabledContext);
+  return (
+    <AstryxButton label={textOf(children)} variant={buttonVariants[variant]} size={size} type={type}
+      isDisabled={disabled || groupDisabled} onClick={onClick} />
   );
 }
 
-export type ButtonVariant = "default" | "primary" | "danger";
-export function Button({ variant = "default", size = "md", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: ButtonVariant;
-  size?: "md" | "lg";
-}) {
-  return <button type="button" {...props} className={`ui-button ui-button--${variant}${size === "lg" ? " ui-button--lg" : ""}`} />;
+/** 外觀是按鈕的站內連結 */
+export function ButtonLink({ to, children, variant = "default" }: { to: string; children: ReactNode; variant?: ButtonVariant }) {
+  return <AstryxButton label={textOf(children)} variant={buttonVariants[variant]} href={to} />;
 }
+
+/** 開新分頁的外部連結，外觀同按鈕（例如地圖導航） */
+export function ExternalButtonLink({ href, children }: { href: string; children: ReactNode }) {
+  return <AstryxButton label={textOf(children)} variant="secondary" href={href} target="_blank" rel="noopener noreferrer" />;
+}
+
+/** 文字連結 */
+export function TextLink({ to, children }: { to: string; children: ReactNode }) {
+  return <AstryxLink href={to} type="inherit" hasUnderline>{children}</AstryxLink>;
+}
+
+/* 表單 */
+
+/** 外層 Fieldset 停用時，讓裡面的 Astryx 元件一起停用；原生 fieldset 的 disabled 不會改變它們的外觀與狀態。 */
+const DisabledContext = createContext(false);
 
 /** 欄位標籤。children 必須是單一的輸入元件，會自動以 id 綁定標籤。 */
 export function Field({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
@@ -152,15 +206,6 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
   );
 }
 
-export function ButtonLink({ to, children, variant = "default" }: { to: string; children: ReactNode; variant?: ButtonVariant }) {
-  return <Link className={`ui-button ui-button--${variant}`} to={to}>{children}</Link>;
-}
-
-/** 開新分頁的外部連結，外觀同按鈕（例如地圖導航） */
-export function ExternalButtonLink({ href, children }: { href: string; children: ReactNode }) {
-  return <a className="ui-button ui-button--default" href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
-}
-
 export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <label className="ui-checkbox">
@@ -181,11 +226,14 @@ export function CheckChip({ label, checked, onChange }: { label: string; checked
 
 /** 一組欄位。disabled 時其中所有輸入元件都不能操作。 */
 export function Fieldset({ legend, disabled, children }: { legend?: string; disabled?: boolean; children: ReactNode }) {
+  const inherited = useContext(DisabledContext);
   return (
-    <fieldset className="ui-fieldset" disabled={disabled}>
-      {legend && <legend><Muted>{legend}</Muted></legend>}
-      {children}
-    </fieldset>
+    <DisabledContext value={Boolean(disabled) || inherited}>
+      <fieldset className="ui-fieldset" disabled={disabled}>
+        {legend && <legend><Muted>{legend}</Muted></legend>}
+        {children}
+      </fieldset>
+    </DisabledContext>
   );
 }
 

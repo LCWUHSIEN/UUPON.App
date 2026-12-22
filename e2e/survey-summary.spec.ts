@@ -67,7 +67,7 @@ test("會員填寫開放式題目，點鑽人員在同一活動看到去識別�
   await page.getByLabel("你對冬季新品有什麼建議？").fill("希望有無糖的熱可可，聯絡我 0987654321");
   await page.screenshot({ path: evidence("mvp-09/3-member-open-question.png"), fullPage: true });
   await page.getByRole("button", { name: "提交問卷" }).click();
-  await expect(page.getByRole("status")).toContainText("已取得 30 點");
+  await expect(page.getByRole("status").filter({ hasText: "已取得 30 點" })).toBeVisible();
 
   await page.goto(`/admin/campaigns/${id}`);
   const response = page.getByTestId("survey-response-1");

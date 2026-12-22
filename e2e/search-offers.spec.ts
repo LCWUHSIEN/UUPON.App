@@ -71,6 +71,6 @@ test("沒有符合條件的結果時顯示明確提示", async ({ page }) => {
   await page.goto("/search?mode=keyword");
   await page.getByLabel("關鍵字", { exact: true }).fill("壽司");
   await page.getByRole("button", { name: "搜尋", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("找不到符合條件的折抵優惠");
+  await expect(page.getByRole("status").filter({ hasText: "找不到符合條件的折抵優惠" })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-05/4-no-results.png"), fullPage: true });
 });

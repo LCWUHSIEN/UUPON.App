@@ -1,7 +1,7 @@
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Button, ButtonLink, Card, Heading, Muted, Row, Stack, Text } from "../ui";
+import { Alert, Button, ButtonLink, Card, Heading, Muted, Row, Stack, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { RedemptionLocations } from "./RedemptionCatalog";
 import { useRedemption } from "./useRedemption";
@@ -15,7 +15,7 @@ function ConfirmItem({ id }: { id: string }) {
 
   return (
     <Stack gap={16}>
-      <Link to="/rewards">返回兌點商城</Link>
+      <TextLink to="/rewards">返回兌點商城</TextLink>
       <Heading level={1}>{item?.title ?? "兌換確認"}</Heading>
       {quote.error && !pending && !receipt && <Alert tone="danger">{quote.error}</Alert>}
       {!quote.data && !quote.error && !pending && <Muted>載入中…</Muted>}
@@ -40,7 +40,7 @@ function ConfirmItem({ id }: { id: string }) {
             {shortfall > 0 && (
               <Row>
                 <strong>還差 {shortfall} 點</strong>
-                <Link to="/tasks">去做任務賺點數</Link>
+                <TextLink to="/tasks">去做任務賺點數</TextLink>
               </Row>
             )}
             <Button variant="primary" disabled={blocked} onClick={confirm}>

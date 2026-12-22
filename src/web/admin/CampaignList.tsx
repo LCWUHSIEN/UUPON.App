@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { statusLabels, type DisplayStatus } from "../../shared/lifecycle";
 import { api, type Brand, type Campaign } from "../api";
 import { placementName, statusLabel, statusTone } from "../labels";
-import { Alert, Badge, ButtonLink, Chips, Heading, Row, Stack, Table } from "../ui";
+import { Alert, Badge, ButtonLink, Chips, Heading, Row, Stack, Table, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 
 type Filter = "all" | "draft" | "pending" | "published" | "ended" | "cancelled" | "taken-down";
@@ -35,7 +34,7 @@ export function CampaignList() {
       <Table head={["活動", "品牌", "狀態", "版位", "活動期間"]}>
         {rows.map((c) => (
           <tr key={c.id}>
-            <td><Link to={`/admin/campaigns/${c.id}`}>{c.name || "（未命名）"}</Link></td>
+            <td><TextLink to={`/admin/campaigns/${c.id}`}>{c.name || "（未命名）"}</TextLink></td>
             <td>{brandName(c.brandId)}</td>
             <td><Badge tone={statusTone[c.displayStatus]}>{statusLabel(c.displayStatus)}</Badge></td>
             <td>{placementName(c.placement)}</td>

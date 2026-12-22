@@ -24,7 +24,7 @@ async function earnSurveyPoints(page: Page, request: APIRequestContext) {
   await page.goto(`/tasks/${id}`);
   await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
   await page.getByRole("button", { name: "提交問卷" }).click();
-  await expect(page.getByRole("status")).toContainText("已取得 50 點");
+  await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();
 }
 
 test("從 50 點問卷到兌換咖啡券、扣除紀錄與品牌門市", async ({ page, request }) => {
@@ -46,7 +46,7 @@ test("從 50 點問卷到兌換咖啡券、扣除紀錄與品牌門市", async (
   await page.getByRole("link", { name: voucher }).click();
   await expect(page.getByRole("link", { name: "雲豆咖啡 大安店" })).toHaveAttribute("href", "/stores/store-cloudbean-daan");
   await page.getByRole("button", { name: "確認兌換" }).click();
-  await expect(page.getByRole("status")).toContainText("兌換成功");
+  await expect(page.getByRole("status").filter({ hasText: "兌換成功" })).toBeVisible();
   await expect(page.getByText("點數餘額 10 點")).toBeVisible();
   await page.getByRole("link", { name: "查看票券" }).click();
   await expect(page.getByText("未使用", { exact: true })).toBeVisible();
@@ -94,7 +94,7 @@ test("已提交但遺失回應時，重新整理可用同一請求安全重試",
   await expect(page.getByRole("alert")).toContainText("尚未確認兌換結果");
   await page.reload();
   await page.getByRole("button", { name: "重試原兌換請求" }).click();
-  await expect(page.getByRole("status")).toContainText("兌換成功");
+  await expect(page.getByRole("status").filter({ hasText: "兌換成功" })).toBeVisible();
   expect(attempts).toHaveLength(2);
   expect(attempts[1]).toEqual(attempts[0]);
   await page.getByRole("link", { name: "我的票券", exact: true }).click();
