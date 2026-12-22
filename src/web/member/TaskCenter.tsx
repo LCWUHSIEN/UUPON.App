@@ -29,6 +29,7 @@ export function TaskCenter() {
         <Stack>
           <h2 id="general-title">一般任務清單</h2>
           {home.error && <Alert tone="danger">{home.error}</Alert>}
+          {completed.error && <Alert tone="warn">無法確認哪些任務已完成，清單可能包含已完成的任務。</Alert>}
           <h3>{placements["task-center-top"]}</h3>
           {home.data && loaded && pinned.length === 0 && <Muted>目前沒有置頂活動。</Muted>}
           {pinned.map((c) => <CampaignCard key={c.id} campaign={c} featured inTaskCenter />)}

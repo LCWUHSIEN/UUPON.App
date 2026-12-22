@@ -254,19 +254,24 @@ function seedMoreMerchants(db: Db, now: string) {
   log.run("campaign-dailypick-survey", now);
 
   // 每個已發布的品牌都有問卷與指定消費兩種任務；指定消費任務的模擬 POS 交易在 seedDemo 建立
-  const more: [string, string, string, string, Record<string, unknown>, string, number, number, number, string, string][] = [
-    ["campaign-wheatfield-purchase", "麥穗烘焙所麵包消費任務", "brand-wheatfield", "purchase", { minSpend: 100 },
-      "於中山店消費滿 NT$100，驗證模擬 POS 交易可獲得 20 點", 20, 200, 4000, "home-featured", "store-wheatfield-zhongshan"],
-    ["campaign-sunnytea-purchase", "晴茶飲飲料消費任務", "brand-sunnytea", "purchase", { minSpend: 60 },
-      "於士林店消費滿 NT$60，驗證模擬 POS 交易可獲得 15 點", 15, 300, 4500, "task-center-top", "store-sunnytea-shilin"],
-    ["campaign-haoshi-survey", "好食堂新菜色問卷", "brand-haoshi", "survey", { questions: ["你想吃到冬季限定的麻油雞便當嗎？"] },
-      "告訴我們你的口味，完成送 30 點", 30, 200, 6000, "home-featured", "store-haoshi-neihu"],
-    ["campaign-dailypick-purchase", "日日選物購物任務", "brand-dailypick", "purchase", { minSpend: 200 },
-      "於南港店消費滿 NT$200，驗證模擬 POS 交易可獲得 40 點", 40, 150, 6000, "task-center-top", "store-dailypick-nangang"],
+  const more = [
+    { id: "campaign-wheatfield-purchase", name: "麥穗烘焙所麵包消費任務", brandId: "brand-wheatfield", templateId: "purchase",
+      fields: { minSpend: 100 }, copy: "於中山店消費滿 NT$100，驗證模擬 POS 交易可獲得 20 點",
+      reward: 20, quota: 200, budget: 4000, placement: "home-featured", storeId: "store-wheatfield-zhongshan" },
+    { id: "campaign-sunnytea-purchase", name: "晴茶飲飲料消費任務", brandId: "brand-sunnytea", templateId: "purchase",
+      fields: { minSpend: 60 }, copy: "於士林店消費滿 NT$60，驗證模擬 POS 交易可獲得 15 點",
+      reward: 15, quota: 300, budget: 4500, placement: "task-center-top", storeId: "store-sunnytea-shilin" },
+    { id: "campaign-haoshi-survey", name: "好食堂新菜色問卷", brandId: "brand-haoshi", templateId: "survey",
+      fields: { questions: ["你想吃到冬季限定的麻油雞便當嗎？"] }, copy: "告訴我們你的口味，完成送 30 點",
+      reward: 30, quota: 200, budget: 6000, placement: "home-featured", storeId: "store-haoshi-neihu" },
+    { id: "campaign-dailypick-purchase", name: "日日選物購物任務", brandId: "brand-dailypick", templateId: "purchase",
+      fields: { minSpend: 200 }, copy: "於南港店消費滿 NT$200，驗證模擬 POS 交易可獲得 40 點",
+      reward: 40, quota: 150, budget: 6000, placement: "task-center-top", storeId: "store-dailypick-nangang" },
   ];
-  for (const [id, name, brandId, templateId, fields, copy, reward, quota, budget, placement, storeId] of more) {
-    campaign.run(id, name, brandId, templateId, JSON.stringify(fields), copy, reward, quota, budget, placement, now, now);
-    linkStore.run(id, storeId);
-    log.run(id, now);
+  for (const c of more) {
+    campaign.run(c.id, c.name, c.brandId, c.templateId, JSON.stringify(c.fields), c.copy,
+      c.reward, c.quota, c.budget, c.placement, now, now);
+    linkStore.run(c.id, c.storeId);
+    log.run(c.id, now);
   }
 }

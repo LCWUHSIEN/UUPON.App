@@ -12,7 +12,9 @@ if exist "%NODE_DIR%\node.exe" goto :use_portable
 
 where node >nul 2>nul
 if errorlevel 1 goto :download
+set "NODE_MAJOR="
 for /f "tokens=1 delims=." %%v in ('node -p "process.versions.node"') do set "NODE_MAJOR=%%v"
+if not defined NODE_MAJOR goto :download
 if %NODE_MAJOR% GEQ 22 if %NODE_MAJOR% LEQ 24 exit /b 0
 echo 電腦上的 Node.js 是 %NODE_MAJOR% 版，這個專案需要 22 或 24 版。
 

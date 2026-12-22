@@ -5,7 +5,7 @@ import { api } from "../api";
 import { Alert, Badge, Button, ButtonLink, Card, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 import { PointsBalance } from "./PointsBalance";
-import { useRedemption } from "./RedemptionConfirm";
+import { useRedemption } from "./useRedemption";
 
 type LocationLinks = Pick<RedemptionItem, "brand" | "stores">;
 
@@ -42,18 +42,15 @@ export function RedemptionInfoCard({ item }: { item: RedemptionItem }) {
   );
 }
 
-/** 商城卡片：可以直接兌換，先問一次確定再扣點。balance 未載入前不能兌換。 */
-export function RedemptionCard({ item, balance, quote, reload }: {
+/** 商城卡片：可以直接兌換，先問一次確定再扣點。quote 重新載入時同時更新所需點數與點數餘額。 */
+export function RedemptionCard({ item, balance, quote }: {
   item: RedemptionItem;
   balance: number | undefined;
-  quote: unknown;
-  reload: () => void;
+  quote: { data: unknown; error: string | null; reload: () => void };
 }) {
   const [confirming, setConfirming] = useState(false);
-  const redemption = useRedemption({
-    id: item.id, pointCost: item.pointCost, balance, quote, quoteError: balance === undefined, reload,
-  });
-  const { pending, receipt, error, working, shortfall, blocked } = redemption;
+  const redemption = useRedemption({ id: item.id, pointCost: item.pointCost, balance, quote });
+  const { pending, receipt, error, working, shortfall, blocked, storageAvailable } = redemption;
   const confirm = async () => {
     await redemption.confirm();
     setConfirming(false);
@@ -62,6 +59,7 @@ export function RedemptionCard({ item, balance, quote, reload }: {
     <Card testId={`redemption-${item.id}`}>
       <Stack gap={8}>
         <RedemptionSummary item={item} />
+        {!storageAvailable && <Alert tone="danger">此分頁無法保存兌換請求，請確認瀏覽器允許此分頁儲存資料。</Alert>}
         {error && <Alert tone="danger">{error}</Alert>}
         {receipt ? (
           <Stack gap={8}>
@@ -94,6 +92,15 @@ export function RedemptionCard({ item, balance, quote, reload }: {
 export function RedemptionCatalog() {
   const catalog = useLoad(() => api<{ items: RedemptionItem[] }>("/member/redemption-items"), []);
   const points = useLoad(() => api<{ balance: number }>("/member/points"), []);
+  // 兌換後或被拒時，所需點數與點數餘額一起重新讀取；以商城清單判斷是否已取得新的所需點數
+  const quote = {
+    data: catalog.data,
+    error: catalog.error ?? points.error,
+    reload: () => {
+      catalog.reload();
+      points.reload();
+    },
+  };
   return (
     <Stack gap={16}>
       <h1>兌點商城</h1>
@@ -103,7 +110,7 @@ export function RedemptionCatalog() {
       {!catalog.data && !catalog.error && <Muted>載入中…</Muted>}
       {catalog.data?.items.length === 0 && <Muted>目前沒有可兌換的項目。</Muted>}
       {catalog.data?.items.map((item) => (
-        <RedemptionCard key={item.id} item={item} balance={points.data?.balance} quote={points.data} reload={points.reload} />
+        <RedemptionCard key={item.id} item={item} balance={points.data?.balance} quote={quote} />
       ))}
     </Stack>
   );

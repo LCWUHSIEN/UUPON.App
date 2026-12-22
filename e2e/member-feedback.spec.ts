@@ -88,3 +88,22 @@ test("門市頁的地址旁有 Google 地圖導航按鈕", async ({ page }) => {
   await expect(nav).toHaveAttribute("target", "_blank");
   await page.screenshot({ path: evidence("member-feedback/4-store-navigation.png"), fullPage: true });
 });
+
+test("商城卡片兌換時所需點數已變更：顯示原因與新點數，再確認一次即可用新點數兌換", async ({ page }) => {
+  await completeTasks(page);
+  await page.goto("/rewards");
+  const card = page.getByTestId("redemption-redemption-sunnytea-milktea");
+  await expect(card).toContainText("30 點");
+  // 會員打開商城後，所需點數從 30 改成 35（直接改示範資料庫，模擬品牌調整）
+  execFileSync(process.execPath, ["-e",
+    "const D=require('better-sqlite3');new D('data/e2e.db').prepare(\"UPDATE redemption_items SET point_cost=35 WHERE id='redemption-sunnytea-milktea'\").run()"]);
+  await card.getByRole("button", { name: "兌換" }).click();
+  await card.getByRole("button", { name: "確認兌換" }).click();
+  await expect(card.getByRole("alert")).toContainText("所需點數已變更");
+  await expect(card).toContainText("35 點");
+  await card.getByRole("button", { name: "兌換" }).click();
+  await expect(card).toContainText("確定用 35 點兌換？");
+  await card.getByRole("button", { name: "確認兌換" }).click();
+  await expect(card.getByRole("status")).toContainText("兌換成功，已扣除 35 點");
+  await expect(page.getByText("點數餘額 35 點")).toBeVisible();
+});
