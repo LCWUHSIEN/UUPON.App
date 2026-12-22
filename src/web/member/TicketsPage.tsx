@@ -1,43 +1,44 @@
 import { useParams } from "react-router-dom";
 import type { PointSummary } from "../../shared/points";
-import { ticketStatusLabels, type MemberTicket, type TicketStatus } from "../../shared/redemption";
+import type { MemberTicket } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Badge, ButtonLink, Card, Heading, Muted, Row, Stack, Text, TextLink } from "../ui";
+import { Alert, ButtonLink, Card, Empty, Fact, Facts, Grid, Heading, Loading, Stack, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { PointsBalance } from "./PointsBalance";
-import { RedemptionLocations } from "./RedemptionCatalog";
-
-const storeRedeemPath = (ticketId: string) => `/store-redeem?ticket=${encodeURIComponent(ticketId)}`;
-
-const ticketTones = { unused: "ok", used: "neutral", expired: "warn" } as const;
-
-function TicketBadge({ status }: { status: TicketStatus }) {
-  return <Badge tone={ticketTones[status]}>{ticketStatusLabels[status]}</Badge>;
-}
+import { storeRedeemPath, TicketBadge, TicketCard } from "./TicketCard";
 
 export function TicketsPage() {
   const tickets = useLoad(() => api<{ tickets: MemberTicket[] }>("/member/tickets"), []);
   const points = useLoad(() => api<PointSummary>("/member/points"), []);
+  const all = tickets.data?.tickets ?? [];
+  const unused = all.filter((t) => t.status === "unused");
+  const past = all.filter((t) => t.status !== "unused");
   return (
     <Stack gap={16}>
       <TextLink to="/me">← 我的</TextLink>
       <Heading level={1}>我的票券</Heading>
-      {points.data && <PointsBalance balance={points.data.balance} />}
+      {!points.error && <PointsBalance balance={points.data?.balance} />}
       {tickets.error && <Alert tone="danger">{tickets.error}</Alert>}
-      {!tickets.data && !tickets.error && <Muted>載入中…</Muted>}
-      {tickets.data?.tickets.length === 0 && <Muted>目前沒有票券。</Muted>}
-      {tickets.data?.tickets.map((ticket) => (
-        <Card key={ticket.id}>
+      {!tickets.data && !tickets.error && <Loading />}
+      {tickets.data && all.length === 0 && (
+        <Empty title="目前沒有票券。" description="用點數兌換後，票券會出現在這裡。" action={<ButtonLink to="/rewards">去商城看看</ButtonLink>} />
+      )}
+      {unused.length > 0 && (
+        <section aria-labelledby="unused-title">
           <Stack>
-            <Row>
-              <TextLink to={`/tickets/${encodeURIComponent(ticket.id)}`}>{ticket.title}</TextLink>
-              <TicketBadge status={ticket.status} />
-            </Row>
-            <RedemptionLocations brand={ticket.brand} stores={ticket.stores} />
-            {ticket.status === "unused" && <ButtonLink to={storeRedeemPath(ticket.id)}>前往門市核銷（展示）</ButtonLink>}
+            <Heading level={2} id="unused-title">可以使用的票券</Heading>
+            <Grid>{unused.map((t) => <TicketCard key={t.id} ticket={t} />)}</Grid>
           </Stack>
-        </Card>
-      ))}
+        </section>
+      )}
+      {past.length > 0 && (
+        <section aria-labelledby="past-title">
+          <Stack>
+            <Heading level={2} id="past-title">已使用或失效的票券</Heading>
+            <Grid>{past.map((t) => <TicketCard key={t.id} ticket={t} />)}</Grid>
+          </Stack>
+        </section>
+      )}
     </Stack>
   );
 }
@@ -49,25 +50,42 @@ function TicketDetailView({ id }: { id: string }) {
     <Stack gap={16}>
       <TextLink to="/tickets">返回我的票券</TextLink>
       {result.error && <Alert tone="danger">{result.error}</Alert>}
-      {!ticket && !result.error && <Muted>載入中…</Muted>}
+      {!ticket && !result.error && <Loading />}
       {ticket && (
-        <Card>
-          <Stack>
-            <Heading level={1}>{ticket.title}</Heading>
-            <TicketBadge status={ticket.status} />
-            <Text>票券編號 <code>{ticket.id}</code></Text>
-            <Text>兌換扣除 {ticket.pointsSpent} 點</Text>
-            <Text>兌換時間 {ticket.at.replace("T", " ")}</Text>
-            {ticket.expiresOn && <Text>有效至 {ticket.expiresOn}（含當日）</Text>}
-            {ticket.usedAt && ticket.usedStore && (
-              <Text>已於 {ticket.usedAt.replace("T", " ")} 在 {ticket.usedStore.name} 核銷</Text>
-            )}
-            <RedemptionLocations brand={ticket.brand} stores={ticket.stores} />
-            {ticket.status === "unused" && (
-              <ButtonLink to={storeRedeemPath(ticket.id)}>前往門市核銷（展示）</ButtonLink>
-            )}
-          </Stack>
-        </Card>
+        <>
+          <Card>
+            <Stack>
+              <TicketBadge status={ticket.status} />
+              <Heading level={1}>{ticket.title}</Heading>
+              {ticket.expiresOn && <Text strong>有效至 {ticket.expiresOn}（含當日）</Text>}
+              <Text strong>票券編號 <code>{ticket.id}</code></Text>
+              {ticket.status === "unused" && (
+                <ButtonLink variant="primary" to={storeRedeemPath(ticket.id)}>前往門市核銷（展示）</ButtonLink>
+              )}
+            </Stack>
+          </Card>
+          <section aria-labelledby="ticket-stores">
+            <Stack>
+              <Heading level={2} id="ticket-stores">適用門市</Heading>
+              <Text>點門市可以看營業狀態、地址與 Google 地圖導航。</Text>
+              {ticket.stores.map((s) => (
+                <Card key={s.id} to={`/stores/${encodeURIComponent(s.id)}`} label={s.name}>
+                  <strong>{s.name}</strong>
+                </Card>
+              ))}
+            </Stack>
+          </section>
+          <Card>
+            <Facts>
+              <Fact label="品牌"><TextLink to={`/brands/${encodeURIComponent(ticket.brand.id)}`}>{ticket.brand.name}</TextLink></Fact>
+              <Fact label="兌換扣除">{ticket.pointsSpent} 點</Fact>
+              <Fact label="兌換時間">{ticket.at.replace("T", " ")}</Fact>
+              {ticket.usedAt && ticket.usedStore && (
+                <Fact label="核銷紀錄">{ticket.usedAt.replace("T", " ")} 在 {ticket.usedStore.name} 核銷</Fact>
+              )}
+            </Facts>
+          </Card>
+        </>
       )}
     </Stack>
   );
