@@ -9,7 +9,15 @@ const everyDay = (open: string, close: string): Hours => Array.from({ length: 7 
 
 export const DEMO_DISPLAY_TIME = "2026-12-20T10:00";
 
-/** 清空並建立示範資料：虛構的咖啡、烘焙、飲料、餐飲與生活零售品牌及其門市。品牌類別由 migration 建立。 */
+/**
+ * 清空並建立示範資料：虛構的咖啡、烘焙、飲料、餐飲與生活零售品牌及其門市。品牌類別由 migration 建立。
+ *
+ * 改這裡的資料時，一併檢查：
+ * - 搜尋比較題庫（src/server/comparison.ts）的人工標註：新門市或兌換項目落在題庫的位置附近，可能讓答案改變。
+ *   app.test.ts「示範資料與已提交的驗收報告一致」會擋下來。
+ * - app.test.ts 與 e2e/ 裡依示範資料寫的數量與名稱（品牌、POS 交易、兌換項目）。
+ * - docs/delivery.md 的示範品牌表，以及畫面有變時用 npm run e2e:evidence 更新驗收截圖。
+ */
 export function seedDemo(db: Db): void {
   db.transaction(() => {
     for (const table of [
