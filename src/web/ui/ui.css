@@ -26,6 +26,7 @@ p { margin: 0 0 8px; }
 
 .ui-stack { display: flex; flex-direction: column; gap: var(--gap, 12px); }
 .ui-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap, 8px); }
+.ui-row--end { justify-content: flex-end; }
 .ui-muted { color: var(--c-muted); font-size: 0.9rem; }
 
 .ui-card { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius); padding: 16px; }
@@ -35,6 +36,7 @@ p { margin: 0 0 8px; }
 
 .ui-button { border: 1px solid var(--c-border); background: var(--c-surface); color: var(--c-text); border-radius: 8px;
   padding: 8px 14px; font: inherit; cursor: pointer; }
+.ui-button--lg { padding: 12px 28px; font-size: 1.1em; min-width: 112px; }
 .ui-button:disabled { opacity: 0.5; cursor: not-allowed; }
 .ui-button--primary { background: var(--c-primary); color: var(--c-primary-text); border-color: var(--c-primary); }
 .ui-button--danger { color: var(--c-danger); border-color: var(--c-danger); }

@@ -1,8 +1,12 @@
 import { Link, useParams } from "react-router-dom";
 import { weekdayDisplayOrder, weekdayLabels } from "../../shared/hours";
 import { api, type MemberBrand, type MemberStore } from "../api";
-import { Alert, Badge, Card, Muted, Row, Stack, Table } from "../ui";
+import { Alert, Badge, Card, ExternalButtonLink, Muted, Row, Stack, Table } from "../ui";
 import { useLoad } from "../useLoad";
+
+/** Google 地圖的導航網址：以門市地址為目的地，出發地由地圖用目前位置 */
+const directionsUrl = (address: string) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
 
 export function StorePage() {
   const { id } = useParams();
@@ -18,7 +22,10 @@ export function StorePage() {
         <Row>
           <Badge tone={store.openNow ? "ok" : "neutral"}>{store.openNow ? "營業中" : "已打烊"}</Badge>
         </Row>
-        <p>{store.address}</p>
+        <Row>
+          <span>{store.address}</span>
+          <ExternalButtonLink href={directionsUrl(store.address)}>Google 地圖導航</ExternalButtonLink>
+        </Row>
       </Stack>
       <Card>
         <h2>營業時間</h2>

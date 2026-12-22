@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { redemptionKindLabels, type RedemptionItem } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Badge, Card, Muted, Row, Stack } from "../ui";
+import { Alert, Badge, Button, ButtonLink, Card, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
+import { PointsBalance } from "./PointsBalance";
+import { useRedemption } from "./useRedemption";
 
 type LocationLinks = Pick<RedemptionItem, "brand" | "stores">;
 
@@ -18,13 +21,69 @@ export function RedemptionLocations({ brand, stores }: LocationLinks) {
   );
 }
 
-export function RedemptionCard({ item }: { item: RedemptionItem }) {
+function RedemptionSummary({ item }: { item: RedemptionItem }) {
+  return (
+    <>
+      <Link to={`/rewards/${encodeURIComponent(item.id)}`}>{item.title}</Link>
+      <Row><Badge>{redemptionKindLabels[item.kind]}</Badge><strong>{item.pointCost} 點</strong></Row>
+      <RedemptionLocations brand={item.brand} stores={item.stores} />
+    </>
+  );
+}
+
+/** 首頁精選兌換項目：只顯示資訊，點標題到兌換確認頁 */
+export function RedemptionInfoCard({ item }: { item: RedemptionItem }) {
   return (
     <Card>
       <Stack gap={8}>
-        <Link to={`/rewards/${encodeURIComponent(item.id)}`}>{item.title}</Link>
-        <Row><Badge>{redemptionKindLabels[item.kind]}</Badge><strong>{item.pointCost} 點</strong></Row>
-        <RedemptionLocations brand={item.brand} stores={item.stores} />
+        <RedemptionSummary item={item} />
+      </Stack>
+    </Card>
+  );
+}
+
+/** 商城卡片：可以直接兌換，先問一次確定再扣點。quote 重新載入時同時更新所需點數與點數餘額。 */
+export function RedemptionCard({ item, balance, quote }: {
+  item: RedemptionItem;
+  balance: number | undefined;
+  quote: { data: unknown; error: string | null; reload: () => void };
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const redemption = useRedemption({ id: item.id, pointCost: item.pointCost, balance, quote });
+  const { pending, receipt, error, working, shortfall, blocked, storageAvailable } = redemption;
+  const confirm = async () => {
+    await redemption.confirm();
+    setConfirming(false);
+  };
+  return (
+    <Card testId={`redemption-${item.id}`}>
+      <Stack gap={8}>
+        <RedemptionSummary item={item} />
+        {!storageAvailable && <Alert tone="danger">此分頁無法保存兌換請求，請確認瀏覽器允許此分頁儲存資料。</Alert>}
+        {error && <Alert tone="danger">{error}</Alert>}
+        {receipt ? (
+          <Stack gap={8}>
+            <Alert tone="ok">兌換成功，已扣除 {receipt.pointsSpent} 點。</Alert>
+            <Row align="end"><ButtonLink to={`/tickets/${encodeURIComponent(receipt.ticketId)}`}>查看票券</ButtonLink></Row>
+          </Stack>
+        ) : pending ? (
+          <Row align="end">
+            <Button variant="primary" size="lg" disabled={blocked} onClick={confirm}>{working ? "兌換處理中…" : "重試原兌換請求"}</Button>
+          </Row>
+        ) : confirming ? (
+          <Stack gap={8}>
+            <Row align="end"><strong>確定用 {item.pointCost} 點兌換？</strong></Row>
+            <Row align="end">
+              <Button disabled={working} onClick={() => setConfirming(false)}>取消</Button>
+              <Button variant="primary" size="lg" disabled={blocked} onClick={confirm}>{working ? "兌換處理中…" : "確認兌換"}</Button>
+            </Row>
+          </Stack>
+        ) : (
+          <Row align="end">
+            {shortfall > 0 && <><Muted>還差 {shortfall} 點</Muted><Link to="/tasks">去做任務賺點數</Link></>}
+            <Button variant="primary" size="lg" disabled={blocked} onClick={() => setConfirming(true)}>兌換</Button>
+          </Row>
+        )}
       </Stack>
     </Card>
   );
@@ -32,13 +91,27 @@ export function RedemptionCard({ item }: { item: RedemptionItem }) {
 
 export function RedemptionCatalog() {
   const catalog = useLoad(() => api<{ items: RedemptionItem[] }>("/member/redemption-items"), []);
+  const points = useLoad(() => api<{ balance: number }>("/member/points"), []);
+  // 兌換後或被拒時，所需點數與點數餘額一起重新讀取；以商城清單判斷是否已取得新的所需點數
+  const quote = {
+    data: catalog.data,
+    error: catalog.error ?? points.error,
+    reload: () => {
+      catalog.reload();
+      points.reload();
+    },
+  };
   return (
     <Stack gap={16}>
       <h1>兌點商城</h1>
+      {points.data && <PointsBalance balance={points.data.balance} />}
+      {points.error && <Alert tone="danger">{points.error}</Alert>}
       {catalog.error && <Alert tone="danger">{catalog.error}</Alert>}
       {!catalog.data && !catalog.error && <Muted>載入中…</Muted>}
       {catalog.data?.items.length === 0 && <Muted>目前沒有可兌換的項目。</Muted>}
-      {catalog.data?.items.map((item) => <RedemptionCard key={item.id} item={item} />)}
+      {catalog.data?.items.map((item) => (
+        <RedemptionCard key={item.id} item={item} balance={points.data?.balance} quote={quote} />
+      ))}
     </Stack>
   );
 }

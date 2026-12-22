@@ -71,8 +71,8 @@ test("未使用的票券在我的票券清單就能前往門市核銷", async ({
 });
 
 test("首頁沒有精選活動時說明原因並指向點鑽管理端；篩選類別時改用中性說明", async ({ page, request }) => {
-  // 示範資料有兩個首頁精選的活動，先下架才看得到空的首頁
-  for (const id of ["campaign-sunnytea-survey", "campaign-dailypick-survey"]) {
+  // 示範資料有四個首頁精選的活動，先下架才看得到空的首頁
+  for (const id of ["campaign-sunnytea-survey", "campaign-dailypick-survey", "campaign-haoshi-survey", "campaign-wheatfield-purchase"]) {
     const res = await request.post(`/api/admin/campaigns/${id}/actions`, { data: { actor: "E2E", action: "take-down", reason: "測試空的首頁" } });
     expect(res.ok()).toBe(true);
   }

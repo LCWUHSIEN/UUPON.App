@@ -7,7 +7,7 @@ import { Alert, Card, Chips, Muted, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
 import { PointsBalance } from "./PointsBalance";
-import { RedemptionCard } from "./RedemptionCatalog";
+import { RedemptionInfoCard } from "./RedemptionCatalog";
 
 export function MemberHome() {
   const [category, setCategory] = useState("");
@@ -46,7 +46,7 @@ export function MemberHome() {
         <Stack>
           <h2 id="featured-redemptions-title">精選兌換項目</h2>
           {home.data?.featuredRedemptionItems.length === 0 && <Muted>目前沒有精選兌換項目。</Muted>}
-          {home.data?.featuredRedemptionItems.map((item) => <RedemptionCard key={item.id} item={item} />)}
+          {home.data?.featuredRedemptionItems.map((item) => <RedemptionInfoCard key={item.id} item={item} />)}
         </Stack>
       </section>
       <Card to="/brands">

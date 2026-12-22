@@ -17,8 +17,9 @@ export function Stack({ children, gap = 12 }: { children: ReactNode; gap?: numbe
   return <div className="ui-stack" style={{ ["--gap" as string]: `${gap}px` }}>{children}</div>;
 }
 
-export function Row({ children, gap = 8 }: { children: ReactNode; gap?: number }) {
-  return <div className="ui-row" style={{ ["--gap" as string]: `${gap}px` }}>{children}</div>;
+/** 橫排。align="end" 時內容靠右，主要按鈕放在最右邊，方便右手拇指點按。 */
+export function Row({ children, gap = 8, align = "start" }: { children: ReactNode; gap?: number; align?: "start" | "end" }) {
+  return <div className={`ui-row${align === "end" ? " ui-row--end" : ""}`} style={{ ["--gap" as string]: `${gap}px` }}>{children}</div>;
 }
 
 export function Muted({ children }: { children: ReactNode }) {
@@ -35,8 +36,11 @@ export function Card({ children, to, featured, testId }: { children: ReactNode; 
 }
 
 export type ButtonVariant = "default" | "primary" | "danger";
-export function Button({ variant = "default", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
-  return <button type="button" {...props} className={`ui-button ui-button--${variant}`} />;
+export function Button({ variant = "default", size = "md", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+  size?: "md" | "lg";
+}) {
+  return <button type="button" {...props} className={`ui-button ui-button--${variant}${size === "lg" ? " ui-button--lg" : ""}`} />;
 }
 
 /** 欄位標籤。children 必須是單一的輸入元件，會自動以 id 綁定標籤。 */
@@ -119,6 +123,11 @@ export function Grid({ children }: { children: ReactNode }) {
 
 export function ButtonLink({ to, children, variant = "default" }: { to: string; children: ReactNode; variant?: ButtonVariant }) {
   return <Link className={`ui-button ui-button--${variant}`} to={to}>{children}</Link>;
+}
+
+/** 開新分頁的外部連結，外觀同按鈕（例如地圖導航） */
+export function ExternalButtonLink({ href, children }: { href: string; children: ReactNode }) {
+  return <a className="ui-button ui-button--default" href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
 
 export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {

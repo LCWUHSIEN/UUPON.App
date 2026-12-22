@@ -199,7 +199,7 @@ describe("會員端的類別、品牌與門市", () => {
     const coffee = await call("GET", "/api/member/home?category=coffee");
     expect(coffee.body.campaigns.map((c: { id: string }) => c.id)).toEqual([id]);
     const bakery = await call("GET", "/api/member/home?category=bakery");
-    expect(bakery.body.campaigns.map((c: { id: string }) => c.id)).toEqual(["campaign-wheatfield-demo"]);
+    expect(bakery.body.campaigns.map((c: { id: string }) => c.id).sort()).toEqual(["campaign-wheatfield-demo", "campaign-wheatfield-purchase"]);
   });
 
   it("品牌目錄依類別列出品牌", async () => {
@@ -1140,7 +1140,8 @@ describe("指定消費 API（正式 Migration 005）", () => {
     expect(detail.status).toBe(200);
     expect(detail.body).toMatchObject({ kind: "purchase", minSpend: 150, balance: 0 });
     expect(detail.body.transactions.map((row: { id: string }) => row.id).sort()).toEqual([
-      "demo-pos-100", "demo-pos-180", "demo-pos-daan", "demo-pos-haoshi", "demo-pos-refunded", "demo-pos-voided",
+      "demo-pos-100", "demo-pos-180", "demo-pos-daan", "demo-pos-dailypick", "demo-pos-haoshi", "demo-pos-refunded",
+      "demo-pos-sunnytea", "demo-pos-voided", "demo-pos-wheatfield",
     ]);
     const grant = await post(id);
     expect(grant.status).toBe(201);
@@ -1351,7 +1352,7 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
     seedDemo(db);
     seedDemo(db);
     expect(db.pragma("foreign_key_check")).toEqual([]);
-    expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(7);
+    expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(10);
     expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(5);
     expect((await ticketList()).body.tickets).toEqual([]);
     expect((await points()).body).toEqual({ balance: 0, transactions: [] });
@@ -2010,5 +2011,45 @@ describe("示範商家與任務：累點與兌點", () => {
     const cup = await redeem({ itemId: daily.item, expectedPoints: 80, requestId: "00000000-0000-4000-8000-000000000003" });
     expect(cup.status).toBe(201);
     expect(await balance()).toBe(10);
+  });
+});
+
+describe("示範商家都有問卷與指定消費兩種任務", () => {
+  it("每個品牌都有問卷與指定消費任務，指定消費任務在示範會員的模擬 POS 有可驗證的交易", async () => {
+    const campaigns = (await call("GET", "/api/admin/campaigns")).body.campaigns as { brandId: string; templateId: string }[];
+    const brands = (await call("GET", "/api/member/brands")).body.brands as { id: string }[];
+    expect(brands.length).toBe(5);
+    for (const brand of brands) {
+      const kinds = new Set(campaigns.filter((c) => c.brandId === brand.id).map((c) => c.templateId));
+      expect([brand.id, [...kinds].sort()]).toEqual([brand.id, ["purchase", "survey"]]);
+    }
+    for (const [id, pos] of [
+      ["campaign-wheatfield-purchase", "demo-pos-wheatfield"],
+      ["campaign-sunnytea-purchase", "demo-pos-sunnytea"],
+      ["campaign-dailypick-purchase", "demo-pos-dailypick"],
+    ]) {
+      expect((await call("POST", `${taskPath(id)}/purchase`, { transactionId: pos })).status).toBe(201);
+    }
+  });
+});
+
+describe("已完成的任務", () => {
+  const completed = async () => (await call("GET", "/api/member/completed-tasks")).body.tasks as
+    { id: string; name: string; completedAt: string; pointsEarned: number }[];
+
+  it("還沒完成任何任務時是空的", async () => {
+    expect(await completed()).toEqual([]);
+  });
+
+  it("依完成順序倒序列出，附完成時間與取得的點數；任務結束後仍留在清單", async () => {
+    expect((await call("POST", `${taskPath("campaign-haoshi-purchase")}/purchase`, { transactionId: "demo-pos-haoshi" })).status).toBe(201);
+    expect((await call("POST", surveyPath("campaign-sunnytea-survey"), validAnswers)).status).toBe(201);
+    const tasks = await completed();
+    expect(tasks.map((t) => t.id)).toEqual(["campaign-sunnytea-survey", "campaign-haoshi-purchase"]);
+    expect(tasks[0]).toMatchObject({ name: "晴茶飲冬季新口味投票", pointsEarned: 30 });
+    expect(tasks[0].completedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+
+    expect((await setTime("2027-02-15T10:00")).status).toBe(200);
+    expect((await completed()).map((t) => t.id)).toEqual(["campaign-sunnytea-survey", "campaign-haoshi-purchase"]);
   });
 });

@@ -60,4 +60,6 @@ export interface MemberCampaign {
   stores: { id: string; name: string }[];
   brand: MemberBrand;
 }
+/** 已完成的任務：完成時間為實際時間 */
+export interface CompletedTask extends MemberCampaign { completedAt: string; pointsEarned: number }
 export interface MemberStore { id: string; brandId: string; name: string; address: string; hours: WeeklyHours; openNow: boolean }

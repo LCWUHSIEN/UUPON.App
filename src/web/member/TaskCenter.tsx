@@ -1,5 +1,6 @@
 import { placements } from "../../shared/campaign";
-import { api, type MemberCampaign } from "../api";
+import { Link } from "react-router-dom";
+import { api, type CompletedTask, type MemberCampaign } from "../api";
 import { Alert, Muted, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
@@ -7,24 +8,30 @@ import { Recommendations, useRecommendations } from "./Recommendations";
 
 export function TaskCenter() {
   const home = useLoad(() => api<{ campaigns: MemberCampaign[] }>("/member/home"), []);
+  const completed = useLoad(() => api<{ tasks: CompletedTask[] }>("/member/completed-tasks"), []);
   const recommendations = useRecommendations();
+  // 已完成的任務移到「已完成的任務」頁；已完成清單還沒載入前先不列，避免任務先出現又消失
+  const done = new Set(completed.data?.tasks.map((t) => t.id) ?? []);
+  const loaded = completed.data !== null || completed.error !== null;
   // 推薦區已列出的任務不在「其他活動」重複出現；置頂是版位，照常顯示。推薦失敗時清單完整列出。
   const recommended = new Set(recommendations.data?.tasks.map((t) => t.id) ?? []);
   // 推薦還沒有結果前先不列「其他活動」，避免任務先出現又消失
-  const settled = recommendations.data !== null || recommendations.error !== null;
-  const all = home.data?.campaigns ?? [];
+  const settled = loaded && (recommendations.data !== null || recommendations.error !== null);
+  const all = loaded ? (home.data?.campaigns ?? []).filter((c) => !done.has(c.id)) : [];
   const pinned = all.filter((c) => c.placement === "task-center-top");
   const rest = all.filter((c) => c.placement !== "task-center-top" && !recommended.has(c.id));
   return (
     <Stack gap={16}>
       <h1>任務中心</h1>
+      <Link to="/tasks/completed">已完成的任務</Link>
       <Recommendations recommendations={recommendations} />
       <section aria-labelledby="general-title">
         <Stack>
           <h2 id="general-title">一般任務清單</h2>
           {home.error && <Alert tone="danger">{home.error}</Alert>}
+          {completed.error && <Alert tone="warn">無法確認哪些任務已完成，清單可能包含已完成的任務。</Alert>}
           <h3>{placements["task-center-top"]}</h3>
-          {home.data && pinned.length === 0 && <Muted>目前沒有置頂活動。</Muted>}
+          {home.data && loaded && pinned.length === 0 && <Muted>目前沒有置頂活動。</Muted>}
           {pinned.map((c) => <CampaignCard key={c.id} campaign={c} featured inTaskCenter />)}
           <h3>其他活動</h3>
           {!settled && <Muted>載入中…</Muted>}

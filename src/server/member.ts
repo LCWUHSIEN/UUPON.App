@@ -1,6 +1,7 @@
 import { isVisibleToMembers } from "../shared/lifecycle";
+import { TASK_GRANT_SOURCE } from "../shared/points";
 import { isOpenAt, type WeeklyHours } from "../shared/hours";
-import { listCampaigns, type Campaign } from "./campaigns";
+import { findCampaign, listCampaigns, type Campaign } from "./campaigns";
 import type { Db } from "./db";
 import { displayDate, getDisplayTime } from "./settings";
 
@@ -48,6 +49,16 @@ export function memberHome(db: Db, categoryId?: string) {
     .map((c) => memberCampaign(db, c))
     .filter((c) => !categoryId || c.brand.category.id === categoryId);
   return { displayTime: getDisplayTime(db), campaigns };
+}
+
+/** 會員已完成（已取得點數）的任務，最近完成的在前。任務結束後仍列出。 */
+export function memberCompletedTasks(db: Db, memberId: string) {
+  const rows = db.prepare(
+    `SELECT campaign_id AS campaignId, at AS completedAt, delta AS pointsEarned
+     FROM point_transactions WHERE member_id = ? AND source_kind = '${TASK_GRANT_SOURCE}'
+     ORDER BY at DESC, rowid DESC`,
+  ).all(memberId) as { campaignId: string; completedAt: string; pointsEarned: number }[];
+  return rows.map(({ campaignId, ...rest }) => ({ ...memberCampaign(db, findCampaign(db, campaignId)), ...rest }));
 }
 
 export function brandDirectory(db: Db, categoryId?: string) {

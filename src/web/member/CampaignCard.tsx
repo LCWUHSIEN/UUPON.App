@@ -18,7 +18,7 @@ export function CampaignCard({ campaign, featured, inTaskCenter }: {
           <Badge tone="primary">{campaign.brand.category.name}</Badge>
           <Link to={`/brands/${campaign.brand.id}`}>{campaign.brand.name}</Link>
         </Row>
-        <h3><Link to={`/brands/${campaign.brand.id}`}>{campaign.name}</Link></h3>
+        <h3>{campaign.name}</h3>
         <p>{campaign.copy}</p>
         <Row>
           <Badge tone="ok">+{campaign.reward} 點</Badge>

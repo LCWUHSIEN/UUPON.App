@@ -38,7 +38,7 @@ npm run dev
 
 | 問題 | 試試看 |
 | --- | --- |
-| `npm install` 說 `Not compatible with your version of node`（`notsup`），或 Windows 上說找不到 Visual Studio（`better-sqlite3` 編譯失敗） | 多半是 Node.js 版本太新，`better-sqlite3` 沒有現成的安裝檔才改成自己編譯。換成 Node.js 22 或 24，刪掉 `node_modules` 再 `npm install`。不要用 `--ignore-scripts`，那樣資料庫套件不會裝好，跑起來會出錯 |
+| `npm install` 說 `Not compatible with your version of node`（`notsup`），或 Windows 上說找不到 Visual Studio（`better-sqlite3` 編譯失敗） | 多半是 Node.js 版本太新，`better-sqlite3` 沒有現成的安裝檔才改成自己編譯。換成 Node.js 22 或 24，刪掉 `node_modules` 再 `npm install`。如果版本已對，仍出現找不到 Visual Studio，可以改用 `npm install --ignore-scripts`：`better-sqlite3` 13 版已附 Windows、macOS、Linux 的現成檔案，跳過編譯也能用（`demo-start.cmd` 就是這樣安裝） |
 | 畫面空白、API 連不上 | 確認 `npm run dev` 還開著，而且沒有紅色錯誤 |
 | 示範資料被我弄亂了 | 先關掉，再跑 `npm run seed`（會清空資料並重建） |
 | 說連接埠被占用 | 有別的程式在用 5173 或 8787，先關掉它 |
