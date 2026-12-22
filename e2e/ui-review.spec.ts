@@ -70,11 +70,16 @@ test("未使用的票券在我的票券清單就能前往門市核銷", async ({
   await expect(page.getByRole("heading", { name: "門市核銷（展示）" })).toBeVisible();
 });
 
-test("首頁沒有精選活動時說明原因並指向點鑽管理端；篩選類別時改用中性說明", async ({ page }) => {
+test("首頁沒有精選活動時說明原因並指向點鑽管理端；篩選類別時改用中性說明", async ({ page, request }) => {
+  // 示範資料有兩個首頁精選的活動，先下架才看得到空的首頁
+  for (const id of ["campaign-sunnytea-survey", "campaign-dailypick-survey"]) {
+    const res = await request.post(`/api/admin/campaigns/${id}/actions`, { data: { actor: "E2E", action: "take-down", reason: "測試空的首頁" } });
+    expect(res.ok()).toBe(true);
+  }
   await page.goto("/");
-  await expect(page.getByText("示範活動一開始都是草稿")).toBeVisible();
+  await expect(page.getByText("點鑽人員核准並發布活動後")).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "點鑽管理端" })).toHaveAttribute("href", "/admin");
-  await page.getByRole("button", { name: "生活零售" }).click();
+  await page.getByRole("button", { name: "烘焙甜點" }).click();
   await expect(page.getByText("這個類別目前沒有精選活動。")).toBeVisible();
 });
 

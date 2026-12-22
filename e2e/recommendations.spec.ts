@@ -27,19 +27,23 @@ async function publishCoffeeTasks(request: APIRequestContext) {
 const recommendedOrder = async (page: Page) =>
   (await page.getByTestId(/^recommendation-/).evaluateAll((els) => els.map((el) => el.getAttribute("data-testid"))))
     .map((id) => id?.replace("recommendation-", ""));
+/** 只看咖啡與烘焙這三個任務的相對順序；示範資料另有其他類別的任務 */
+const watchedOrder = async (page: Page) =>
+  (await recommendedOrder(page)).filter((id) => [bakery, coffeePurchase, coffeeSurvey].includes(id ?? ""));
 
 test("選擇咖啡興趣後，合格的咖啡任務排在烘焙任務前面，並可查看資格、條件與獎勵", async ({ page, request }) => {
   await publishCoffeeTasks(request);
   await page.goto("/tasks");
   await expect(page.getByText("目前為模擬 AI（規則對照），只驗證操作流程")).toBeVisible();
   await expect(page.getByTestId(`recommendation-${bakery}`)).toBeVisible();
-  expect(await recommendedOrder(page)).toEqual([bakery, coffeePurchase, coffeeSurvey]);
+  expect(await watchedOrder(page)).toEqual([bakery, coffeePurchase, coffeeSurvey]);
   await page.screenshot({ path: evidence("mvp-08/1-before-interests.png"), fullPage: true });
 
   await page.getByLabel("咖啡", { exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
   await expect(page.getByTestId(`recommendation-${coffeePurchase}`)).toContainText("符合你的興趣");
-  expect(await recommendedOrder(page)).toEqual([coffeePurchase, coffeeSurvey, bakery]);
+  expect(await watchedOrder(page)).toEqual([coffeePurchase, coffeeSurvey, bakery]);
+  expect((await recommendedOrder(page)).slice(0, 2)).toEqual([coffeePurchase, coffeeSurvey]);
 
   const purchase = page.getByTestId(`recommendation-${coffeePurchase}`);
   await expect(purchase).toContainText("資格：可參與");
