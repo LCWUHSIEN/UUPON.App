@@ -125,8 +125,6 @@ test("草稿頁不顯示問卷與發點紀錄，發布後才出現", async ({ pa
 
 test("退回時才要求填原因；活動紀錄標明是實際時間", async ({ page, request }) => {
   await act(request, coffeeSurvey, ["submit"]);
-  await page.goto("/admin");
-  await page.getByLabel("角色", { exact: true }).selectOption({ label: "審核者" });
   await page.goto(`/admin/campaigns/${coffeeSurvey}`);
   await expect(page.getByRole("button", { name: "核准並發布" })).toBeVisible();
   await expect(page.getByLabel(/原因/)).toHaveCount(0);

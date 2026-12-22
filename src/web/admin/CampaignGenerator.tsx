@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { BudgetEstimate } from "../../shared/campaign-draft";
-import { canRequestAutoPublish } from "../../shared/lifecycle";
 import { api, ApiError, type Brand, type TemplateInfo } from "../api";
 import {
   Alert,
@@ -34,7 +33,6 @@ interface GenerateResult {
 export function CampaignGenerator() {
   const navigate = useNavigate();
   const op = useOperator();
-  const mayAutoPublish = canRequestAutoPublish(op.role);
   const refs = useLoad(async () => {
     const [brands, audiences, templates, options] = await Promise.all([
       api<{ items: Brand[] }>("/admin/brands"),
@@ -62,7 +60,7 @@ export function CampaignGenerator() {
           actor: op.name, brandId: form.brandId, audienceId: form.audienceId || null, goal: form.goal,
           startDate: form.startDate, endDate: form.endDate, budget: form.budget === "" ? null : Number(form.budget),
           templateId: form.templateId, constraints: form.constraints,
-          autoPublish: mayAutoPublish && form.autoPublish, role: op.role,
+          autoPublish: form.autoPublish,
         },
       });
       navigate(`/admin/campaigns/${result.campaign.id}`);
@@ -125,15 +123,12 @@ export function CampaignGenerator() {
           <Field label="限制（選填，例如：獎勵 40 點、名額 20、只在大安店、放首頁）">
             <TextArea value={form.constraints} maxLength={300} onChange={(e) => set({ constraints: e.target.value })} />
           </Field>
-          {mayAutoPublish ? (
-            <Checkbox
-              label="通過審核規則後由系統自動核准並發布（不經人工核准，活動紀錄會標明系統自動發布）"
-              checked={form.autoPublish}
-              onChange={(autoPublish) => set({ autoPublish })}
-            />
-          ) : (
-            <Text>自動發布只有審核者可以選擇。產生的草稿請送審，由審核者核准並發布。</Text>
-          )}
+          <Checkbox
+            label="通過審核規則後由系統自動核准並發布（不經人工核准，活動紀錄會標明系統自動發布）"
+            checked={form.autoPublish}
+            onChange={(autoPublish) => set({ autoPublish })}
+          />
+          <Text>沒有勾選時，AI 產生的活動會進入待審核，由你核准並發布或退回。</Text>
           <Row>
             <Button variant="primary" disabled={pending} onClick={() => void submit()}>
               {pending ? "產生中…" : "產生草稿"}

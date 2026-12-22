@@ -50,7 +50,7 @@ async function createDraft(overrides: Record<string, unknown> = {}) {
 }
 
 const act = (id: string, action: string, reason?: string) =>
-  call("POST", `/api/admin/campaigns/${id}/actions`, { actor: "審核者阿明", action, reason });
+  call("POST", `/api/admin/campaigns/${id}/actions`, { actor: "阿明", action, reason });
 
 async function homeCampaignIds() {
   const res = await call("GET", "/api/member/home");
@@ -94,9 +94,18 @@ describe("審核規則擋下的活動不能發布", () => {
     expect(await homeCampaignIds()).not.toContain(id);
   });
 
-  it("草稿不能直接核准並發布", async () => {
+  it("手動建立的草稿通過審核規則就能直接核准並發布，不必送審", async () => {
     const id = await createDraft();
-    expect((await act(id, "approve-and-publish")).status).toBe(409);
+    expect((await act(id, "approve-and-publish")).body.campaign.status).toBe("published");
+    expect(await homeCampaignIds()).toContain(id);
+  });
+
+  it("草稿未通過審核規則時不能發布，仍是草稿", async () => {
+    const id = await createDraft({ budget: 4000 });
+    const res = await act(id, "approve-and-publish");
+    expect(res.status).toBe(422);
+    expect(res.body.violations.map((v: { code: string }) => v.code)).toContain("over-budget");
+    expect((await call("GET", `/api/admin/campaigns/${id}`)).body.campaign.status).toBe("draft");
   });
 
   it("草稿可以先存不完整的內容，審核規則列出缺少的欄位", async () => {
@@ -130,7 +139,7 @@ describe("退回、取消與下架", () => {
     expect((await act(id, "return")).status).toBe(422);
     const res = await act(id, "return", "文案請加上活動期間");
     expect(res.body.campaign).toMatchObject({ status: "draft", returnReason: "文案請加上活動期間" });
-    expect(res.body.log.at(-1)).toMatchObject({ actor: "審核者阿明", action: "return", detail: "文案請加上活動期間" });
+    expect(res.body.log.at(-1)).toMatchObject({ actor: "阿明", action: "return", detail: "文案請加上活動期間" });
   });
 
   it("下架必須附原因，活動立即從會員端消失且不能再發布", async () => {
@@ -156,17 +165,17 @@ describe("退回、取消與下架", () => {
   });
 });
 
-describe("審核者修改待審核的活動", () => {
+describe("點鑽人員修改待審核的活動", () => {
   it("修改會寫入活動紀錄並列出改了哪些欄位", async () => {
     const id = await createDraft();
     await act(id, "submit");
     const res = await call("PUT", `/api/admin/campaigns/${id}`, {
-      actor: "審核者阿明",
+      actor: "阿明",
       draft: { ...validDraft, copy: "完成問卷立即送 50 點", placement: "task-center-top" },
     });
     expect(res.status).toBe(200);
     expect(res.body.campaign).toMatchObject({ status: "pending", placement: "task-center-top" });
-    expect(res.body.log.at(-1)).toMatchObject({ actor: "審核者阿明", action: "edit", detail: "修改：活動文案、版位" });
+    expect(res.body.log.at(-1)).toMatchObject({ actor: "阿明", action: "edit", detail: "修改：活動文案、版位" });
   });
 
   it("已發布的活動不能修改", async () => {
@@ -1731,12 +1740,12 @@ describe("門市核銷票券（#4）", () => {
 describe("AI 產生活動草稿與自動發布（#10）", () => {
   const brief = {
     actor: "小美", brandId: "brand-cloudbean", audienceId: "audience-office", goal: "推廣冬季新品",
-    startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false, role: "reviewer",
+    startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
   };
   const generate = (overrides: Record<string, unknown> = {}) => call("POST", "/api/admin/campaign-draft", { ...brief, ...overrides });
   const campaignCount = () => (db.prepare("SELECT count(*) AS n FROM campaigns").get() as { n: number }).n;
 
-  it("依需求產生結構化草稿：品牌、適用門市、文案、獎勵、名額與預算估算，狀態為草稿", async () => {
+  it("依需求產生結構化草稿：品牌、適用門市、文案、獎勵、名額與預算估算，直接進入待審核", async () => {
     const before = campaignCount();
     const { status, body } = await generate();
     expect(status).toBe(201);
@@ -1745,7 +1754,7 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
       autoPublished: false, violations: [], ai: { provider: "mock", simulated: true },
       estimate: { maxPoints: 5000, budget: 5000, overBudget: false },
       campaign: {
-        status: "draft", brandId: "brand-cloudbean", templateId: "survey", startDate: "2026-12-20", endDate: "2027-01-31",
+        status: "pending", brandId: "brand-cloudbean", templateId: "survey", startDate: "2026-12-20", endDate: "2027-01-31",
         budget: 5000, reward: 50, quota: 100, storeIds: ["store-cloudbean-daan", "store-cloudbean-xinyi"],
         placement: "task-center-top",
       },
@@ -1754,15 +1763,14 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
     expect(body.campaign.copy).toContain("50 點");
     expect(body.campaign.templateFields.questions).toHaveLength(1);
     const log = (await call("GET", `/api/admin/campaigns/${body.campaign.id}`)).body.log;
-    expect(log.map((l: { action: string }) => l.action)).toEqual(["create", "ai-draft"]);
+    expect(log.map((l: { action: string }) => l.action)).toEqual(["create", "ai-draft", "submit"]);
+    expect(log[2]).toMatchObject({ actor: "AI" });
     expect(log[1].detail).toContain("只驗證操作流程");
   });
 
-  it("沒有自動發布時不會出現在會員端，要人工送審並核准並發布", async () => {
+  it("沒有自動發布時不會出現在會員端，要點鑽人員核准並發布", async () => {
     const { campaign } = (await generate()).body;
     expect(await homeCampaignIds()).not.toContain(campaign.id);
-    expect((await act(campaign.id, "approve-and-publish")).status).toBe(409);
-    expect((await act(campaign.id, "submit")).status).toBe(200);
     expect((await act(campaign.id, "approve-and-publish")).status).toBe(200);
     expect(await homeCampaignIds()).toContain(campaign.id);
   });
@@ -1779,17 +1787,17 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
     expect(body.violations).toEqual([]);
   });
 
-  it("規則不符時仍建立草稿並列出違規供修正，即使要求自動發布也不會發布", async () => {
+  it("規則不符時仍進入待審核並列出違規供修正，即使要求自動發布也不會發布", async () => {
     const { status, body } = await generate({ endDate: "2027-12-31", autoPublish: true });
     expect(status).toBe(201);
-    expect(body).toMatchObject({ autoPublished: false, campaign: { status: "draft" } });
+    expect(body).toMatchObject({ autoPublished: false, campaign: { status: "pending" } });
     expect(body.violations).toEqual(expect.arrayContaining([expect.objectContaining({ code: "period-too-long" })]));
     expect(await homeCampaignIds()).not.toContain(body.campaign.id);
   });
 
   it("預算低於一份獎勵時提示修正，不自動發布", async () => {
     const { body } = await generate({ budget: 10, autoPublish: true });
-    expect(body.campaign.status).toBe("draft");
+    expect(body.campaign.status).toBe("pending");
     expect(body.violations.length).toBeGreaterThan(0);
   });
 
@@ -1804,30 +1812,23 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
     expect((await act(body.campaign.id, "take-down", "測試下架")).status).toBe(200);
   });
 
-  it("只有審核者可以要求自動發布：點鑽人員要求時回 403，不建立活動", async () => {
-    const before = campaignCount();
-    const res = await generate({ role: "staff", autoPublish: true });
-    expect(res.status).toBe(403);
-    expect(campaignCount()).toBe(before);
+  it("退回 AI 的活動後，點鑽人員可以修改草稿並直接核准並發布", async () => {
+    const { campaign } = (await generate()).body;
+    expect((await act(campaign.id, "return", "文案太長")).body.campaign).toMatchObject({ status: "draft", returnReason: "文案太長" });
+    expect((await act(campaign.id, "approve-and-publish")).body.campaign).toMatchObject({ status: "published", returnReason: null });
   });
 
-  it("點鑽人員不要求自動發布時可以產生草稿；未帶角色時視為點鑽人員", async () => {
-    expect((await generate({ role: "staff" })).body.campaign.status).toBe("draft");
-    const { role: _omit, ...withoutRole } = brief;
-    expect((await call("POST", "/api/admin/campaign-draft", { ...withoutRole, autoPublish: true })).status).toBe(403);
-  });
-
-  it("自動發布的紀錄寫明是哪位審核者要求的", async () => {
+  it("自動發布的紀錄寫明是哪位點鑽人員要求的", async () => {
     const { body } = await generate({ autoPublish: true, actor: "阿明" });
     const log = (await call("GET", `/api/admin/campaigns/${body.campaign.id}`)).body.log as { actor: string; detail: string }[];
-    expect(log.at(-1)).toMatchObject({ actor: "系統（自動發布）", detail: expect.stringContaining("審核者阿明") });
+    expect(log.at(-1)).toMatchObject({ actor: "系統（自動發布）", detail: expect.stringContaining("點鑽人員阿明") });
   });
 
-  it("限制寫獎勵 0 點或名額 0 時仍建立草稿，列出不符的規則，不當成 AI 失敗", async () => {
+  it("限制寫獎勵 0 點或名額 0 時仍建立活動，列出不符的規則，不當成 AI 失敗", async () => {
     for (const constraints of ["獎勵 0 點", "名額 0"]) {
       const { status, body } = await generate({ constraints, autoPublish: true });
       expect(status).toBe(201);
-      expect(body).toMatchObject({ autoPublished: false, campaign: { status: "draft" } });
+      expect(body).toMatchObject({ autoPublished: false, campaign: { status: "pending" } });
       expect(body.violations.length).toBeGreaterThan(0);
     }
   });
@@ -1900,7 +1901,7 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
     app = createApp(db, undefined, geminiProviders(model, models));
     const res = await call("POST", "/api/admin/campaign-draft", {
       actor: "小美", brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品",
-      startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false, role: "reviewer",
+      startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
     });
     expect(res.status).toBe(201);
     expect(res.body.ai).toEqual({ provider: "gemini:smart-model", simulated: false });

@@ -4,9 +4,6 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-block-text { margin-block-end: var(--spacing-2); }
 [data-direction="horizontal"] > .ui-block-text { margin-block-end: 0; }
 
-/* 導覽連結橫排 */
-.ui-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); }
-
 /* 整張可點的卡片：Astryx 的連結只有 1px，靠點擊事件換頁。這裡把連結鋪滿卡片，
    讓長按、中鍵開新分頁等瀏覽器原本的連結功能也能用；卡片裡的其他連結疊在它上面。 */
 .astryx-clickable-card > a:first-child { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; clip: auto; clip-path: none; z-index: 1; }
@@ -72,13 +69,39 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bo
   .ui-member { max-width: 640px; }
   .ui-member:has(.ui-grid) { max-width: 720px; }
 }
-.ui-wide { max-width: 1100px; margin: 0 auto; padding: var(--spacing-4); }
+.ui-wide { max-width: 1200px; margin: 0 auto; padding: var(--spacing-4); }
+/* 會員端最上方的展示列。淡黃底上的字用深色：次要灰字在這個底色上只有約 4.5:1 */
 .ui-topbar { display: flex; flex-wrap: wrap; gap: var(--spacing-3); align-items: center; justify-content: space-between;
   padding: var(--spacing-2) var(--spacing-4); background: var(--uupon-color-header); color: var(--color-text-primary); font-size: var(--font-size-sm); }
-/* 頁首淡黃底上的字用深色：次要灰字在這個底色上只有約 4.5:1 */
-.ui-topbar label { color: inherit; }
 .ui-topbar a { color: inherit; text-decoration: underline; }
-.ui-topbar a.active { font-weight: 600; }
+/* 點鑽管理端：第一列是選單，第二列是展示控制 */
+.ui-admin-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-4);
+  padding: var(--spacing-2) max(var(--spacing-4), env(safe-area-inset-left)); background: var(--uupon-color-header); color: var(--color-text-primary); }
+.ui-admin-menu { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1); }
+.ui-admin-menu a { display: flex; align-items: center; min-height: var(--size-element-md); padding-inline: var(--spacing-3);
+  border-radius: var(--radius-element); color: inherit; font-size: var(--font-size-base); }
+.ui-admin-menu-item { text-decoration: none; }
+/* 游標停留與選取中都不改變字重，選單不會左右跳動 */
+@media (hover: hover) { .ui-admin-menu-item:hover { background: var(--color-background-surface); } }
+.ui-admin-menu-item[aria-current="page"] { background: var(--color-accent); color: var(--color-on-accent); }
+.ui-admin-exit { text-decoration: underline; }
+:is(.ui-admin-menu a, .ui-collapse-toggle):focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 2px; }
+.ui-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-4); font-size: var(--font-size-sm);
+  padding: var(--spacing-2) max(var(--spacing-4), env(safe-area-inset-left)); background: var(--color-background-surface); border-bottom: var(--border-width) solid var(--color-border); }
+.ui-controls-items { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-3); }
+.ui-collapse-toggle { display: none; align-items: center; gap: var(--spacing-2); min-height: var(--size-element-md); padding-inline: var(--spacing-3);
+  border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-element);
+  background: var(--color-background-surface); color: var(--color-text-primary); font: inherit; text-align: start; cursor: pointer; }
+.ui-collapse-toggle::after { content: "▾"; content: "▾" / ""; }
+.ui-collapse-toggle[aria-expanded="true"]::after { content: "▴"; content: "▴" / ""; }
+@media (width < 768px) {
+  .ui-admin-bar { justify-content: space-between; }
+  .ui-collapse-toggle { display: inline-flex; }
+  .ui-controls-title { display: none; }
+  .ui-collapsible { flex-basis: 100%; }
+  .ui-collapsible[data-open="false"] { display: none; }
+  .ui-admin-menu { flex-direction: column; align-items: stretch; }
+}
 /* 標籤與輸入框排成一列 */
 .ui-inline-field { flex-flow: row wrap; max-width: 100%; align-items: center; gap: var(--spacing-1-5); width: auto; font-size: var(--font-size-sm); }
 .ui-inline-field label { font-size: inherit; white-space: nowrap; color: inherit; }
@@ -117,3 +140,20 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bo
 .ui-records { list-style: none; margin: 0; padding: 0; }
 .ui-records li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-1) var(--spacing-3);
   padding-block: var(--spacing-3); border-top: var(--border-width) solid var(--color-border); }
+
+/* 短欄位並排，767px 以下一欄 */
+.ui-field-row { display: grid; gap: var(--spacing-3); }
+@media (width >= 768px) { .ui-field-row { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); } }
+
+/* 儲存列固定在畫面底部；用鍵盤移到欄位時，欄位不會被它遮住 */
+.ui-save-bar { position: sticky; z-index: 5; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-3);
+  padding-block: var(--spacing-3) calc(var(--spacing-3) + env(safe-area-inset-bottom));
+  background: var(--color-background-body); border-top: var(--border-width) solid var(--color-border); }
+html:has(.ui-save-bar) { scroll-padding-block-end: calc(6rem + env(safe-area-inset-bottom)); }
+
+/* 主內容加側欄。側欄比畫面高時，自己上下捲動 */
+.ui-side-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-4); }
+@media (width >= 1024px) {
+  .ui-side-layout { grid-template-columns: minmax(0, 1fr) 21rem; align-items: start; }
+  .ui-side { grid-area: 1 / 2; position: sticky; top: var(--spacing-4); max-height: calc(100dvh - 2 * var(--spacing-4)); overflow-y: auto; }
+}

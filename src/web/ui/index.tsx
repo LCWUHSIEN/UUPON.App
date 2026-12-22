@@ -13,7 +13,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Badge as AstryxBadge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button as AstryxButton } from "@astryxdesign/core/Button";
@@ -141,9 +141,9 @@ export function Disclosure({ summary, isOpen, onOpenChange, children }: {
   );
 }
 
-/** 「標籤＋內容」清單，children 是 Fact */
-export function Facts({ children }: { children: ReactNode }) {
-  return <MetadataList label={{ position: "start", width: "5em" }}>{children}</MetadataList>;
+/** 「標籤＋內容」清單，children 是 Fact。標籤較長時用 wide。 */
+export function Facts({ children, wide }: { children: ReactNode; wide?: boolean }) {
+  return <MetadataList label={{ position: "start", width: wide ? "7em" : "5em" }}>{children}</MetadataList>;
 }
 
 export function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -359,10 +359,10 @@ export function Chips<T extends string>({ items, value, onChange, label }: {
   );
 }
 
-const bannerStatuses = { danger: "error", warn: "warning", ok: "success" } as const;
+const bannerStatuses = { danger: "error", warn: "warning", ok: "success", info: "info" } as const;
 
 /** 提示訊息。Banner 不會自己通知報讀器，所以這裡加 role：danger 立即唸出，其他等空檔再唸。 */
-export function Alert({ tone, children, items }: { tone: "danger" | "warn" | "ok"; children: ReactNode; items?: string[] }) {
+export function Alert({ tone, children, items }: { tone: keyof typeof bannerStatuses; children: ReactNode; items?: string[] }) {
   return (
     <Banner role={tone === "danger" ? "alert" : "status"} status={bannerStatuses[tone]} title={children}
       description={items && items.length > 0 ? <BulletList items={items} /> : undefined} />
@@ -412,21 +412,75 @@ export function Fieldset({ legend, disabled, children }: { legend?: string; disa
   );
 }
 
+/** 短欄位並排；767px 以下改成一欄。children 是 Field */
+export function FieldRow({ children }: { children: ReactNode }) {
+  return <div className="ui-field-row">{children}</div>;
+}
+
+/** 表單的儲存列：表單還在畫面上時固定在底部，長表單不用捲到最後才能儲存。 */
+export function SaveBar({ children }: { children: ReactNode }) {
+  return <div className="ui-save-bar">{children}</div>;
+}
+
 export function BulletList({ items }: { items: string[] }) {
   return <ul className="ui-list">{items.map((item, i) => <li key={i}>{item}</li>)}</ul>;
 }
 
 /* 版面 */
 
+/** 會員端最上方的展示列 */
 export function TopBar({ children }: { children: ReactNode }) {
   return <div className="ui-topbar">{children}</div>;
 }
 
-export function NavLinks({ label, links }: { label: string; links: { to: string; text: string; end?: boolean }[] }) {
+/** 767px 以下的收合按鈕；較寬時由樣式隱藏，內容一直顯示。 */
+function CollapseToggle({ label, controls, isOpen, onToggle }: { label: string; controls: string; isOpen: boolean; onToggle: () => void }) {
   return (
-    <nav className="ui-nav" aria-label={label}>
-      {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end}>{l.text}</NavLink>)}
-    </nav>
+    <button type="button" className="ui-collapse-toggle" aria-expanded={isOpen} aria-controls={controls} onClick={onToggle}>
+      {label}
+    </button>
+  );
+}
+
+/**
+ * 點鑽管理端外框：上方是選單，下方是獨立的「展示控制」。
+ * 767px 以下兩者都收合成按鈕；選單與控制項只畫一次，收合只由樣式決定。
+ */
+export function AdminFrame({ brand, navLabel, links, exit, controlsLabel, controlsSummary, controls, children }: {
+  brand: string;
+  navLabel: string;
+  links: { to: string; text: string; current: boolean }[];
+  /** 離開管理端的連結，外觀是文字連結，不是選單項目 */
+  exit: { to: string; text: string };
+  controlsLabel: string;
+  /** 收合時接在標題後面，看得到目前的設定 */
+  controlsSummary: string;
+  controls: ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState({ menu: false, controls: false });
+  const [menuId, controlsId] = [useId(), useId()];
+  const closeMenu = () => setOpen((o) => ({ ...o, menu: false }));
+  return (
+    <>
+      <header className="ui-admin-bar">
+        <strong>{brand}</strong>
+        <CollapseToggle label="選單" controls={menuId} isOpen={open.menu} onToggle={() => setOpen((o) => ({ ...o, menu: !o.menu }))} />
+        <nav id={menuId} className="ui-admin-menu ui-collapsible" data-open={open.menu} aria-label={navLabel} onClick={closeMenu}>
+          {links.map((l) => (
+            <Link key={l.to} to={l.to} className="ui-admin-menu-item" aria-current={l.current ? "page" : undefined}>{l.text}</Link>
+          ))}
+          <Link to={exit.to} className="ui-admin-exit">{exit.text}</Link>
+        </nav>
+      </header>
+      <section className="ui-controls" aria-label={controlsLabel}>
+        <strong className="ui-controls-title">{controlsLabel}</strong>
+        <CollapseToggle label={`${controlsLabel}：${controlsSummary}`} controls={controlsId} isOpen={open.controls}
+          onToggle={() => setOpen((o) => ({ ...o, controls: !o.controls }))} />
+        <div id={controlsId} className="ui-controls-items ui-collapsible" data-open={open.controls}>{controls}</div>
+      </section>
+      <main className="ui-wide">{children}</main>
+    </>
   );
 }
 
@@ -462,6 +516,21 @@ export function MemberFrame({ children, tabs }: {
   );
 }
 
-export function WideLayout({ children }: { children: ReactNode }) {
-  return <main className="ui-wide">{children}</main>;
+/**
+ * 主內容加側欄。1024px 以上側欄固定在右邊，以下移到主內容上方。
+ * 側欄在原始碼中排在前面，只畫一次；鍵盤與報讀器會先到側欄。
+ */
+export function SideLayout({ side, sideLabel, label, children }: {
+  side: ReactNode;
+  sideLabel: string;
+  /** 主內容的名稱，給報讀器用 */
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="ui-side-layout">
+      <section className="ui-side" aria-label={sideLabel}>{side}</section>
+      <section aria-label={label}>{children}</section>
+    </div>
+  );
 }
