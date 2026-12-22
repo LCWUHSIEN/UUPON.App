@@ -1,7 +1,23 @@
 import { useState } from "react";
 import { defaultDayHours, weekdayDisplayOrder, weekdayLabels, type WeeklyHours } from "../../shared/hours";
 import { api, ApiError, type Audience, type Brand, type Category, type Product, type Store } from "../api";
-import { Alert, Button, Card, Checkbox, Chips, Field, Fieldset, Input, Muted, Row, Select, Stack, Table, TextArea } from "../ui";
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Chips,
+  Field,
+  Fieldset,
+  Heading,
+  Input,
+  Muted,
+  Row,
+  Select,
+  Stack,
+  Table,
+  TextArea,
+} from "../ui";
 import { useLoad } from "../useLoad";
 
 type Tab = "brands" | "products" | "audiences" | "stores";
@@ -83,7 +99,7 @@ export function CatalogPage() {
 
   return (
     <Stack gap={16}>
-      <h1>品牌與門市</h1>
+      <Heading level={1}>品牌與門市</Heading>
       <Chips label="資料類別" value={tab} onChange={(t) => (setTab(t), setEditing(null), setMessage(null))} items={tabs} />
       {message && <Alert tone={message.tone}>{message.text}</Alert>}
       <Row>
@@ -93,7 +109,7 @@ export function CatalogPage() {
       {editing && (
         <Card>
           <Stack>
-            <h2>{editing.id ? "編輯" : "新增"}{tabs.find((t) => t.value === tab)!.label}</h2>
+            <Heading level={2}>{editing.id ? "編輯" : "新增"}{tabs.find((t) => t.value === tab)!.label}</Heading>
             {(tab === "products" || tab === "stores") && (
               <Field label="品牌">
                 <Select value={text("brandId")} onChange={(e) => set({ brandId: e.target.value })} options={brandOptions} />

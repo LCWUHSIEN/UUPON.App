@@ -9,7 +9,12 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { Link, NavLink } from "react-router-dom";
+import { Grid as AstryxGrid } from "@astryxdesign/core/Grid";
+import { Heading as AstryxHeading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Text as AstryxText } from "@astryxdesign/core/Text";
 import { Theme } from "@astryxdesign/core/theme";
+import { VStack } from "@astryxdesign/core/VStack";
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import "./theme/uupon.css";
@@ -23,17 +28,37 @@ export function AppTheme({ children }: { children: ReactNode }) {
   return <Theme theme={uuponTheme} mode="light">{children}</Theme>;
 }
 
-export function Stack({ children, gap = 12 }: { children: ReactNode; gap?: number }) {
-  return <div className="ui-stack" style={{ ["--gap" as string]: `${gap}px` }}>{children}</div>;
+/* 排版 */
+
+/** 頁面用的間距（px）對應到 Astryx 的間距級距；一級是 4px。 */
+const gapSteps = { 4: 1, 6: 1.5, 8: 2, 12: 3, 16: 4 } as const;
+export type Gap = keyof typeof gapSteps;
+
+export function Stack({ children, gap = 12 }: { children: ReactNode; gap?: Gap }) {
+  return <VStack gap={gapSteps[gap]}>{children}</VStack>;
 }
 
 /** 橫排。align="end" 時內容靠右，主要按鈕放在最右邊，方便右手拇指點按。 */
-export function Row({ children, gap = 8, align = "start" }: { children: ReactNode; gap?: number; align?: "start" | "end" }) {
-  return <div className={`ui-row${align === "end" ? " ui-row--end" : ""}`} style={{ ["--gap" as string]: `${gap}px` }}>{children}</div>;
+export function Row({ children, gap = 8, align = "start" }: { children: ReactNode; gap?: Gap; align?: "start" | "end" }) {
+  return <HStack gap={gapSteps[gap]} wrap="wrap" vAlign="center" hAlign={align}>{children}</HStack>;
+}
+
+/** 卡片格線。欄數由可用寬度自動決定，最多 max 欄。 */
+export function Grid({ children, minWidth = 220, max }: { children: ReactNode; minWidth?: number; max?: number }) {
+  return <AstryxGrid columns={{ minWidth, max }} gap={3}>{children}</AstryxGrid>;
+}
+
+export function Heading({ level, id, children }: { level: 1 | 2 | 3; id?: string; children: ReactNode }) {
+  return <AstryxHeading level={level} id={id} className="ui-block-text">{children}</AstryxHeading>;
+}
+
+/** 一段內文 */
+export function Text({ children }: { children: ReactNode }) {
+  return <AstryxText as="p" display="block" className="ui-block-text">{children}</AstryxText>;
 }
 
 export function Muted({ children }: { children: ReactNode }) {
-  return <span className="ui-muted">{children}</span>;
+  return <AstryxText type="supporting" color="secondary">{children}</AstryxText>;
 }
 
 export function Card({ children, to, featured, testId }: { children: ReactNode; to?: string; featured?: boolean; testId?: string }) {
@@ -127,10 +152,6 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
   );
 }
 
-export function Grid({ children }: { children: ReactNode }) {
-  return <div className="ui-grid">{children}</div>;
-}
-
 export function ButtonLink({ to, children, variant = "default" }: { to: string; children: ReactNode; variant?: ButtonVariant }) {
   return <Link className={`ui-button ui-button--${variant}`} to={to}>{children}</Link>;
 }
@@ -162,7 +183,7 @@ export function CheckChip({ label, checked, onChange }: { label: string; checked
 export function Fieldset({ legend, disabled, children }: { legend?: string; disabled?: boolean; children: ReactNode }) {
   return (
     <fieldset className="ui-fieldset" disabled={disabled}>
-      {legend && <legend className="ui-muted">{legend}</legend>}
+      {legend && <legend><Muted>{legend}</Muted></legend>}
       {children}
     </fieldset>
   );
@@ -191,7 +212,7 @@ export function InlineField({ label, children }: { label: string; children: Reac
 
 export function NavLinks({ label, links }: { label: string; links: { to: string; text: string; end?: boolean }[] }) {
   return (
-    <nav className="ui-row" aria-label={label}>
+    <nav className="ui-nav" aria-label={label}>
       {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end}>{l.text}</NavLink>)}
     </nav>
   );

@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { getTaskTemplate } from "../../shared/templates";
 import type { MemberCampaign } from "../api";
 import { taskTemplateName } from "../labels";
-import { Badge, Card, Muted, Row, Stack } from "../ui";
+import { Badge, Card, Heading, Muted, Row, Stack, Text } from "../ui";
 
 /** 會員端活動卡：可前往品牌頁與適用門市頁 */
 export function CampaignCard({ campaign, featured, inTaskCenter }: {
@@ -18,8 +18,8 @@ export function CampaignCard({ campaign, featured, inTaskCenter }: {
           <Badge tone="primary">{campaign.brand.category.name}</Badge>
           <Link to={`/brands/${campaign.brand.id}`}>{campaign.brand.name}</Link>
         </Row>
-        <h3>{campaign.name}</h3>
-        <p>{campaign.copy}</p>
+        <Heading level={3}>{campaign.name}</Heading>
+        <Text>{campaign.copy}</Text>
         <Row>
           <Badge tone="ok">+{campaign.reward} 點</Badge>
           <Muted>{taskTemplateName(campaign.templateId)} · 至 {campaign.endDate}</Muted>

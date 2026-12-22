@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { taskDecisionLabels, type PurchaseTaskDetail, type SurveyCompletion, type TaskDetail as TaskData } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
 import { SURVEY_TEXT_MAX } from "../../shared/templates";
-import { Alert, Button, Card, Field, Fieldset, Muted, Select, Stack, TextArea } from "../ui";
+import { Alert, Button, Card, Field, Fieldset, Heading, Muted, Select, Stack, Text, TextArea } from "../ui";
 import { PurchaseTask } from "./PurchaseTask";
 import { useLoad } from "../useLoad";
 
@@ -43,15 +43,15 @@ function MemberTask({ id }: { id: string }) {
   return (
     <Stack gap={16}>
       <Link to="/tasks">返回任務中心</Link>
-      <h1>{data.name}</h1>
-      <p>{data.copy}</p>
+      <Heading level={1}>{data.name}</Heading>
+      <Text>{data.copy}</Text>
       <Card>
         <Stack>
-          <p>資格：{taskDecisionLabels[eligibility]}</p>
-          <p>活動期間：{data.startDate} 至 {data.endDate}</p>
-          <p>完成條件：{data.requirement}</p>
-          <p>獎勵：{data.reward ?? "—"} 點</p>
-          <p>進度：{progress === "completed" ? "已完成" : "尚未完成"}</p>
+          <Text>資格：{taskDecisionLabels[eligibility]}</Text>
+          <Text>活動期間：{data.startDate} 至 {data.endDate}</Text>
+          <Text>完成條件：{data.requirement}</Text>
+          <Text>獎勵：{data.reward ?? "—"} 點</Text>
+          <Text>進度：{progress === "completed" ? "已完成" : "尚未完成"}</Text>
           {completion && <Alert tone="ok">已取得 {completion.transaction.delta} 點，點數餘額 {completion.balance} 點。</Alert>}
           {error && <Alert tone="danger">{error}</Alert>}
           {eligibility === "eligible" && (

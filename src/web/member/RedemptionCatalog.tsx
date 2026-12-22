@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { redemptionKindLabels, type RedemptionItem } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Badge, Button, ButtonLink, Card, Muted, Row, Stack } from "../ui";
+import { Alert, Badge, Button, ButtonLink, Card, Heading, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 import { PointsBalance } from "./PointsBalance";
 import { useRedemption } from "./useRedemption";
@@ -103,7 +103,7 @@ export function RedemptionCatalog() {
   };
   return (
     <Stack gap={16}>
-      <h1>兌點商城</h1>
+      <Heading level={1}>兌點商城</Heading>
       {points.data && <PointsBalance balance={points.data.balance} />}
       {points.error && <Alert tone="danger">{points.error}</Alert>}
       {catalog.error && <Alert tone="danger">{catalog.error}</Alert>}

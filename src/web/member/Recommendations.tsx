@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { RecommendedTask } from "../../shared/recommendation";
 import { taskDecisionLabels } from "../../shared/task-verification";
 import { api } from "../api";
-import { Alert, Badge, Button, Card, CheckChip, Fieldset, Muted, Row, Stack } from "../ui";
+import { Alert, Badge, Button, Card, CheckChip, Fieldset, Heading, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 
 interface InterestsResponse {
@@ -26,7 +26,7 @@ function RecommendedCard({ task }: { task: RecommendedTask }) {
           {task.matched && <Badge tone="ok">符合你的興趣</Badge>}
           <Muted>{task.brand.name}</Muted>
         </Row>
-        <h3>{task.name}</h3>
+        <Heading level={3}>{task.name}</Heading>
         <Muted>資格：{taskDecisionLabels[task.eligibility]}</Muted>
         <Muted>條件：{task.requirement}</Muted>
         <Row>
@@ -73,7 +73,7 @@ export function Recommendations({ recommendations }: { recommendations: ReturnTy
   return (
     <section aria-labelledby="recommend-title">
       <Stack>
-        <h2 id="recommend-title">為你推薦</h2>
+        <Heading level={2} id="recommend-title">為你推薦</Heading>
         {data && (
           <Alert tone="warn">
             {data.ai.simulated

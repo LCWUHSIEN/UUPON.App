@@ -1,6 +1,6 @@
 import { ticketStatusLabels, type AdminRedemption } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Card, Muted, Stack, Table } from "../ui";
+import { Alert, Card, Heading, Muted, Stack, Table } from "../ui";
 import { useLoad } from "../useLoad";
 
 export function RedemptionsPage() {
@@ -8,7 +8,7 @@ export function RedemptionsPage() {
   const redemptions = result.data?.redemptions;
   return (
     <Stack gap={16}>
-      <h1>兌換紀錄</h1>
+      <Heading level={1}>兌換紀錄</Heading>
       {result.error && <Alert tone="danger">{result.error}</Alert>}
       {!redemptions && !result.error && <Muted>載入中…</Muted>}
       {redemptions?.length === 0 && <Muted>目前沒有兌換紀錄。</Muted>}

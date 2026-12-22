@@ -2,7 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import type { PointSummary } from "../../shared/points";
 import { ticketStatusLabels, type MemberTicket, type TicketStatus } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Badge, ButtonLink, Card, Muted, Row, Stack } from "../ui";
+import { Alert, Badge, ButtonLink, Card, Heading, Muted, Row, Stack, Text } from "../ui";
 import { useLoad } from "../useLoad";
 import { PointsBalance } from "./PointsBalance";
 import { RedemptionLocations } from "./RedemptionCatalog";
@@ -20,7 +20,7 @@ export function TicketsPage() {
   const points = useLoad(() => api<PointSummary>("/member/points"), []);
   return (
     <Stack gap={16}>
-      <h1>我的票券</h1>
+      <Heading level={1}>我的票券</Heading>
       {points.data && <PointsBalance balance={points.data.balance} />}
       {tickets.error && <Alert tone="danger">{tickets.error}</Alert>}
       {!tickets.data && !tickets.error && <Muted>載入中…</Muted>}
@@ -52,14 +52,14 @@ function TicketDetailView({ id }: { id: string }) {
       {ticket && (
         <Card>
           <Stack>
-            <h1>{ticket.title}</h1>
+            <Heading level={1}>{ticket.title}</Heading>
             <TicketBadge status={ticket.status} />
-            <p>票券編號 <code>{ticket.id}</code></p>
-            <p>兌換扣除 {ticket.pointsSpent} 點</p>
-            <p>兌換時間 {ticket.at.replace("T", " ")}</p>
-            {ticket.expiresOn && <p>有效至 {ticket.expiresOn}（含當日）</p>}
+            <Text>票券編號 <code>{ticket.id}</code></Text>
+            <Text>兌換扣除 {ticket.pointsSpent} 點</Text>
+            <Text>兌換時間 {ticket.at.replace("T", " ")}</Text>
+            {ticket.expiresOn && <Text>有效至 {ticket.expiresOn}（含當日）</Text>}
             {ticket.usedAt && ticket.usedStore && (
-              <p>已於 {ticket.usedAt.replace("T", " ")} 在 {ticket.usedStore.name} 核銷</p>
+              <Text>已於 {ticket.usedAt.replace("T", " ")} 在 {ticket.usedStore.name} 核銷</Text>
             )}
             <RedemptionLocations brand={ticket.brand} stores={ticket.stores} />
             {ticket.status === "unused" && (

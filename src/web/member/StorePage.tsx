@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { weekdayDisplayOrder, weekdayLabels } from "../../shared/hours";
 import { api, type MemberBrand, type MemberStore } from "../api";
-import { Alert, Badge, Card, ExternalButtonLink, Muted, Row, Stack, Table } from "../ui";
+import { Alert, Badge, Card, ExternalButtonLink, Heading, Muted, Row, Stack, Table } from "../ui";
 import { useLoad } from "../useLoad";
 
 /** Google 地圖的導航網址：以門市地址為目的地，出發地由地圖用目前位置 */
@@ -18,7 +18,7 @@ export function StorePage() {
     <Stack gap={16}>
       <Stack gap={6}>
         <Link to={`/brands/${brand.id}`}>← {brand.name}</Link>
-        <h1>{store.name}</h1>
+        <Heading level={1}>{store.name}</Heading>
         <Row>
           <Badge tone={store.openNow ? "ok" : "neutral"}>{store.openNow ? "營業中" : "已打烊"}</Badge>
         </Row>
@@ -28,7 +28,7 @@ export function StorePage() {
         </Row>
       </Stack>
       <Card>
-        <h2>營業時間</h2>
+        <Heading level={2}>營業時間</Heading>
         <Table head={["星期", "時間"]}>
           {weekdayDisplayOrder.map((d) => {
             const h = store.hours[d];

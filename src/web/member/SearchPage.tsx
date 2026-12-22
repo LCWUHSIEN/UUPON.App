@@ -9,7 +9,21 @@ import {
   type SearchStatus,
 } from "../../shared/search";
 import { api } from "../api";
-import { Alert, Badge, Button, ButtonLink, Card, Chips, Field, Input, Muted, Row, Select, Stack } from "../ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  Chips,
+  Field,
+  Heading,
+  Input,
+  Muted,
+  Row,
+  Select,
+  Stack,
+} from "../ui";
 import { useLoad } from "../useLoad";
 
 interface SearchResponse {
@@ -111,7 +125,7 @@ export function SearchPage() {
 
   return (
     <Stack gap={16}>
-      <h1>折抵搜尋</h1>
+      <Heading level={1}>折抵搜尋</Heading>
       <Chips
         label="搜尋方式"
         value={mode}
