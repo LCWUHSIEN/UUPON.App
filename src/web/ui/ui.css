@@ -2,16 +2,19 @@
 html { color: var(--color-text-primary); background: var(--color-background-body); }
 /* Astryx 的標題與段落沒有外距；卡片裡直接接著表格或說明時要留一點距離 */
 .ui-block-text { margin-block-end: var(--spacing-2); }
+[data-direction="horizontal"] > .ui-block-text { margin-block-end: 0; }
 
 /* 導覽連結橫排 */
 .ui-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); }
 
 /* 整張可點的卡片：Astryx 的連結只有 1px，靠點擊事件換頁。這裡把連結鋪滿卡片，
-   讓長按、中鍵開新分頁等瀏覽器原本的連結功能也能用。卡片裡因此不能再放其他連結。 */
+   讓長按、中鍵開新分頁等瀏覽器原本的連結功能也能用；卡片裡的其他連結疊在它上面。 */
 .astryx-clickable-card > a:first-child { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; clip: auto; clip-path: none; z-index: 1; }
+.astryx-clickable-card { isolation: isolate; }
+.astryx-clickable-card > :not(a:first-child) a { position: relative; z-index: 2; }
 
-/* 首頁精選與置頂的活動卡：橘框加淡橘底 */
-.ui-card--featured { border: 2px solid var(--color-accent); background: var(--color-accent-muted); }
+/* 首頁精選與置頂的活動卡：橘框。底色維持白色，紅色點數才夠清楚 */
+.ui-card--featured { border: 2px solid var(--color-accent); }
 
 /* 卡片上的大按鈕（例如「兌換」）文字很短，保留好按的寬度 */
 .ui-button--lg { min-width: 7rem; }
@@ -61,7 +64,14 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-list { margin: var(--spacing-1-5) 0 0; padding-inline-start: var(--spacing-5); list-style: disc; }
 
 /* 版面 */
-.ui-phone { max-width: 440px; margin: 0 auto; min-height: 100vh; background: var(--color-background-body); padding: var(--spacing-4) var(--spacing-4) 72px; }
+/* 會員端：320px 起單欄；640px 起內文最寬 640px，有卡片格線的頁面 720px；1024px 起格線頁面 960px */
+.ui-member { max-width: 440px; margin: 0 auto;
+  padding: var(--spacing-4); padding-block-end: calc(6rem + env(safe-area-inset-bottom)); }
+html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+@media (width >= 640px) {
+  .ui-member { max-width: 640px; }
+  .ui-member:has(.ui-grid) { max-width: 720px; }
+}
 .ui-wide { max-width: 1100px; margin: 0 auto; padding: var(--spacing-4); }
 .ui-topbar { display: flex; flex-wrap: wrap; gap: var(--spacing-3); align-items: center; justify-content: space-between;
   padding: var(--spacing-2) var(--spacing-4); background: var(--uupon-color-header); color: var(--color-text-primary); font-size: var(--font-size-sm); }
@@ -74,10 +84,30 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-inline-field label { font-size: inherit; white-space: nowrap; color: inherit; }
 .ui-inline-field input[type="text"] { width: 7rem; }
 .ui-inline-field .ui-native { width: auto; max-width: 100%; }
-.ui-tabbar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 440px;
-  display: flex; background: var(--color-background-surface); border-top: 1px solid var(--color-border); padding: 10px 4px;
-  font-size: clamp(0.75rem, 3.6vw, 1rem); }
-/* 項目平分寬度，窄螢幕時字縮小，不會被切掉 */
-.ui-tabbar a { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; text-decoration: none; color: var(--color-text-secondary); }
-/* 選取中：深色字加橘色上緣線，不用橘色文字（對比不足） */
-.ui-tabbar a[aria-current="page"] { color: var(--color-text-primary); font-weight: 600; box-shadow: 0 -3px 0 var(--color-accent); }
+.ui-tabbar { position: fixed; z-index: 10; inset-inline: 0; bottom: 0; display: flex; justify-content: center;
+  background: var(--color-background-surface); border-top: var(--border-width) solid var(--color-border);
+  padding: var(--spacing-1) max(var(--spacing-1), env(safe-area-inset-left)) calc(var(--spacing-1) + env(safe-area-inset-bottom)); }
+/* 項目平分寬度，窄螢幕時字縮小；文字放大到放不下時換行，不會被切掉 */
+.ui-tabbar a { flex: 1 1 0; min-width: 0; max-width: 144px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; text-align: center; text-decoration: none; color: var(--color-text-secondary); font-size: clamp(0.75rem, 3.4vw, 0.875rem); }
+.ui-tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+  box-sizing: content-box; padding: 2px var(--spacing-4); border-radius: var(--radius-full); }
+/* 選取中：圖示加橘色底、文字用深色粗體，不用橘色文字（對比不足） */
+.ui-tabbar a[aria-current="page"] { color: var(--color-text-primary); font-weight: 600; }
+.ui-tabbar a[aria-current="page"] svg { background: var(--color-accent); }
+.ui-tabbar a:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: -2px; border-radius: var(--radius-element); }
+@media (width >= 1024px) {
+  .ui-tabbar { position: sticky; top: 0; bottom: auto; border-top: 0; border-bottom: var(--border-width) solid var(--color-border); padding: var(--spacing-1); }
+  .ui-tabbar a { flex-direction: row; gap: var(--spacing-1); }
+  .ui-tabbar svg { padding-inline: var(--spacing-2); }
+  .ui-member { padding-block-end: var(--spacing-8); }
+  .ui-member:has(.ui-grid) { max-width: 960px; }
+  html:has(.ui-member) { scroll-padding: 80px 0 0; }
+}
+
+.ui-points { color: var(--uupon-color-points); white-space: nowrap; }
+
+/* 適用門市：量得出一行放不放得下 */
+.ui-fit-line { position: relative; min-width: 0; overflow: hidden; }
+.ui-fit-line-content { display: flex; align-items: center; gap: var(--spacing-2); width: max-content; white-space: nowrap; }
+.ui-fit-line-content[inert] { position: absolute; visibility: hidden; }

@@ -1522,7 +1522,7 @@ describe("問卷摘要與原文回查（#9）", () => {
   it("示範資料有一個已結束的雲豆咖啡問卷，帶 18 則模擬文字回覆，名額與發點紀錄一致", async () => {
     const res = await responses(autumn);
     expect(res.status).toBe(200);
-    expect(res.body.campaignName).toBe("雲豆咖啡秋季飲品回饋問卷");
+    expect(res.body.campaignName).toBe("雲豆咖啡秋季飲品回饋");
     expect(res.body.responses).toHaveLength(18);
     expect(res.body.responses.map((r: { number: number }) => r.number)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
     const records = (await call("GET", `/api/admin/campaigns/${autumn}/task-records`)).body;
@@ -2067,7 +2067,7 @@ describe("已完成的任務", () => {
     expect((await call("POST", surveyPath("campaign-sunnytea-survey"), validAnswers)).status).toBe(201);
     const tasks = await completed();
     expect(tasks.map((t) => t.id)).toEqual(["campaign-sunnytea-survey", "campaign-haoshi-purchase"]);
-    expect(tasks[0]).toMatchObject({ name: "晴茶飲冬季新口味投票", pointsEarned: 30 });
+    expect(tasks[0]).toMatchObject({ name: "晴茶飲冬季新口味", pointsEarned: 30 });
     expect(tasks[0].completedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
 
     expect((await setTime("2027-02-15T10:00")).status).toBe(200);

@@ -80,10 +80,10 @@ test("首頁沒有精選活動時說明原因並指向點鑽管理端；篩選�
     expect(res.ok()).toBe(true);
   }
   await page.goto("/");
-  await expect(page.getByText("點鑽人員核准並發布活動後")).toBeVisible();
+  await expect(page.getByRole("main").getByText("點鑽人員核准並發布活動後")).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "點鑽管理端" })).toHaveAttribute("href", "/admin");
   await page.getByRole("button", { name: "烘焙甜點" }).click();
-  await expect(page.getByText("這個類別目前沒有精選活動。")).toBeVisible();
+  await expect(page.getByRole("main").getByText("這個類別目前沒有精選活動。")).toBeVisible();
 });
 
 test("推薦區已出現的任務，不在下方清單重複列出；置頂版位照常顯示", async ({ page, request }) => {

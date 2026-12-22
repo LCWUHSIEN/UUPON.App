@@ -58,7 +58,7 @@ test("選擇咖啡興趣後，合格的咖啡任務排在烘焙任務前面，�
 
   await purchase.getByRole("link", { name: "查看任務" }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${coffeePurchase}$`));
-  await expect(page.getByRole("heading", { level: 1, name: "雲豆咖啡指定消費任務" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "雲豆咖啡門市消費" })).toBeVisible();
 });
 
 test("推薦失敗時提示，活動與 U 問卷仍可瀏覽完整的一般任務清單", async ({ page, request }) => {

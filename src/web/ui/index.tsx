@@ -3,6 +3,9 @@ import {
   createContext,
   useContext,
   useId,
+  useLayoutEffect,
+  useRef,
+  useState,
   type AnchorHTMLAttributes,
   type ChangeEvent,
   type MouseEventHandler,
@@ -17,11 +20,13 @@ import { Button as AstryxButton } from "@astryxdesign/core/Button";
 import { Card as AstryxCard } from "@astryxdesign/core/Card";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { ClickableCard } from "@astryxdesign/core/ClickableCard";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Field as AstryxField } from "@astryxdesign/core/Field";
 import { Grid as AstryxGrid } from "@astryxdesign/core/Grid";
 import { Heading as AstryxHeading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link as AstryxLink, LinkProvider } from "@astryxdesign/core/Link";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import {
   Table as AstryxTable,
   TableBody,
@@ -35,6 +40,7 @@ import { TextArea as AstryxTextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Theme } from "@astryxdesign/core/theme";
 import { ToggleButton, ToggleButtonGroup } from "@astryxdesign/core/ToggleButton";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
@@ -72,13 +78,13 @@ export function Stack({ children, gap = 12 }: { children: ReactNode; gap?: Gap }
 }
 
 /** 橫排。align="end" 時內容靠右，主要按鈕放在最右邊，方便右手拇指點按。 */
-export function Row({ children, gap = 8, align = "start" }: { children: ReactNode; gap?: Gap; align?: "start" | "end" }) {
+export function Row({ children, gap = 8, align = "start" }: { children: ReactNode; gap?: Gap; align?: "start" | "end" | "between" }) {
   return <HStack gap={gapSteps[gap]} wrap="wrap" vAlign="center" hAlign={align}>{children}</HStack>;
 }
 
 /** 卡片格線。欄數由可用寬度自動決定，最多 max 欄。 */
-export function Grid({ children, minWidth = 220, max }: { children: ReactNode; minWidth?: number; max?: number }) {
-  return <AstryxGrid columns={{ minWidth, max }} gap={3}>{children}</AstryxGrid>;
+export function Grid({ children, minWidth = 280, max = 3 }: { children: ReactNode; minWidth?: number; max?: number }) {
+  return <AstryxGrid columns={{ minWidth, max }} gap={3} className="ui-grid">{children}</AstryxGrid>;
 }
 
 export function Heading({ level, id, children }: { level: 1 | 2 | 3; id?: string; children: ReactNode }) {
@@ -90,11 +96,53 @@ export function Text({ children }: { children: ReactNode }) {
   return <AstryxText as="p" display="block" className="ui-block-text">{children}</AstryxText>;
 }
 
+/** 點數數字，全站同一種寫法。紅字只放在白底或頁面底色上，放在頁首淡黃上對比不足。 */
+export function Points({ children, size = "md" }: { children: ReactNode; size?: "md" | "lg" }) {
+  return <AstryxText size={size === "lg" ? "3xl" : "xl"} weight="bold" hasTabularNumbers className="ui-points">{children}</AstryxText>;
+}
+
+/** 一行放得下就顯示 children；放不下（會換行）時改顯示 fallback。寬度改變時重新判斷。 */
+export function FitLine({ children, fallback }: { children: ReactNode; fallback: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    const measure = () => setFits(line.current!.scrollWidth <= box.current!.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box.current!);
+    observer.observe(line.current!);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="ui-fit-line">
+      {/* 放不下時仍留著量寬度，但看不到、點不到，報讀器也不唸 */}
+      <div ref={line} className="ui-fit-line-content" inert={!fits}>{children}</div>
+      {!fits && fallback}
+    </div>
+  );
+}
+
+/** 載入中：先畫出卡片形狀，內容出現時版面不跳動；報讀器會唸「載入中」。 */
+export function Loading() {
+  return (
+    <div aria-busy="true">
+      <VisuallyHidden>載入中…</VisuallyHidden>
+      <Grid>{[0, 1, 2].map((i) => <Skeleton key={i} height={200} index={i} />)}</Grid>
+    </div>
+  );
+}
+
+/** 空清單：說明沒有內容，並給下一步 */
+export function Empty({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+  return <EmptyState title={title} description={description} actions={action} isCompact />;
+}
+
 export function Muted({ children }: { children: ReactNode }) {
   return <AstryxText type="supporting" color="secondary">{children}</AstryxText>;
 }
 
-/** 卡片。有 to 時整張可點，label 是卡片標題，也是報讀器唸出的連結名稱；這種卡片裡不要再放其他連結。 */
+/** 卡片。有 to 時整張可點，label 是卡片標題，也是報讀器唸出的連結名稱；卡片裡的其他連結仍可單獨點。 */
 export function Card({ children, featured, testId, ...link }: {
   children: ReactNode;
   featured?: boolean;
@@ -245,8 +293,8 @@ export function Checkbox({ label, checked, onChange }: { label: string; checked:
 
 /* 標籤與訊息 */
 
-export type Tone = "neutral" | "ok" | "warn" | "danger" | "primary";
-const badgeVariants = { neutral: "neutral", ok: "success", warn: "warning", danger: "error", primary: "orange" } as const;
+export type Tone = "neutral" | "ok" | "warn" | "danger" | "primary" | "info";
+const badgeVariants = { neutral: "neutral", ok: "success", warn: "warning", danger: "error", primary: "orange", info: "blue" } as const;
 
 /** 標籤維持內容寬度、不折行；一整句的說明（例如模擬 AI 標示）才允許換行，窄螢幕不會被切掉。 */
 export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
@@ -339,14 +387,34 @@ export function NavLinks({ label, links }: { label: string; links: { to: string;
   );
 }
 
-/** 會員端外框。目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。 */
-export function PhoneLayout({ children, tabs }: { children: ReactNode; tabs: { to: string; text: string; current: boolean }[] }) {
+/** 分頁圖示：24×24 的線條圖，旁邊一定有文字，所以對報讀器隱藏。 */
+const tabIcons = {
+  home: "M3 11 12 3l9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6",
+  activity: "M5 21V4M5 4h13l-3 4.5L18 13H5",
+  survey: "M8 4.5H5.5V21h13V4.5H16M8 3h8v4H8zM8.5 14l2.5 2.5 4.5-5",
+  rewards: "M3.5 8.5h17v4h-17zM5 12.5V21h14v-8.5M12 8.5V21M12 8.5C9 8.5 7 7.5 7 5.5S10.5 3 12 8.5C13.5 3 17 3.5 17 5.5S15 8.5 12 8.5",
+  me: "M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9M4 21c0-4 3.5-6 8-6s8 2 8 6",
+} as const;
+
+/**
+ * 會員端外框。1024px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
+ * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
+ */
+export function MemberFrame({ children, tabs }: {
+  children: ReactNode;
+  tabs: { to: string; text: string; icon: keyof typeof tabIcons; current: boolean }[];
+}) {
   return (
     <>
-      <main className="ui-phone">{children}</main>
       <nav className="ui-tabbar" aria-label="會員端導覽">
-        {tabs.map((t) => <Link key={t.to} to={t.to} aria-current={t.current ? "page" : undefined}>{t.text}</Link>)}
+        {tabs.map((t) => (
+          <Link key={t.to} to={t.to} aria-current={t.current ? "page" : undefined}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tabIcons[t.icon]} /></svg>
+            <span>{t.text}</span>
+          </Link>
+        ))}
       </nav>
+      <main className="ui-member">{children}</main>
     </>
   );
 }

@@ -1,17 +1,17 @@
 import { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { api } from "../api";
-import { PhoneLayout, TextLink, TopBar } from "../ui";
+import { MemberFrame, TextLink, TopBar } from "../ui";
 import { useLoad } from "../useLoad";
 import { taskKinds, type MemberOutletContext, type TaskKind } from "./taskKind";
 
 const tabs = [
-  { to: "/", text: "首頁" },
-  { to: taskKinds.activity.path, text: taskKinds.activity.name },
-  { to: taskKinds.survey.path, text: taskKinds.survey.name },
-  { to: "/rewards", text: "商城" },
-  { to: "/me", text: "我的" },
-];
+  { to: "/", text: "首頁", icon: "home" },
+  { to: taskKinds.activity.path, text: taskKinds.activity.name, icon: "activity" },
+  { to: taskKinds.survey.path, text: taskKinds.survey.name, icon: "survey" },
+  { to: "/rewards", text: "商城", icon: "rewards" },
+  { to: "/me", text: "我的", icon: "me" },
+] as const;
 
 /** 子頁屬於哪個分頁。依序比對，較明確的網址放前面；折抵搜尋不屬於任何分頁（ADR 0010）。 */
 const sections: [prefix: string, tab: string][] = [
@@ -44,9 +44,9 @@ export function MemberLayout() {
         <span>會員端（展示）· 展示時間 {data?.displayTime.replace("T", " ") ?? "…"}</span>
         <TextLink to="/admin">前往點鑽管理端</TextLink>
       </TopBar>
-      <PhoneLayout tabs={tabs.map((t) => ({ ...t, current: t.to === current }))}>
+      <MemberFrame tabs={tabs.map((t) => ({ ...t, current: t.to === current }))}>
         <Outlet context={{ setTaskKind } satisfies MemberOutletContext} />
-      </PhoneLayout>
+      </MemberFrame>
     </>
   );
 }

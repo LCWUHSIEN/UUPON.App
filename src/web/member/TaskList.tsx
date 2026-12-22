@@ -33,13 +33,13 @@ export function TaskList({ kind }: { kind: TaskKind }) {
           {completed.error && <Alert tone="warn">無法確認哪些任務已完成，清單可能包含已完成的任務。</Alert>}
           <Heading level={3}>{placements["task-center-top"]}</Heading>
           {home.data && loaded && pinned.length === 0 && <Muted>目前沒有置頂的項目。</Muted>}
-          {pinned.map((c) => <CampaignCard key={c.id} campaign={c} featured inTaskList />)}
+          {pinned.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}
           <Heading level={3}>{restTitle}</Heading>
           {!settled && <Muted>載入中…</Muted>}
           {settled && home.data && rest.length === 0 && (
             <Muted>{all.some((c) => recommended.has(c.id)) ? `${restTitle}都已列在上方的推薦中。` : `目前沒有${restTitle}。`}</Muted>
           )}
-          {settled && rest.map((c) => <CampaignCard key={c.id} campaign={c} inTaskList />)}
+          {settled && rest.map((c) => <CampaignCard key={c.id} campaign={c} />)}
         </Stack>
       </section>
     </Stack>

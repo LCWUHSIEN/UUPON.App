@@ -2,7 +2,7 @@ import { useState } from "react";
 import { placements } from "../../shared/campaign";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api, type Category, type MemberCampaign } from "../api";
-import { Alert, Card, Chips, Heading, Muted, Stack, TextLink } from "../ui";
+import { Alert, Button, ButtonLink, Card, Chips, Empty, Grid, Heading, Loading, Muted, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
 import { PointsBalance } from "./PointsBalance";
@@ -20,7 +20,7 @@ export function MemberHome() {
   return (
     <Stack gap={16}>
       <Heading level={1}>UUPON</Heading>
-      {home.data && <PointsBalance balance={home.data.balance} />}
+      {!home.error && <PointsBalance balance={home.data?.balance} />}
       <Chips
         label="品牌類別"
         value={category}
@@ -31,21 +31,23 @@ export function MemberHome() {
         <Stack>
           <Heading level={2} id="featured-title">{placements["home-featured"]}</Heading>
           {home.error && <Alert tone="danger">{home.error}</Alert>}
+          {!home.data && !home.error && <Loading />}
           {home.data && featured.length === 0 && (
-            category ? <Muted>這個類別目前沒有精選活動。</Muted> : (
-              <Muted>
-                目前沒有精選活動。點鑽人員核准並發布活動後，就會出現在這裡；可以到 <TextLink to="/admin">點鑽管理端</TextLink> 試試看。
-              </Muted>
+            category ? (
+              <Empty title="這個類別目前沒有精選活動。" action={<Button onClick={() => setCategory("")}>看全部類別</Button>} />
+            ) : (
+              <Empty title="目前沒有精選活動。" description="點鑽人員核准並發布活動後，就會出現在這裡。"
+                action={<ButtonLink to="/admin">點鑽管理端</ButtonLink>} />
             )
           )}
-          {featured.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}
+          {featured.length > 0 && <Grid>{featured.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}</Grid>}
         </Stack>
       </section>
       <section aria-labelledby="featured-redemptions-title">
         <Stack>
           <Heading level={2} id="featured-redemptions-title">精選兌換項目</Heading>
           {home.data?.featuredRedemptionItems.length === 0 && <Muted>目前沒有精選兌換項目。</Muted>}
-          {home.data?.featuredRedemptionItems.map((item) => <RedemptionInfoCard key={item.id} item={item} />)}
+          <Grid>{home.data?.featuredRedemptionItems.map((item) => <RedemptionInfoCard key={item.id} item={item} />)}</Grid>
         </Stack>
       </section>
       <Card to="/brands" label="品牌目錄">
