@@ -83,7 +83,7 @@ test("超出預算的活動核准並發布時被擋下並列出原因", async ({
   await page.getByLabel("活動文案", { exact: true }).fill("測試");
   await page.getByLabel("開始日", { exact: true }).fill("2026-12-20");
   await page.getByLabel("結束日", { exact: true }).fill("2027-01-10");
-  await page.getByLabel("版位", { exact: true }).selectOption({ label: "任務中心置頂" });
+  await page.getByLabel("版位", { exact: true }).selectOption({ label: "列表置頂" });
   await page.getByLabel("獎勵點數", { exact: true }).fill("100");
   await page.getByLabel("名額", { exact: true }).fill("100");
   await page.getByLabel("預算（點）", { exact: true }).fill("5000");
@@ -97,7 +97,7 @@ test("超出預算的活動核准並發布時被擋下並列出原因", async ({
   await expect(page.getByText("待審核", { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: evidence("mvp-01/6-approve-blocked-over-budget.png"), fullPage: true });
 
-  await page.goto("/tasks");
-  await expect(page.getByRole("heading", { name: "任務中心置頂" })).toBeVisible();
+  await page.goto("/surveys");
+  await expect(page.getByRole("heading", { name: "列表置頂" })).toBeVisible();
   await expect(page.getByText("超支測試活動")).toHaveCount(0);
 });

@@ -13,7 +13,7 @@
 
 ## 專案是什麼
 
-UUPON 點數平台的 MVP：會員端 App 加點鑽管理端。點鑽人員建立、審核並發布活動，會員在首頁或任務中心看到活動、累點、兌券、核銷。目前所有資料都是模擬資料。
+UUPON 點數平台的 MVP：會員端 App 加點鑽管理端。點鑽人員建立、審核並發布活動，會員在首頁、活動或 U 問卷看到活動、累點、兌券、核銷。目前所有資料都是模擬資料。
 
 ## 目錄與引用方向
 
@@ -33,7 +33,7 @@ UUPON 點數平台的 MVP：會員端 App 加點鑽管理端。點鑽人員建�
 
 **R2 守住引用方向。** 見上表。型別檢查不一定會報錯，但 `npm run check:architecture` 會擋下來。
 
-**R3 頁面只用 `src/web/ui/` 的元件。** 頁面檔案不可以寫 `style=`、`className=`，不可以直接用 `<input>`、`<select>`、`<textarea>`、`<button>`、`<label>`、`<fieldset>`。需要的元件不存在，就去 `src/web/ui/index.tsx` 新增，再從頁面使用。（正在換成 Astryx，只換這一個資料夾；不要執行 `astryx init`，它會改寫這份文件。）
+**R3 頁面只用 `src/web/ui/` 的元件。** 頁面檔案不可以寫 `style=`、`className=`，不可以直接用 `<input>`、`<select>`、`<textarea>`、`<button>`、`<label>`、`<fieldset>`。也不可以引用 `@astryxdesign/*`。需要的元件不存在，就去 `src/web/ui/index.tsx` 新增，再從頁面使用。（正在換成 Astryx，只換這一個資料夾；不要執行 `astryx init`，它會改寫這份文件。）
 
 **R4 新增任務種類 = 在 `src/shared/templates.ts` 新增一筆模板。** 不可以在編輯器或審核規則裡寫 `if (templateId === "...")`。模板要自己描述專屬欄位（`fields`）、限制（`maxDays`、獎勵範圍）和檢查（`checkFields`）。
 

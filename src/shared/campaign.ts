@@ -2,7 +2,7 @@ import { getTaskTemplate } from "./templates";
 
 export const placements = {
   "home-featured": "首頁精選",
-  "task-center-top": "任務中心置頂",
+  "task-center-top": "列表置頂",
 } as const;
 export type Placement = keyof typeof placements;
 

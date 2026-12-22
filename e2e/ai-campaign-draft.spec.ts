@@ -37,7 +37,7 @@ test("AI 產生草稿後可編修，人工送審與核准並發布才會出現�
   await page.getByRole("button", { name: "送審" }).click();
   await page.getByLabel("角色").selectOption({ label: "審核者" });
   await page.getByRole("button", { name: "核准並發布" }).click();
-  await page.goto("/tasks");
+  await page.goto("/surveys");
   await expect(page.getByText(/推廣冬季新品/).first()).toBeVisible();
 });
 

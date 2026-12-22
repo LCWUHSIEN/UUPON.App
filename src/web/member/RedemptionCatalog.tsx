@@ -79,7 +79,7 @@ export function RedemptionCard({ item, balance, quote }: {
           </Stack>
         ) : (
           <Row align="end">
-            {shortfall > 0 && <><Muted>還差 {shortfall} 點</Muted><TextLink to="/tasks">去做任務賺點數</TextLink></>}
+            {shortfall > 0 && <><Muted>還差 {shortfall} 點</Muted><TextLink to="/surveys">去做任務賺點數</TextLink></>}
             <Button variant="primary" size="lg" disabled={blocked} onClick={() => setConfirming(true)}>兌換</Button>
           </Row>
         )}

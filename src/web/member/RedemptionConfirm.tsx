@@ -40,7 +40,7 @@ function ConfirmItem({ id }: { id: string }) {
             {shortfall > 0 && (
               <Row>
                 <strong>還差 {shortfall} 點</strong>
-                <TextLink to="/tasks">去做任務賺點數</TextLink>
+                <TextLink to="/surveys">去做任務賺點數</TextLink>
               </Row>
             )}
             <Button variant="primary" disabled={blocked} onClick={confirm}>

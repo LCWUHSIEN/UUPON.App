@@ -3,6 +3,7 @@ import { posStateLabels } from "../../shared/purchase";
 import { taskDecisionLabels, type PurchaseTaskDetail, type TaskCompletion } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
 import { Alert, Button, Card, Field, Fieldset, Heading, Muted, Select, Stack, Text, TextLink } from "../ui";
+import { taskKinds, withVerb } from "./taskKind";
 
 export function PurchaseTask({ path, data, reload }: {
   path: string;
@@ -36,7 +37,7 @@ export function PurchaseTask({ path, data, reload }: {
 
   return (
     <Stack gap={16}>
-      <TextLink to="/tasks">返回任務中心</TextLink>
+      <TextLink to={taskKinds.activity.path}>{withVerb("返回", "activity")}</TextLink>
       <Heading level={1}>{data.name}</Heading>
       <Text>{data.copy}</Text>
       <Card>

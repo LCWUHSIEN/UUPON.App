@@ -12,9 +12,9 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
   await page.goto("/");
   await expect(page.getByText("點數餘額 0 點")).toBeVisible();
   const card = page.getByTestId(`campaign-${id}`);
-  await card.getByRole("link", { name: "前往任務中心" }).click();
-  await expect(page.getByRole("heading", { name: "任務中心", exact: true })).toBeVisible();
-  // 推薦區已列出的任務不在「其他活動」重複出現，從推薦卡片前往
+  await card.getByRole("link", { name: "前往 U 問卷" }).click();
+  await expect(page.getByRole("heading", { name: "U 問卷", exact: true })).toBeVisible();
+  // 推薦區已列出的任務不在「其他問卷」重複出現，從推薦卡片前往
   await page.getByTestId(`recommendation-${id}`).getByRole("link", { name: "查看任務" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "雲豆咖啡新品問卷" })).toBeVisible();
   await expect(page.getByText("資格：可參與")).toBeVisible();

@@ -7,7 +7,7 @@ export function CompletedTasks() {
   const completed = useLoad(() => api<{ tasks: CompletedTask[] }>("/member/completed-tasks"), []);
   return (
     <Stack gap={16}>
-      <TextLink to="/tasks">← 任務中心</TextLink>
+      <TextLink to="/me">← 我的</TextLink>
       <Heading level={1}>已完成的任務</Heading>
       {completed.error && <Alert tone="danger">{completed.error}</Alert>}
       {!completed.data && !completed.error && <Muted>載入中…</Muted>}

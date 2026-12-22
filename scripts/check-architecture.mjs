@@ -40,6 +40,12 @@ const rules = [
     message: "頁面不可以直接用原生表單元素，請用 src/web/ui/ 的元件",
   },
   {
+    id: "R3",
+    applies: (file) => file.startsWith("src/") && !file.startsWith("src/web/ui/"),
+    pattern: /["']@(astryxdesign|stylexjs)\//,
+    message: "只有 src/web/ui/ 可以引用 Astryx，頁面請用 src/web/ui/ 的元件（ADR 0009）",
+  },
+  {
     id: "R4",
     applies: (file) => file.startsWith("src/"),
     pattern: /templateId\s*(===|!==|==|!=)/,
@@ -92,4 +98,4 @@ if (violations.length > 0) {
   for (const v of violations) console.error(`  ${v}`);
   process.exit(1);
 }
-console.log("骨架規則檢查通過（R2 引用方向、R3 頁面元件、R4 模板、R6 展示時間）");
+console.log("骨架規則檢查通過（R2 引用方向、R3 頁面元件與 Astryx、R4 模板、R6 展示時間）");

@@ -33,6 +33,8 @@ export interface RecommendedTask {
   brand: { id: string; name: string; categoryId: string; category: string };
   reward: number | null;
   eligibility: "eligible";
+  /** 是不是問卷（依任務模板），會員端用來分到 U 問卷或活動 */
+  isSurvey: boolean;
   /** 完成條件的簡述 */
   requirement: string;
   /** 是否符合會員的興趣 */

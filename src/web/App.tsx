@@ -9,13 +9,14 @@ import { BrandDirectory } from "./member/BrandDirectory";
 import { BrandPage } from "./member/BrandPage";
 import { MemberHome } from "./member/MemberHome";
 import { MemberLayout } from "./member/MemberLayout";
+import { MyPage } from "./member/MyPage";
 import { PointsPage } from "./member/PointsPage";
 import { RedemptionCatalog } from "./member/RedemptionCatalog";
 import { RedemptionConfirm } from "./member/RedemptionConfirm";
 import { StorePage } from "./member/StorePage";
 import { StoreRedeem } from "./member/StoreRedeem";
 import { CompletedTasks } from "./member/CompletedTasks";
-import { TaskCenter } from "./member/TaskCenter";
+import { TaskList } from "./member/TaskList";
 import { TaskDetail } from "./member/TaskDetail";
 import { TicketDetail, TicketsPage } from "./member/TicketsPage";
 import { SearchPage } from "./member/SearchPage";
@@ -33,7 +34,9 @@ export function App() {
       </Route>
       <Route element={<MemberLayout />}>
         <Route index element={<MemberHome />} />
-        <Route path="tasks" element={<TaskCenter />} />
+        <Route path="tasks" element={<TaskList key="activity" kind="activity" />} />
+        <Route path="surveys" element={<TaskList key="survey" kind="survey" />} />
+        <Route path="me" element={<MyPage />} />
         <Route path="tasks/completed" element={<CompletedTasks />} />
         <Route path="tasks/:id" element={<TaskDetail />} />
         <Route path="points" element={<PointsPage />} />
