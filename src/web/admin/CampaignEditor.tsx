@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { CampaignDraft, Placement } from "../../shared/campaign";
 import {
@@ -7,29 +7,38 @@ import {
   availableActions,
   canEditAs,
   hasBeenPublished,
+  statusLabels,
   type CampaignAction,
+  type Role,
 } from "../../shared/lifecycle";
 import { getTaskTemplate, type TemplateField } from "../../shared/templates";
 import { api, ApiError, type Brand, type CampaignDetail, type Store, type TemplateInfo } from "../api";
-import { logActionLabel, statusLabel, statusTone } from "../labels";
+import { logActionLabel, placementName, statusLabel, statusTone, taskTemplateName } from "../labels";
 import {
   Alert,
   Badge,
+  BulletList,
   Button,
   type ButtonVariant,
   Card,
   Checkbox,
+  Fact,
+  Facts,
   Field,
+  FieldRow,
   Fieldset,
   Heading,
   Input,
   Muted,
   Row,
+  SaveBar,
   Select,
+  SideLayout,
   Stack,
   Table,
   TableCell,
   TableRow,
+  Text,
   TextArea,
 } from "../ui";
 import { useLoad } from "../useLoad";
@@ -90,6 +99,94 @@ function TemplateFieldInput({ field, fields, onChange }: {
   );
 }
 
+/** 側欄的一句話：現在該由誰做什麼。可做的動作只看 availableActions。 */
+function nextStep({ campaign, violations }: CampaignDetail, actions: CampaignAction[]): string {
+  const passed = violations.length === 0;
+  if (actions.includes("approve-and-publish")) {
+    return passed ? "可以核准並發布，或退回給點鑽人員修改。" : "未通過審核規則時不能核准並發布。請修改內容，或退回給點鑽人員。";
+  }
+  if (actions.includes("submit")) {
+    return passed ? "可以送審，由審核者核准並發布。" : "請先修正未通過的規則。規則全部通過，審核者才能核准並發布。";
+  }
+  switch (campaign.displayStatus) {
+    case "draft": return "等待點鑽人員送審。";
+    case "pending": return "等待審核者核准並發布，或退回修改。";
+    case "published": return "會員看得到這個活動。";
+    case "published-not-started": return `會員從 ${campaign.startDate} 起看得到這個活動。`;
+    default: return `活動${statusLabel(campaign.displayStatus)}，會員看不到。`;
+  }
+}
+
+/** 為什麼不能修改：換成審核者就能改，或這個狀態誰都不能改。 */
+const readOnlyReason = ({ status, displayStatus }: CampaignDetail["campaign"], role: Role) =>
+  canEditAs(status, "reviewer") && !canEditAs(status, role)
+    ? `${statusLabels[status]}的活動只有審核者能修改。`
+    : `${statusLabel(displayStatus)}的活動不能修改。`;
+
+const none = "未填寫";
+const templateValue = (value: unknown): ReactNode => {
+  if (!Array.isArray(value)) return typeof value === "number" ? value : none;
+  const lines = value.map(String).filter((line) => line.trim() !== "");
+  return lines.length > 0 ? <BulletList items={lines} /> : none;
+};
+
+/** 不能修改時的活動內容 */
+function CampaignFacts({ draft, refs }: { draft: CampaignDraft; refs: Refs }) {
+  const template = refs.templates.find((t) => t.id === draft.templateId);
+  const storeNames = refs.stores.filter((s) => draft.storeIds.includes(s.id)).map((s) => s.name);
+  return (
+    <>
+      <Card>
+        <Heading level={2}>基本資料</Heading>
+        <Facts wide>
+          <Fact label="活動名稱">{draft.name || none}</Fact>
+          <Fact label="品牌">{refs.brands.find((b) => b.id === draft.brandId)?.name ?? none}</Fact>
+          <Fact label="適用門市">{storeNames.join("、") || none}</Fact>
+          <Fact label="活動文案">{draft.copy || none}</Fact>
+        </Facts>
+      </Card>
+      <Card>
+        <Heading level={2}>任務內容</Heading>
+        <Facts wide>
+          <Fact label="任務模板">{taskTemplateName(draft.templateId)}</Fact>
+          {/* 清單欄位的標籤後半是填寫說明，只看內容時不需要 */}
+          {template?.fields.map((f) => (
+            <Fact key={f.key} label={f.kind === "lines" ? f.label.split("（")[0] : f.label}>
+              {templateValue(draft.templateFields[f.key])}
+            </Fact>
+          ))}
+        </Facts>
+      </Card>
+      <Card>
+        <Heading level={2}>期間與版位</Heading>
+        <Facts wide>
+          <Fact label="開始日">{draft.startDate ?? none}</Fact>
+          <Fact label="結束日">{draft.endDate ?? none}</Fact>
+          <Fact label="版位">{placementName(draft.placement)}</Fact>
+        </Facts>
+      </Card>
+      <Card>
+        <Heading level={2}>獎勵與預算</Heading>
+        <Facts wide>
+          <Fact label="獎勵點數">{draft.reward ?? none}</Fact>
+          <Fact label="名額">{draft.quota ?? none}</Fact>
+          <Fact label="預算（點）">{draft.budget ?? none}</Fact>
+        </Facts>
+        <BudgetEstimate draft={draft} />
+      </Card>
+    </>
+  );
+}
+
+function BudgetEstimate({ draft: { reward, quota, budget } }: { draft: CampaignDraft }) {
+  const cost = reward !== null && quota !== null ? reward * quota : null;
+  return <Muted>預算估算：獎勵 × 名額 = {cost ?? "—"} / 預算 {budget ?? "—"} 點</Muted>;
+}
+
+interface Message { tone: "ok" | "danger"; text: string; items?: string[] }
+const MessageAlert = ({ message }: { message: Message }) =>
+  <Alert tone={message.tone} items={message.items}>{message.text}</Alert>;
+
 export function CampaignEditor() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -108,11 +205,15 @@ export function CampaignEditor() {
   const [reason, setReason] = useState("");
   /** 按下退回、取消或下架後，等待填寫原因的動作 */
   const [pendingReasonAction, setPendingReasonAction] = useState<CampaignAction | null>(null);
-  const [message, setMessage] = useState<{ tone: "ok" | "danger"; text: string; items?: string[] } | null>(null);
+  /** 結果顯示在按下的按鈕旁邊：操作的在側欄，儲存的在儲存列 */
+  const [actionMessage, setActionMessage] = useState<Message | null>(null);
+  const [saveMessage, setSaveMessage] = useState<Message | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     setPendingReasonAction(null);
     setReason("");
+    setLoadError(null);
     if (!id) {
       setDetail(null);
       setDraft(emptyDraft);
@@ -122,26 +223,29 @@ export function CampaignEditor() {
       setDetail(d);
       setDraft(toDraft(d.campaign));
       setDirty(false);
-    });
+    }, (e: Error) => setLoadError(e.message));
   }, [id]);
 
   const status = detail?.campaign.status ?? "draft";
   const editable = canEditAs(status, op.role);
+  /** 換成不能修改的角色時，畫面顯示已儲存的內容，沒儲存的修改不擋操作 */
+  const unsaved = dirty && editable;
   const update = (patch: Partial<CampaignDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
     setDirty(true);
+    setSaveMessage(null);
   };
 
-  const fail = (e: unknown) => {
-    if (e instanceof ApiError) setMessage({ tone: "danger", text: e.message, items: e.violations.map((v) => v.message) });
-    else setMessage({ tone: "danger", text: String(e) });
-  };
+  const failure = (e: unknown): Message => e instanceof ApiError
+    ? { tone: "danger", text: e.message, items: e.violations.map((v) => v.message) }
+    : { tone: "danger", text: String(e) };
 
   const save = async () => {
+    setActionMessage(null);
     try {
       if (!detail) {
         const created = await api<CampaignDetail>("/admin/campaigns", { method: "POST", body: { actor: op.name, draft } });
-        setMessage({ tone: "ok", text: "已建立草稿" });
+        setSaveMessage({ tone: "ok", text: "已建立草稿" });
         navigate(`/admin/campaigns/${created.campaign.id}`);
       } else {
         const updated = await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}`, {
@@ -150,15 +254,16 @@ export function CampaignEditor() {
         });
         setDetail(updated);
         setDirty(false);
-        setMessage({ tone: "ok", text: "已儲存" });
+        setSaveMessage({ tone: "ok", text: "已儲存" });
       }
     } catch (e) {
-      fail(e);
+      setSaveMessage(failure(e));
     }
   };
 
   const run = async (action: CampaignAction) => {
     if (!detail) return;
+    setSaveMessage(null);
     try {
       const updated = await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}/actions`, {
         method: "POST",
@@ -168,172 +273,204 @@ export function CampaignEditor() {
       setDraft(toDraft(updated.campaign));
       setReason("");
       setPendingReasonAction(null);
-      setMessage({ tone: "ok", text: `已${actionLabels[action]}` });
+      setActionMessage({ tone: "ok", text: `已${actionLabels[action]}` });
     } catch (e) {
-      fail(e);
+      setActionMessage(failure(e));
     }
   };
 
-  if (!refs.data) return <Muted>載入中…</Muted>;
+  const error = loadError ?? refs.error;
+  if (error) return <Alert tone="danger">{error}</Alert>;
+  if (!refs.data || (id && detail?.campaign.id !== id)) return <Muted>載入中…</Muted>;
   const { brands, stores, templates, placements } = refs.data;
   const brandStores = stores.filter((s) => s.brandId === draft.brandId);
   const template = templates.find((t) => t.id === draft.templateId);
-  const cost = draft.reward !== null && draft.quota !== null ? draft.reward * draft.quota : null;
   const actions = detail ? availableActions(status, op.role) : [];
   // 切換角色後若已不能做這個動作，就收起原因欄位
   const reasonAction = pendingReasonAction && actions.includes(pendingReasonAction) ? pendingReasonAction : null;
   const savedTemplate = detail ? getTaskTemplate(detail.campaign.templateId) : undefined;
   const showParticipation = detail !== null && hasBeenPublished(detail.campaign.status);
 
-  return (
-    <Stack gap={16}>
-      <Row>
-        <Heading level={1}>{detail ? detail.campaign.name || "（未命名）" : "新增活動"}</Heading>
-        {detail && (
-          <Badge tone={statusTone[detail.campaign.displayStatus]}>{statusLabel(detail.campaign.displayStatus)}</Badge>
-        )}
-      </Row>
-
-      {message && <Alert tone={message.tone} items={message.items}>{message.text}</Alert>}
-      {detail?.campaign.status === "draft" && detail.campaign.returnReason && (
-        <Alert tone="warn">退回原因：{detail.campaign.returnReason}</Alert>
-      )}
-
-      <Card>
-        <Fieldset disabled={!editable}>
-          <Stack>
-            <Heading level={2}>活動內容</Heading>
-            {!editable && <Muted>此狀態或角色不能修改活動內容。</Muted>}
-            <Field label="活動名稱">
-              <Input value={draft.name} onChange={(e) => update({ name: e.target.value })} />
-            </Field>
-            <Field label="品牌">
-              <Select
-                placeholder="請選擇"
-                value={draft.brandId ?? ""}
-                onChange={(e) => update({ brandId: e.target.value || null, storeIds: [] })}
-                options={brands.map((b) => ({ value: b.id, label: b.name }))}
-              />
-            </Field>
-            <Fieldset legend="適用門市">
-              {brandStores.length === 0 && <Muted>請先選擇品牌。</Muted>}
-              {brandStores.map((s) => (
-                <Checkbox
-                  key={s.id}
-                  label={s.name}
-                  checked={draft.storeIds.includes(s.id)}
-                  onChange={(checked) =>
-                    update({ storeIds: checked ? [...draft.storeIds, s.id] : draft.storeIds.filter((x) => x !== s.id) })
-                  }
-                />
-              ))}
-            </Fieldset>
-            <Field label="任務模板">
-              <Select
-                placeholder="請選擇"
-                value={draft.templateId ?? ""}
-                onChange={(e) => update({ templateId: e.target.value || null, templateFields: {} })}
-                options={templates.map((t) => ({ value: t.id, label: t.name }))}
-              />
-            </Field>
-            {template && (
-              <>
-                <Muted>
-                  {template.name}：獎勵 {template.minReward}–{template.maxReward} 點，活動最長 {template.maxDays} 天。
-                </Muted>
-                {template.fields.map((f) => (
-                  <TemplateFieldInput
-                    key={f.key}
-                    field={f}
-                    fields={draft.templateFields}
-                    onChange={(templateFields) => update({ templateFields })}
-                  />
-                ))}
-              </>
-            )}
-            <Field label="活動文案">
-              <TextArea value={draft.copy} onChange={(e) => update({ copy: e.target.value })} />
-            </Field>
-            <Row gap={12}>
-              <Field label="開始日">
-                <Input type="date" value={draft.startDate ?? ""} onChange={(e) => update({ startDate: e.target.value || null })} />
-              </Field>
-              <Field label="結束日">
-                <Input type="date" value={draft.endDate ?? ""} onChange={(e) => update({ endDate: e.target.value || null })} />
-              </Field>
-              <Field label="版位">
-                <Select
-                  placeholder="請選擇"
-                  value={draft.placement ?? ""}
-                  onChange={(e) => update({ placement: (e.target.value || null) as Placement | null })}
-                  options={placements.map((p) => ({ value: p.id, label: p.name }))}
-                />
-              </Field>
+  const side = (
+    <Card>
+      <Stack>
+        {detail ? (
+          <>
+            <Row>
+              <Text strong>狀態</Text>
+              <Badge tone={statusTone[detail.campaign.displayStatus]}>{statusLabel(detail.campaign.displayStatus)}</Badge>
             </Row>
-            <Row gap={12}>
-              <Field label="獎勵點數">
-                <Input type="number" value={draft.reward ?? ""} onChange={(e) => update({ reward: num(e.target.value) })} />
-              </Field>
-              <Field label="名額">
-                <Input type="number" value={draft.quota ?? ""} onChange={(e) => update({ quota: num(e.target.value) })} />
-              </Field>
-              <Field label="預算（點）">
-                <Input type="number" value={draft.budget ?? ""} onChange={(e) => update({ budget: num(e.target.value) })} />
-              </Field>
-            </Row>
-            <Muted>預算估算：獎勵 × 名額 = {cost ?? "—"} / 預算 {draft.budget ?? "—"} 點</Muted>
-            {editable && (
-              <Row>
-                <Button variant="primary" onClick={save} disabled={detail !== null && !dirty}>
-                  {detail ? "儲存修改" : "建立草稿"}
-                </Button>
-              </Row>
+            <Text>{nextStep(detail, actions)}</Text>
+            {actionMessage && <MessageAlert message={actionMessage} />}
+            {detail.campaign.status === "draft" && detail.campaign.returnReason && (
+              <Alert tone="warn">退回原因：{detail.campaign.returnReason}</Alert>
             )}
-          </Stack>
-        </Fieldset>
-      </Card>
-
-      {detail && (
-        <Card>
-          <Stack>
             <Heading level={2}>審核規則檢查</Heading>
             {detail.violations.length === 0 ? (
               <Alert tone="ok">已通過所有審核規則。</Alert>
             ) : (
               <Alert tone="warn" items={detail.violations.map((v) => v.message)}>尚未通過：</Alert>
             )}
-            {actions.length > 0 && (
-              <>
-                <Heading level={2}>操作（{op.name}）</Heading>
-                {dirty && <Muted>請先儲存修改，再進行操作。</Muted>}
-                {reasonAction ? (
-                  <Stack>
-                    <Field label={`${actionLabels[reasonAction]}原因`}>
-                      <Input value={reason} autoFocus onChange={(e) => setReason(e.target.value)} />
-                    </Field>
-                    <Row>
-                      <Button variant={actionVariant[reasonAction]} disabled={dirty || reason.trim() === ""}
-                        onClick={() => run(reasonAction)}>
-                        確認{actionLabels[reasonAction]}
-                      </Button>
-                      <Button onClick={() => { setPendingReasonAction(null); setReason(""); }}>返回</Button>
-                    </Row>
-                  </Stack>
-                ) : (
-                  <Row>
-                    {actions.map((a) => (
-                      <Button key={a} variant={actionVariant[a]} disabled={dirty}
-                        onClick={() => (actionsRequiringReason.includes(a) ? setPendingReasonAction(a) : run(a))}>
-                        {actionLabels[a]}
-                      </Button>
-                    ))}
-                  </Row>
-                )}
-              </>
+          </>
+        ) : (
+          <>
+            <Heading level={2}>審核規則檢查</Heading>
+            <Text>建立草稿後，這裡會列出審核規則檢查結果與可以做的操作。內容還沒填完也可以先建立。</Text>
+          </>
+        )}
+        {actions.length > 0 && (
+          <>
+            <Heading level={2}>操作（{op.name}）</Heading>
+            {unsaved && <Muted>請先儲存修改，再進行操作。</Muted>}
+            {reasonAction ? (
+              <Stack>
+                <Field label={`${actionLabels[reasonAction]}原因`}>
+                  <Input value={reason} autoFocus onChange={(e) => setReason(e.target.value)} />
+                </Field>
+                <Row>
+                  <Button variant={actionVariant[reasonAction]} disabled={unsaved || reason.trim() === ""}
+                    onClick={() => run(reasonAction)}>
+                    確認{actionLabels[reasonAction]}
+                  </Button>
+                  <Button onClick={() => { setPendingReasonAction(null); setReason(""); }}>返回</Button>
+                </Row>
+              </Stack>
+            ) : (
+              <Row>
+                {actions.map((a) => (
+                  <Button key={a} variant={actionVariant[a]} disabled={unsaved}
+                    onClick={() => (actionsRequiringReason.includes(a) ? setPendingReasonAction(a) : run(a))}>
+                    {actionLabels[a]}
+                  </Button>
+                ))}
+              </Row>
             )}
-          </Stack>
-        </Card>
-      )}
+          </>
+        )}
+      </Stack>
+    </Card>
+  );
+
+  return (
+    <Stack gap={16}>
+      <Heading level={1}>{detail ? detail.campaign.name || "（未命名）" : "新增活動"}</Heading>
+      <SideLayout side={side} sideLabel="狀態與審核" label="活動內容">
+        <Stack gap={16}>
+          {detail && !editable ? (
+            <>
+              <Alert tone="info">{readOnlyReason(detail.campaign, op.role)}</Alert>
+              <CampaignFacts draft={toDraft(detail.campaign)} refs={refs.data} />
+            </>
+          ) : (
+            <>
+              <Card>
+                <Stack>
+                  <Heading level={2}>基本資料</Heading>
+                  <Field label="活動名稱">
+                    <Input value={draft.name} onChange={(e) => update({ name: e.target.value })} />
+                  </Field>
+                  <Field label="品牌">
+                    <Select
+                      placeholder="請選擇"
+                      value={draft.brandId ?? ""}
+                      onChange={(e) => update({ brandId: e.target.value || null, storeIds: [] })}
+                      options={brands.map((b) => ({ value: b.id, label: b.name }))}
+                    />
+                  </Field>
+                  <Fieldset legend="適用門市">
+                    {brandStores.length === 0 && <Muted>請先選擇品牌。</Muted>}
+                    {brandStores.map((s) => (
+                      <Checkbox
+                        key={s.id}
+                        label={s.name}
+                        checked={draft.storeIds.includes(s.id)}
+                        onChange={(checked) =>
+                          update({ storeIds: checked ? [...draft.storeIds, s.id] : draft.storeIds.filter((x) => x !== s.id) })
+                        }
+                      />
+                    ))}
+                  </Fieldset>
+                  <Field label="活動文案">
+                    <TextArea value={draft.copy} onChange={(e) => update({ copy: e.target.value })} />
+                  </Field>
+                </Stack>
+              </Card>
+              <Card>
+                <Stack>
+                  <Heading level={2}>任務內容</Heading>
+                  <Field label="任務模板">
+                    <Select
+                      placeholder="請選擇"
+                      value={draft.templateId ?? ""}
+                      onChange={(e) => update({ templateId: e.target.value || null, templateFields: {} })}
+                      options={templates.map((t) => ({ value: t.id, label: t.name }))}
+                    />
+                  </Field>
+                  {template && (
+                    <>
+                      <Muted>
+                        {template.name}：獎勵 {template.minReward}–{template.maxReward} 點，活動最長 {template.maxDays} 天。
+                      </Muted>
+                      {template.fields.map((f) => (
+                        <TemplateFieldInput
+                          key={f.key}
+                          field={f}
+                          fields={draft.templateFields}
+                          onChange={(templateFields) => update({ templateFields })}
+                        />
+                      ))}
+                    </>
+                  )}
+                </Stack>
+              </Card>
+              <Card>
+                <Stack>
+                  <Heading level={2}>期間與版位</Heading>
+                  <FieldRow>
+                    <Field label="開始日">
+                      <Input type="date" value={draft.startDate ?? ""} onChange={(e) => update({ startDate: e.target.value || null })} />
+                    </Field>
+                    <Field label="結束日">
+                      <Input type="date" value={draft.endDate ?? ""} onChange={(e) => update({ endDate: e.target.value || null })} />
+                    </Field>
+                    <Field label="版位">
+                      <Select
+                        placeholder="請選擇"
+                        value={draft.placement ?? ""}
+                        onChange={(e) => update({ placement: (e.target.value || null) as Placement | null })}
+                        options={placements.map((p) => ({ value: p.id, label: p.name }))}
+                      />
+                    </Field>
+                  </FieldRow>
+                </Stack>
+              </Card>
+              <Card>
+                <Stack>
+                  <Heading level={2}>獎勵與預算</Heading>
+                  <FieldRow>
+                    <Field label="獎勵點數">
+                      <Input type="number" value={draft.reward ?? ""} onChange={(e) => update({ reward: num(e.target.value) })} />
+                    </Field>
+                    <Field label="名額">
+                      <Input type="number" value={draft.quota ?? ""} onChange={(e) => update({ quota: num(e.target.value) })} />
+                    </Field>
+                    <Field label="預算（點）">
+                      <Input type="number" value={draft.budget ?? ""} onChange={(e) => update({ budget: num(e.target.value) })} />
+                    </Field>
+                  </FieldRow>
+                  <BudgetEstimate draft={draft} />
+                </Stack>
+              </Card>
+              <SaveBar>
+                <Button variant="primary" onClick={save} disabled={detail !== null && !dirty}>
+                  {detail ? "儲存修改" : "建立草稿"}
+                </Button>
+                {saveMessage ? <MessageAlert message={saveMessage} /> : detail && dirty && <Muted>有未儲存的修改</Muted>}
+              </SaveBar>
+            </>
+          )}
+        </Stack>
+      </SideLayout>
 
       {detail && (
         <Card>

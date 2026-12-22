@@ -27,15 +27,6 @@ test("停用的按鈕：點擊、鍵盤與表單送出都不會送出請求", as
   expect(posts).toEqual([]);
 });
 
-test("已發布的活動不能修改：整組欄位都停用", async ({ page }) => {
-  await page.goto("/admin/campaigns/campaign-haoshi-purchase");
-  await expect(page.getByText("此狀態或角色不能修改活動內容。")).toBeVisible();
-  for (const name of ["活動名稱", "品牌", "任務模板", "活動文案", "開始日", "獎勵點數"]) {
-    await expect(page.getByLabel(name, { exact: true })).toBeDisabled();
-  }
-  for (const box of await page.getByRole("main").getByRole("checkbox").all()) await expect(box).toBeDisabled();
-});
-
 test("篩選標籤：再按一次選中的標籤，仍維持選中", async ({ page }) => {
   await page.goto("/");
   const coffee = page.getByRole("group", { name: "品牌類別" }).getByRole("button", { name: "咖啡" });
@@ -47,6 +38,8 @@ test("篩選標籤：再按一次選中的標籤，仍維持選中", async ({ pa
 
 test("整張可點的卡片：點說明文字只換頁一次，按一次返回就回到原頁", async ({ page }) => {
   await page.goto("/");
+  // 首頁精選載入後會把下方卡片往下推；force 不等版面穩定，所以先等精選出現
+  await expect(page.getByTestId(/^campaign-/).first()).toBeVisible();
   await page.getByText("依類別找商家、門市與營業時間。").click({ force: true });
   await expect(page.getByRole("heading", { name: "品牌目錄", level: 1 })).toBeVisible();
   await page.goBack();

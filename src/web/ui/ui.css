@@ -72,7 +72,7 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bo
   .ui-member { max-width: 640px; }
   .ui-member:has(.ui-grid) { max-width: 720px; }
 }
-.ui-wide { max-width: 1100px; margin: 0 auto; padding: var(--spacing-4); }
+.ui-wide { max-width: 1200px; margin: 0 auto; padding: var(--spacing-4); }
 .ui-topbar { display: flex; flex-wrap: wrap; gap: var(--spacing-3); align-items: center; justify-content: space-between;
   padding: var(--spacing-2) var(--spacing-4); background: var(--uupon-color-header); color: var(--color-text-primary); font-size: var(--font-size-sm); }
 /* 頁首淡黃底上的字用深色：次要灰字在這個底色上只有約 4.5:1 */
@@ -117,3 +117,20 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bo
 .ui-records { list-style: none; margin: 0; padding: 0; }
 .ui-records li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-1) var(--spacing-3);
   padding-block: var(--spacing-3); border-top: var(--border-width) solid var(--color-border); }
+
+/* 短欄位並排，767px 以下一欄 */
+.ui-field-row { display: grid; gap: var(--spacing-3); }
+@media (width >= 768px) { .ui-field-row { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); } }
+
+/* 儲存列固定在畫面底部；用鍵盤移到欄位時，欄位不會被它遮住 */
+.ui-save-bar { position: sticky; z-index: 5; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-3);
+  padding-block: var(--spacing-3) calc(var(--spacing-3) + env(safe-area-inset-bottom));
+  background: var(--color-background-body); border-top: var(--border-width) solid var(--color-border); }
+html:has(.ui-save-bar) { scroll-padding-block-end: calc(6rem + env(safe-area-inset-bottom)); }
+
+/* 主內容加側欄。側欄比畫面高時，自己上下捲動 */
+.ui-side-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-4); }
+@media (width >= 1024px) {
+  .ui-side-layout { grid-template-columns: minmax(0, 1fr) 21rem; align-items: start; }
+  .ui-side { grid-area: 1 / 2; position: sticky; top: var(--spacing-4); max-height: calc(100dvh - 2 * var(--spacing-4)); overflow-y: auto; }
+}

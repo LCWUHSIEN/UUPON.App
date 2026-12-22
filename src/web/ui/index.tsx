@@ -141,9 +141,9 @@ export function Disclosure({ summary, isOpen, onOpenChange, children }: {
   );
 }
 
-/** 「標籤＋內容」清單，children 是 Fact */
-export function Facts({ children }: { children: ReactNode }) {
-  return <MetadataList label={{ position: "start", width: "5em" }}>{children}</MetadataList>;
+/** 「標籤＋內容」清單，children 是 Fact。標籤較長時用 wide。 */
+export function Facts({ children, wide }: { children: ReactNode; wide?: boolean }) {
+  return <MetadataList label={{ position: "start", width: wide ? "7em" : "5em" }}>{children}</MetadataList>;
 }
 
 export function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -359,10 +359,10 @@ export function Chips<T extends string>({ items, value, onChange, label }: {
   );
 }
 
-const bannerStatuses = { danger: "error", warn: "warning", ok: "success" } as const;
+const bannerStatuses = { danger: "error", warn: "warning", ok: "success", info: "info" } as const;
 
 /** 提示訊息。Banner 不會自己通知報讀器，所以這裡加 role：danger 立即唸出，其他等空檔再唸。 */
-export function Alert({ tone, children, items }: { tone: "danger" | "warn" | "ok"; children: ReactNode; items?: string[] }) {
+export function Alert({ tone, children, items }: { tone: keyof typeof bannerStatuses; children: ReactNode; items?: string[] }) {
   return (
     <Banner role={tone === "danger" ? "alert" : "status"} status={bannerStatuses[tone]} title={children}
       description={items && items.length > 0 ? <BulletList items={items} /> : undefined} />
@@ -410,6 +410,16 @@ export function Fieldset({ legend, disabled, children }: { legend?: string; disa
       </fieldset>
     </DisabledContext>
   );
+}
+
+/** 短欄位並排；767px 以下改成一欄。children 是 Field */
+export function FieldRow({ children }: { children: ReactNode }) {
+  return <div className="ui-field-row">{children}</div>;
+}
+
+/** 表單的儲存列：表單還在畫面上時固定在底部，長表單不用捲到最後才能儲存。 */
+export function SaveBar({ children }: { children: ReactNode }) {
+  return <div className="ui-save-bar">{children}</div>;
 }
 
 export function BulletList({ items }: { items: string[] }) {
@@ -464,4 +474,23 @@ export function MemberFrame({ children, tabs }: {
 
 export function WideLayout({ children }: { children: ReactNode }) {
   return <main className="ui-wide">{children}</main>;
+}
+
+/**
+ * 主內容加側欄。1024px 以上側欄固定在右邊，以下移到主內容上方。
+ * 側欄在原始碼中排在前面，只畫一次；鍵盤與報讀器會先到側欄。
+ */
+export function SideLayout({ side, sideLabel, label, children }: {
+  side: ReactNode;
+  sideLabel: string;
+  /** 主內容的名稱，給報讀器用 */
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="ui-side-layout">
+      <section className="ui-side" aria-label={sideLabel}>{side}</section>
+      <section aria-label={label}>{children}</section>
+    </div>
+  );
 }
