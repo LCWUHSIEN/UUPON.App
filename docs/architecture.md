@@ -51,7 +51,7 @@
 | 用途 | 工具 |
 | --- | --- |
 | 語言 | TypeScript（前後端都用同一種，能共用規則） |
-| 畫面 | React + Vite，樣式自己寫，之後會換成 Astryx |
+| 畫面 | React + Vite，元件正在換成 Astryx（[ADR 0009](adr/0009-astryx-ui-layer.md)） |
 | API | Hono（輕巧的網路服務框架） |
 | 資料庫 | SQLite（用 SQL 檔案改資料表，不用 ORM） |
 | 驗證輸入 | Zod |
@@ -86,7 +86,7 @@
 | --- | --- | --- | --- |
 | 1 | **規則只放 `src/shared/`** | 規則寫在兩個地方，遲早會不一樣。畫面說可以、櫃台卻說不行，就出問題了 | 要新增規則，改 `shared`，並且補測試 |
 | 2 | **引用方向：`web → shared`、`server → shared`** | `web` 和 `server` 互相引用，就會纏成一團，改一個壞兩個 | `web` 和 `server` 需要共用的東西，搬到 `shared` |
-| 3 | **畫面只用 `src/web/ui/` 的積木** | 之後要換成 Astryx，積木集中在一處，才換得動 | 畫面不寫 `style=`、`className=`，也不直接用 `<input>` 這類原生元素；缺積木就去 `ui/` 新增 |
+| 3 | **畫面只用 `src/web/ui/` 的積木** | 介面用的是 Astryx，積木集中在一處，升級或替換才換得動 | 畫面不寫 `style=`、`className=`，也不直接用 `<input>` 這類原生元素；缺積木就去 `ui/` 新增 |
 | 4 | **新增任務種類 = 新增一個模板** | 如果每個種類都要改編輯器，改一處就要動很多檔案 | 在 `src/shared/templates.ts` 加一筆，欄位和限制寫在模板裡 |
 | 5 | **改資料表只能新增 migration** | 別人的資料庫已經用舊的 SQL 建好了，改舊檔案不會再執行，大家的資料庫會長得不一樣 | 在 `src/server/migrations/` 新增下一個編號的檔案，已合併的不能改；執行器以檔名記錄進度（[ADR 0005](adr/0005-migration-runner-tracks-filenames.md)）；仍請依**合併順序**取號，做法見 [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | 6 | **判斷「現在」用展示時間** | 用真實時間，測試就沒辦法模擬「活動開始了」 | 用 `getDisplayTime()` 或 `displayDate()`，規則裡不寫 `new Date()` |

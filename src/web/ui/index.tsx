@@ -9,9 +9,19 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { Link, NavLink } from "react-router-dom";
+import { Theme } from "@astryxdesign/core/theme";
+import "@astryxdesign/core/reset.css";
+import "@astryxdesign/core/astryx.css";
+import "./theme/uupon.css";
 import "./ui.css";
+import { uuponTheme } from "./theme/uupon";
 
-/* 自寫的介面元件。頁面只使用這裡的元件，之後導入 Astryx 時主要替換這個資料夾。 */
+/* 介面元件。頁面只使用這裡的元件；只有這個資料夾可以引用 @astryxdesign/*（ADR 0009）。 */
+
+/** 包在整個 App 外面，提供 UUPON 主題。只做淺色，不跟隨系統的深色模式。 */
+export function AppTheme({ children }: { children: ReactNode }) {
+  return <Theme theme={uuponTheme} mode="light">{children}</Theme>;
+}
 
 export function Stack({ children, gap = 12 }: { children: ReactNode; gap?: number }) {
   return <div className="ui-stack" style={{ ["--gap" as string]: `${gap}px` }}>{children}</div>;

@@ -21,7 +21,7 @@ UUPON 點數平台的 MVP：會員端 App 加點鑽管理端。點鑽人員建�
 | --- | --- | --- |
 | `src/shared/` | 業務規則、型別、Zod schema（前後端共用，不依賴任何框架） | 只能引用 `src/shared/` 自己 |
 | `src/server/` | Hono API、SQLite、migration、示範資料 | `src/shared/` |
-| `src/web/ui/` | 自寫的介面元件與樣式 | React、`react-router-dom` |
+| `src/web/ui/` | 介面元件、主題與樣式 | React、`react-router-dom`、`@astryxdesign/*`（只有這裡可以引用，[ADR 0009](docs/adr/0009-astryx-ui-layer.md)） |
 | `src/web/admin/`、`src/web/member/` | 頁面（點鑽管理端、會員端） | `src/web/ui/`、`src/web/api.ts`、`src/shared/` |
 | `e2e/` | Playwright 端到端測試 | 瀏覽器操作，不直接引用程式碼 |
 
@@ -33,7 +33,7 @@ UUPON 點數平台的 MVP：會員端 App 加點鑽管理端。點鑽人員建�
 
 **R2 守住引用方向。** 見上表。型別檢查不一定會報錯，但 `npm run check:architecture` 會擋下來。
 
-**R3 頁面只用 `src/web/ui/` 的元件。** 頁面檔案不可以寫 `style=`、`className=`，不可以直接用 `<input>`、`<select>`、`<textarea>`、`<button>`、`<label>`、`<fieldset>`。需要的元件不存在，就去 `src/web/ui/index.tsx` 新增，再從頁面使用。（之後會換成 Astryx，只換這一個資料夾。）
+**R3 頁面只用 `src/web/ui/` 的元件。** 頁面檔案不可以寫 `style=`、`className=`，不可以直接用 `<input>`、`<select>`、`<textarea>`、`<button>`、`<label>`、`<fieldset>`。需要的元件不存在，就去 `src/web/ui/index.tsx` 新增，再從頁面使用。（正在換成 Astryx，只換這一個資料夾；不要執行 `astryx init`，它會改寫這份文件。）
 
 **R4 新增任務種類 = 在 `src/shared/templates.ts` 新增一筆模板。** 不可以在編輯器或審核規則裡寫 `if (templateId === "...")`。模板要自己描述專屬欄位（`fields`）、限制（`maxDays`、獎勵範圍）和檢查（`checkFields`）。
 
@@ -88,5 +88,6 @@ npm run typecheck  # 型別檢查
 npm test           # 規則與 API 測試（Vitest）
 npm run e2e        # 端到端測試（Playwright），截圖存到 test-results/evidence/
 npm run e2e:evidence  # 同上，但把截圖更新到 docs/evidence/（畫面有變時才用）
+npm run theme:build   # 改了 src/web/ui/theme/uuponTheme.ts 後，重新產生主題檔並一起提交
 npm run check      # 交出去前的完整檢查（CI 跑同樣的步驟）
 ```
