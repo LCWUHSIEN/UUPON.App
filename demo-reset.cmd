@@ -10,7 +10,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist node_modules call npm.cmd install --no-audit --no-fund
+if not exist node_modules call npm.cmd install --ignore-scripts --no-audit --no-fund
 call npm.cmd run seed
 if errorlevel 1 (
   echo 重建失敗，請把上面的訊息複製給開發人員。

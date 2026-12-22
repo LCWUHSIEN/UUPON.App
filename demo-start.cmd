@@ -7,8 +7,9 @@ cd /d "%~dp0"
 call "%~dp0scripts\use-node22.cmd"
 if errorlevel 1 goto :fail
 
+rem --ignore-scripts：資料庫套件已附 Windows 現成檔案，跳過編譯，電腦不必裝 Visual Studio。
 echo [1/3] 安裝套件...
-call npm.cmd install --no-audit --no-fund
+call npm.cmd install --ignore-scripts --no-audit --no-fund
 if errorlevel 1 goto :fail
 
 if not exist "data\uupon.db" (
