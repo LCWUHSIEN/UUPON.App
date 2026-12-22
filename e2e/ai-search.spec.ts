@@ -53,7 +53,7 @@ test("AI 無法理解問句時提示，並可改用關鍵字搜尋", async ({ pa
   await expect(page.getByText("AI 無法從這個問句找到可以搜尋的條件")).toBeVisible();
   await page.screenshot({ path: evidence("mvp-06/3-not-understood.png"), fullPage: true });
   await page.getByRole("button", { name: "改用關鍵字搜尋" }).click();
-  await expect(page.getByLabel("關鍵字", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "關鍵字", exact: true })).toBeVisible();
 });
 
 test("管理端可以開關「模擬 AI 失敗」", async ({ page, request }) => {
@@ -81,7 +81,7 @@ test("AI 失敗時不留下上一題的結果，會員改用關鍵字搜尋繼�
   await page.screenshot({ path: evidence("mvp-06/4-ai-failed.png"), fullPage: true });
 
   await page.getByRole("button", { name: "改用關鍵字搜尋" }).click();
-  await page.getByLabel("關鍵字", { exact: true }).fill("拿鐵");
+  await page.getByRole("textbox", { name: "關鍵字", exact: true }).fill("拿鐵");
   await page.getByRole("button", { name: "搜尋", exact: true }).click();
   await expect(page.getByTestId(`result-${latte}-store-cloudbean-xinyi`)).toContainText("需先兌券");
 });

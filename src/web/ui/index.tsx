@@ -14,6 +14,8 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { Link, NavLink } from "react-router-dom";
+import { Badge as AstryxBadge } from "@astryxdesign/core/Badge";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button as AstryxButton } from "@astryxdesign/core/Button";
 import { Card as AstryxCard } from "@astryxdesign/core/Card";
 import { ClickableCard } from "@astryxdesign/core/ClickableCard";
@@ -23,6 +25,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Link as AstryxLink, LinkProvider } from "@astryxdesign/core/Link";
 import { Text as AstryxText } from "@astryxdesign/core/Text";
 import { Theme } from "@astryxdesign/core/theme";
+import { ToggleButton, ToggleButtonGroup } from "@astryxdesign/core/ToggleButton";
 import { VStack } from "@astryxdesign/core/VStack";
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
@@ -163,11 +166,18 @@ export function Select({ options, placeholder, ...props }: SelectHTMLAttributes<
   );
 }
 
+/* 標籤與訊息 */
+
 export type Tone = "neutral" | "ok" | "warn" | "danger" | "primary";
+const badgeVariants = { neutral: "neutral", ok: "success", warn: "warning", danger: "error", primary: "orange" } as const;
+
+/** 標籤維持內容寬度、不折行；一整句的說明（例如模擬 AI 標示）才允許換行，窄螢幕不會被切掉。 */
 export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={`ui-badge ui-badge--${tone}`}>{children}</span>;
+  const isSentence = textOf(children).length > 12;
+  return <AstryxBadge variant={badgeVariants[tone]} label={children} className={`ui-badge${isSentence ? " ui-badge--sentence" : ""}`} />;
 }
 
+/** 單選的篩選標籤。一定有一個選中，再按一次選中的標籤不會取消。 */
 export function Chips<T extends string>({ items, value, onChange, label }: {
   items: { value: T; label: string }[];
   value: T;
@@ -175,22 +185,19 @@ export function Chips<T extends string>({ items, value, onChange, label }: {
   label: string;
 }) {
   return (
-    <div className="ui-chips" role="group" aria-label={label}>
-      {items.map((i) => (
-        <button key={i.value} type="button" className="ui-chip" aria-pressed={i.value === value} onClick={() => onChange(i.value)}>
-          {i.label}
-        </button>
-      ))}
-    </div>
+    <ToggleButtonGroup label={label} value={value} onChange={(v) => v !== null && onChange(v as T)} className="ui-chips">
+      {items.map((i) => <ToggleButton key={i.value} value={i.value} label={i.label} />)}
+    </ToggleButtonGroup>
   );
 }
 
+const bannerStatuses = { danger: "error", warn: "warning", ok: "success" } as const;
+
+/** 提示訊息。Banner 不會自己通知報讀器，所以這裡加 role：danger 立即唸出，其他等空檔再唸。 */
 export function Alert({ tone, children, items }: { tone: "danger" | "warn" | "ok"; children: ReactNode; items?: string[] }) {
   return (
-    <div role={tone === "danger" ? "alert" : "status"} className={`ui-alert ui-alert--${tone}`}>
-      {children}
-      {items && items.length > 0 && <BulletList items={items} />}
-    </div>
+    <Banner role={tone === "danger" ? "alert" : "status"} status={bannerStatuses[tone]} title={children}
+      description={items && items.length > 0 ? <BulletList items={items} /> : undefined} />
   );
 }
 

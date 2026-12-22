@@ -21,29 +21,24 @@ a { color: var(--color-text-accent); text-decoration: underline; }
 .ui-input { border: 1px solid var(--color-border-control); border-radius: 8px; padding: 8px 10px; font: inherit; background: var(--color-background-surface); width: 100%; }
 textarea.ui-input { min-height: 72px; }
 
-.ui-badge { display: inline-block; white-space: nowrap; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; border: 1px solid currentColor; }
-.ui-badge--neutral { color: var(--color-text-secondary); }
-.ui-badge--ok { color: var(--color-text-success); }
-.ui-badge--warn { color: var(--color-text-warning); }
-.ui-badge--danger { color: var(--color-text-error); }
-.ui-badge--primary { color: var(--color-text-primary); }
+/* 放進直向排列時不被拉寬 */
+.ui-badge { width: fit-content; max-width: 100%; white-space: nowrap; }
+.ui-badge--sentence { white-space: normal; height: auto; }
 
-/* 標籤一律換行顯示，不會被切掉，也不必猜要不要往右滑 */
-.ui-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.ui-chip { border: 1px solid var(--color-border); background: var(--color-background-surface); border-radius: 999px; padding: 6px 12px;
-  font: inherit; cursor: pointer; white-space: nowrap; }
+/* 篩選標籤一律換行顯示，不會被切掉，也不必猜要不要往右滑。
+   選中用橘底深色字：Astryx 預設的選中底色太淡，看不出選了哪個。 */
+.ui-chips { flex-wrap: wrap; gap: var(--spacing-2); }
+.ui-chips [aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent); }
+
+/* 可複選的圓角標籤（Astryx 沒有外觀是標籤的勾選框） */
+.ui-chip { border: 1px solid var(--color-border-control); background: var(--color-background-surface); border-radius: var(--radius-full);
+  padding: var(--spacing-1-5) var(--spacing-3); cursor: pointer; white-space: nowrap; }
 .ui-check-chip { position: relative; display: inline-flex; align-items: center; }
 .ui-check-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .ui-check-chip:has(input:checked)::before { content: "✓"; margin-right: 4px; }
 .ui-check-chip:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
 .ui-check-chip:has(input:focus-visible) { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 2px; }
-.ui-check-chip:has(input:checked),
-.ui-chip[aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); }
-
-.ui-alert { border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; }
-.ui-alert--danger { background: var(--color-error-muted); color: var(--color-on-error-muted); }
-.ui-alert--warn { background: var(--color-warning-muted); color: var(--color-on-warning-muted); }
-.ui-alert--ok { background: var(--color-success-muted); color: var(--color-on-success-muted); }
+.ui-check-chip:has(input:checked) { background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); }
 
 .ui-table-wrap { overflow-x: auto; }
 .ui-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
