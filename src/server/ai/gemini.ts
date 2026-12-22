@@ -138,7 +138,7 @@ export function geminiProviders(rawModel: JsonModel, models: GeminiModels) {
         instruction: `${baseInstruction}依品牌的行銷需求，草擬一個累點活動。name 最多 60 字，copy 是給會員看的文案（最多 300 字）。`
           + "會員要完成的任務就是 template.name 這個任務模板，copy 要寫明完成這個任務可獲得的點數，不要寫成其他任務（例如模板是問卷時，不要寫成消費或購買）。"
           + "storeIds 只能從 stores 選。reward 與 quota 要符合 constraints 裡寫的限制，沒寫時以 template.suggestedReward 為獎勵、"
-          + "依預算推算名額。placement 是 home-featured（首頁精選）或 task-center-top（任務中心置頂）。",
+          + "依預算推算名額。placement 是 home-featured（首頁精選）或 task-center-top（列表置頂）。",
         input,
         schema: draftOutputSchema,
       });
