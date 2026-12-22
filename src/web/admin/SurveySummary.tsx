@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { SurveyResponses, SurveyResponseView, SurveySummary as Summary } from "../../shared/survey-summary";
 import { api } from "../api";
-import { Alert, Badge, Button, Card, Heading, Muted, Row, Stack, Table } from "../ui";
+import { Alert, Badge, Button, Card, Heading, Muted, Row, Stack, Table, TableCell, TableRow } from "../ui";
 import { useLoad } from "../useLoad";
 
 function ResponseCard({ response }: { response: SurveyResponseView }) {
@@ -11,10 +11,10 @@ function ResponseCard({ response }: { response: SurveyResponseView }) {
         <Heading level={3}>回覆 #{response.number}</Heading>
         <Table head={["題目", "答案"]}>
           {response.answers.map(({ question, answer }, i) => (
-            <tr key={i}>
-              <td>{question}</td>
-              <td>{answer}</td>
-            </tr>
+            <TableRow key={i}>
+              <TableCell>{question}</TableCell>
+              <TableCell>{answer}</TableCell>
+            </TableRow>
           ))}
         </Table>
       </Stack>
@@ -52,10 +52,10 @@ export function SurveySummary({ campaignId }: { campaignId: string }) {
               {summary.data.choices.map(({ question, counts }) => (
                 <Table key={question} head={[question, "回答數"]}>
                   {counts.map(({ label, count }) => (
-                    <tr key={label}>
-                      <td>{label}</td>
-                      <td>{count}</td>
-                    </tr>
+                    <TableRow key={label}>
+                      <TableCell>{label}</TableCell>
+                      <TableCell>{count}</TableCell>
+                    </TableRow>
                   ))}
                 </Table>
               ))}

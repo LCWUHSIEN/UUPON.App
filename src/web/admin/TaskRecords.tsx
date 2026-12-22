@@ -1,6 +1,6 @@
 import { taskDecisionLabels, type CampaignTaskRecords } from "../../shared/task-verification";
 import { api } from "../api";
-import { Alert, Card, Heading, Muted, Stack, Table } from "../ui";
+import { Alert, Card, Heading, Muted, Stack, Table, TableCell, TableRow } from "../ui";
 import { useLoad } from "../useLoad";
 
 export function TaskRecords({ campaignId, isPurchase }: { campaignId: string; isPurchase: boolean }) {
@@ -16,13 +16,13 @@ export function TaskRecords({ campaignId, isPurchase }: { campaignId: string; is
         {verifications.length === 0 ? <Muted>目前沒有任務驗證紀錄。</Muted> : (
           <Table head={["驗證編號", "時間", "模擬會員", "結果", "原因"]}>
             {verifications.map(({ id, at, memberId, result, reason }) => (
-              <tr key={id}>
-                <td>{id}</td>
-                <td>{at.replace("T", " ")}</td>
-                <td>{memberId}</td>
-                <td>{result === "passed" ? "通過" : "未通過"}</td>
-                <td>{reason ? taskDecisionLabels[reason] : "—"}</td>
-              </tr>
+              <TableRow key={id}>
+                <TableCell>{id}</TableCell>
+                <TableCell>{at.replace("T", " ")}</TableCell>
+                <TableCell>{memberId}</TableCell>
+                <TableCell>{result === "passed" ? "通過" : "未通過"}</TableCell>
+                <TableCell>{reason ? taskDecisionLabels[reason] : "—"}</TableCell>
+              </TableRow>
             ))}
           </Table>
         )}
@@ -32,12 +32,12 @@ export function TaskRecords({ campaignId, isPurchase }: { campaignId: string; is
         {grants.length === 0 ? <Muted>目前沒有發點紀錄。</Muted> : (
           <Table head={["時間", "模擬會員", "點數", "驗證編號"]}>
             {grants.map(({ id, at, memberId, delta, verificationId }) => (
-              <tr key={id}>
-                <td>{at.replace("T", " ")}</td>
-                <td>{memberId}</td>
-                <td>+{delta} 點</td>
-                <td>{verificationId ?? "—"}</td>
-              </tr>
+              <TableRow key={id}>
+                <TableCell>{at.replace("T", " ")}</TableCell>
+                <TableCell>{memberId}</TableCell>
+                <TableCell>+{delta} 點</TableCell>
+                <TableCell>{verificationId ?? "—"}</TableCell>
+              </TableRow>
             ))}
           </Table>
         )}

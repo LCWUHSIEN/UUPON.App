@@ -28,6 +28,8 @@ import {
   Select,
   Stack,
   Table,
+  TableCell,
+  TableRow,
   TextArea,
 } from "../ui";
 import { useLoad } from "../useLoad";
@@ -339,12 +341,12 @@ export function CampaignEditor() {
           <Muted>紀錄的是操作當下的實際時間，不是展示時間。</Muted>
           <Table head={["時間（實際時間）", "操作者", "動作", "說明"]}>
             {detail.log.map((l, i) => (
-              <tr key={i}>
-                <td>{l.at.replace("T", " ")}</td>
-                <td>{l.actor}</td>
-                <td>{logActionLabel(l.action)}</td>
-                <td>{l.detail}</td>
-              </tr>
+              <TableRow key={i}>
+                <TableCell>{l.at.replace("T", " ")}</TableCell>
+                <TableCell>{l.actor}</TableCell>
+                <TableCell>{logActionLabel(l.action)}</TableCell>
+                <TableCell>{l.detail}</TableCell>
+              </TableRow>
             ))}
           </Table>
         </Card>

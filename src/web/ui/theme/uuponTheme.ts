@@ -14,7 +14,7 @@ export const uuponTheme = defineTheme({
   name: "uupon",
   extends: neutralTheme,
   typography: {
-    scale: { base: 16, ratio: 1.2 },
+    scale: { base: 16, ratio: 1.125 },
     body: { family: "system-ui", fallbacks: "-apple-system, 'Noto Sans TC', 'PingFang TC', sans-serif" },
     heading: { family: "system-ui", fallbacks: "-apple-system, 'Noto Sans TC', 'PingFang TC', sans-serif" },
   },
@@ -33,6 +33,9 @@ export const uuponTheme = defineTheme({
     // 輸入框與勾選框的邊線：與白底的對比要有 3:1
     "--color-border-control": same("#857f75"),
     "--focus-outline-color": ink,
+    "--size-element-sm": "32px",
+    "--size-element-md": "40px",
+    "--size-element-lg": "48px",
   },
   localTokens: {
     // 點數與價格數字。只放在白底或頁面底色上；在頁首淡黃上只有 3.71:1

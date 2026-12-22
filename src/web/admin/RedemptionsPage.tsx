@@ -1,6 +1,6 @@
 import { ticketStatusLabels, type AdminRedemption } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Card, Heading, Muted, Stack, Table } from "../ui";
+import { Alert, Card, Heading, Muted, Stack, Table, TableCell, TableRow } from "../ui";
 import { useLoad } from "../useLoad";
 
 export function RedemptionsPage() {
@@ -16,17 +16,17 @@ export function RedemptionsPage() {
         <Card>
           <Table head={["時間", "模擬會員", "品牌", "項目", "扣點數", "票券狀態", "核銷時間", "核銷門市", "票券編號"]}>
             {redemptions.map((row) => (
-              <tr key={row.redemptionId}>
-                <td>{row.at.replace("T", " ")}</td>
-                <td>{row.memberId}</td>
-                <td>{row.brandName}</td>
-                <td>{row.itemName}</td>
-                <td>{row.pointsSpent} 點</td>
-                <td>{ticketStatusLabels[row.status]}</td>
-                <td>{row.usedAt ? row.usedAt.replace("T", " ") : "—"}</td>
-                <td>{row.usedStoreName ?? "—"}</td>
-                <td><code>{row.ticketId}</code></td>
-              </tr>
+              <TableRow key={row.redemptionId}>
+                <TableCell>{row.at.replace("T", " ")}</TableCell>
+                <TableCell>{row.memberId}</TableCell>
+                <TableCell>{row.brandName}</TableCell>
+                <TableCell>{row.itemName}</TableCell>
+                <TableCell>{row.pointsSpent} 點</TableCell>
+                <TableCell>{ticketStatusLabels[row.status]}</TableCell>
+                <TableCell>{row.usedAt ? row.usedAt.replace("T", " ") : "—"}</TableCell>
+                <TableCell>{row.usedStoreName ?? "—"}</TableCell>
+                <TableCell><code>{row.ticketId}</code></TableCell>
+              </TableRow>
             ))}
           </Table>
         </Card>

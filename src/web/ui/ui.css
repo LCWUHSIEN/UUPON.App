@@ -1,8 +1,5 @@
-/* 還沒換成 Astryx 的自寫樣式。顏色一律取自主題 token（theme/uuponTheme.ts），換完的元件就從這裡刪掉。 */
+/* Astryx 沒有提供、或需要調整的樣式。顏色、間距、字級、圓角一律取自主題 token（theme/uuponTheme.ts）。 */
 html { color: var(--color-text-primary); background: var(--color-background-body); }
-* { box-sizing: border-box; }
-body { margin: 0; }
-a { color: var(--color-text-accent); text-decoration: underline; }
 /* Astryx 的標題與段落沒有外距；卡片裡直接接著表格或說明時要留一點距離 */
 .ui-block-text { margin-block-end: var(--spacing-2); }
 
@@ -16,8 +13,14 @@ a { color: var(--color-text-accent); text-decoration: underline; }
 /* 首頁精選與置頂的活動卡：橘框加淡橘底 */
 .ui-card--featured { border: 2px solid var(--color-accent); background: var(--color-accent-muted); }
 
+/* 卡片上的大按鈕（例如「兌換」）文字很短，保留好按的寬度 */
+.ui-button--lg { min-width: 7rem; }
+
+/* 文字欄位的焦點：Astryx 用主色橘畫邊線，在白底上看不清楚，改用和其他元件一樣的深色焦點框 */
+:is(.astryx-text-input, .astryx-text-area):focus-within { border-color: var(--focus-outline-color); outline: var(--focus-outline-width) solid var(--focus-outline-color); }
+
 /* 原生選單、日期與數字欄位，外觀比照 Astryx TextInput */
-.ui-native { width: 100%; min-height: max(var(--size-element-md), 2.25rem); padding: 0 var(--spacing-2);
+.ui-native { width: 100%; min-height: var(--size-element-md); padding: 0 var(--spacing-2);
   border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-element);
   background: var(--color-background-surface); color: var(--color-text-primary); font: inherit; }
 .ui-native:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 0; }
@@ -33,35 +36,43 @@ a { color: var(--color-text-accent); text-decoration: underline; }
 /* 篩選標籤一律換行顯示，不會被切掉，也不必猜要不要往右滑。
    選中用橘底深色字：Astryx 預設的選中底色太淡，看不出選了哪個。 */
 .ui-chips { flex-wrap: wrap; gap: var(--spacing-2); }
-.ui-chips [aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent); }
+.ui-chips button { border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-full); }
+.ui-chips [aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
 
 /* 可複選的圓角標籤（Astryx 沒有外觀是標籤的勾選框） */
 .ui-chip { border: 1px solid var(--color-border-control); background: var(--color-background-surface); border-radius: var(--radius-full);
   padding: var(--spacing-1-5) var(--spacing-3); cursor: pointer; white-space: nowrap; }
 .ui-check-chip { position: relative; display: inline-flex; align-items: center; }
 .ui-check-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.ui-check-chip:has(input:checked)::before { content: "✓"; margin-right: 4px; }
+.ui-check-chip:has(input:checked)::before { content: "✓"; margin-inline-end: var(--spacing-1); }
 .ui-check-chip:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
 .ui-check-chip:has(input:focus-visible) { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 2px; }
 .ui-check-chip:has(input:checked) { background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); }
 
-.ui-table-wrap { overflow-x: auto; }
-.ui-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-.ui-table th, .ui-table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
-.ui-table th { color: var(--color-text-secondary); font-weight: 500; }
+/* 每欄保留最小寬度：窄螢幕時由表格左右捲動，不把內容擠成一字一行 */
+.ui-table :is(th, td) { min-width: 6rem; }
+
+/* 上下相鄰的勾選框要留間隔 */
+.ui-checkbox { padding-block: var(--spacing-1); }
+
 
 .ui-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.ui-list { margin: 6px 0 0; padding-left: 20px; }
+.ui-list { margin: var(--spacing-1-5) 0 0; padding-inline-start: var(--spacing-5); list-style: disc; }
 
 /* 版面 */
-.ui-phone { max-width: 440px; margin: 0 auto; min-height: 100vh; background: var(--color-background-body); padding: 16px 16px 72px; }
-.ui-wide { max-width: 1100px; margin: 0 auto; padding: 16px; }
-.ui-topbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
-  padding: 8px 16px; background: var(--uupon-color-header); color: var(--color-text-primary); font-size: 0.85rem; }
+.ui-phone { max-width: 440px; margin: 0 auto; min-height: 100vh; background: var(--color-background-body); padding: var(--spacing-4) var(--spacing-4) 72px; }
+.ui-wide { max-width: 1100px; margin: 0 auto; padding: var(--spacing-4); }
+.ui-topbar { display: flex; flex-wrap: wrap; gap: var(--spacing-3); align-items: center; justify-content: space-between;
+  padding: var(--spacing-2) var(--spacing-4); background: var(--uupon-color-header); color: var(--color-text-primary); font-size: var(--font-size-sm); }
+/* 頁首淡黃底上的字用深色：次要灰字在這個底色上只有約 4.5:1 */
+.ui-topbar label { color: inherit; }
+.ui-topbar a { color: inherit; text-decoration: underline; }
 .ui-topbar a.active { font-weight: 600; }
 /* 標籤與輸入框排成一列 */
-.ui-inline-field { flex-direction: row; align-items: center; gap: var(--spacing-1-5); width: auto; }
-.ui-inline-field .ui-native { width: auto; }
+.ui-inline-field { flex-flow: row wrap; max-width: 100%; align-items: center; gap: var(--spacing-1-5); width: auto; font-size: var(--font-size-sm); }
+.ui-inline-field label { font-size: inherit; white-space: nowrap; color: inherit; }
+.ui-inline-field input[type="text"] { width: 7rem; }
+.ui-inline-field .ui-native { width: auto; max-width: 100%; }
 .ui-tabbar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 440px;
   display: flex; background: var(--color-background-surface); border-top: 1px solid var(--color-border); padding: 10px 4px;
   font-size: clamp(0.75rem, 3.6vw, 1rem); }

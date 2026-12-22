@@ -1,6 +1,6 @@
 import type { PointSummary } from "../../shared/points";
 import { api } from "../api";
-import { Alert, Card, Heading, Muted, Stack, Table, Text, TextLink } from "../ui";
+import { Alert, Card, Heading, Muted, Stack, Table, TableCell, TableRow, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 
 export function PointsPage() {
@@ -21,11 +21,11 @@ export function PointsPage() {
         {earned.length === 0 ? <Muted>目前沒有點數取得紀錄。</Muted> : (
           <Table head={["時間", "活動", "點數"]}>
             {earned.map(({ id, campaignName, delta, at }) => (
-              <tr key={id}>
-                <td>{at.replace("T", " ")}</td>
-                <td>{campaignName ?? "—"}</td>
-                <td>+{delta} 點</td>
-              </tr>
+              <TableRow key={id}>
+                <TableCell>{at.replace("T", " ")}</TableCell>
+                <TableCell>{campaignName ?? "—"}</TableCell>
+                <TableCell>+{delta} 點</TableCell>
+              </TableRow>
             ))}
           </Table>
         )}
@@ -35,11 +35,11 @@ export function PointsPage() {
         {spent.length === 0 ? <Muted>目前沒有點數扣除紀錄。</Muted> : (
           <Table head={["時間", "項目", "點數"]}>
             {spent.map(({ id, sourceLabel, delta, at }) => (
-              <tr key={id}>
-                <td>{at.replace("T", " ")}</td>
-                <td>{sourceLabel ?? "—"}</td>
-                <td>{delta} 點</td>
-              </tr>
+              <TableRow key={id}>
+                <TableCell>{at.replace("T", " ")}</TableCell>
+                <TableCell>{sourceLabel ?? "—"}</TableCell>
+                <TableCell>{delta} 點</TableCell>
+              </TableRow>
             ))}
           </Table>
         )}

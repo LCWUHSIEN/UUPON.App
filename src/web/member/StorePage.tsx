@@ -1,7 +1,20 @@
 import { useParams } from "react-router-dom";
 import { weekdayDisplayOrder, weekdayLabels } from "../../shared/hours";
 import { api, type MemberBrand, type MemberStore } from "../api";
-import { Alert, Badge, Card, ExternalButtonLink, Heading, Muted, Row, Stack, Table, TextLink } from "../ui";
+import {
+  Alert,
+  Badge,
+  Card,
+  ExternalButtonLink,
+  Heading,
+  Muted,
+  Row,
+  Stack,
+  Table,
+  TableCell,
+  TableRow,
+  TextLink,
+} from "../ui";
 import { useLoad } from "../useLoad";
 
 /** Google 地圖的導航網址：以門市地址為目的地，出發地由地圖用目前位置 */
@@ -33,10 +46,10 @@ export function StorePage() {
           {weekdayDisplayOrder.map((d) => {
             const h = store.hours[d];
             return (
-              <tr key={d}>
-                <td>星期{weekdayLabels[d]}</td>
-                <td>{h ? `${h.open}–${h.close}` : "公休"}</td>
-              </tr>
+              <TableRow key={d}>
+                <TableCell>星期{weekdayLabels[d]}</TableCell>
+                <TableCell>{h ? `${h.open}–${h.close}` : "公休"}</TableCell>
+              </TableRow>
             );
           })}
         </Table>

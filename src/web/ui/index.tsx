@@ -22,6 +22,14 @@ import { Grid as AstryxGrid } from "@astryxdesign/core/Grid";
 import { Heading as AstryxHeading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link as AstryxLink, LinkProvider } from "@astryxdesign/core/Link";
+import {
+  Table as AstryxTable,
+  TableBody,
+  TableCell as AstryxTableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow as AstryxTableRow,
+} from "@astryxdesign/core/Table";
 import { Text as AstryxText } from "@astryxdesign/core/Text";
 import { TextArea as AstryxTextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -92,7 +100,7 @@ export function Card({ children, featured, testId, ...link }: {
   featured?: boolean;
   testId?: string;
 } & ({ to: string; label: string } | { to?: undefined; label?: undefined })) {
-  const props = { className: featured ? "ui-card--featured" : undefined, "data-testid": testId, children };
+  const props = { className: featured ? "ui-card--featured" : undefined, "data-testid": testId, padding: 4, children } as const;
   return link.to === undefined ? <AstryxCard {...props} /> : <ClickableCard href={link.to} label={link.label} {...props} />;
 }
 
@@ -112,7 +120,7 @@ export function Button({ variant = "default", size = "md", type = "button", disa
   const groupDisabled = useContext(DisabledContext);
   return (
     <AstryxButton label={textOf(children)} variant={buttonVariants[variant]} size={size} type={type}
-      isDisabled={disabled || groupDisabled} onClick={onClick} />
+      isDisabled={disabled || groupDisabled} onClick={onClick} className={size === "lg" ? "ui-button--lg" : undefined} />
   );
 }
 
@@ -232,7 +240,7 @@ export function Select({ options, placeholder, value, onChange, disabled }: {
 }
 
 export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return <CheckboxInput label={label} value={checked} onChange={onChange} isDisabled={useContext(DisabledContext)} />;
+  return <CheckboxInput label={label} value={checked} onChange={onChange} isDisabled={useContext(DisabledContext)} className="ui-checkbox" />;
 }
 
 /* 標籤與訊息 */
@@ -270,16 +278,24 @@ export function Alert({ tone, children, items }: { tone: "danger" | "warn" | "ok
   );
 }
 
-/** 表格。畫面太窄時表格本身左右捲動，不把欄位內容擠成一字一行。 */
+/** 表格。畫面太窄時表格本身左右捲動，不把欄位內容擠成一字一行。children 是 TableRow。 */
 export function Table({ head, children }: { head: string[]; children: ReactNode }) {
   return (
-    <div className="ui-table-wrap">
-      <table className="ui-table">
-        <thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
+    <AstryxTable density="compact" verticalAlign="top" className="ui-table">
+      <TableHeader>
+        <AstryxTableRow isHeaderRow>{head.map((h) => <TableHeaderCell key={h} scope="col">{h}</TableHeaderCell>)}</AstryxTableRow>
+      </TableHeader>
+      <TableBody>{children}</TableBody>
+    </AstryxTable>
   );
+}
+
+export function TableRow({ children }: { children: ReactNode }) {
+  return <AstryxTableRow>{children}</AstryxTableRow>;
+}
+
+export function TableCell({ children, colSpan }: { children?: ReactNode; colSpan?: number }) {
+  return <AstryxTableCell colSpan={colSpan}>{children}</AstryxTableCell>;
 }
 
 /** 圓角標籤樣式的勾選項，外觀與 Chips 一致，可以複選。 */

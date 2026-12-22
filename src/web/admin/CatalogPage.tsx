@@ -16,6 +16,8 @@ import {
   Select,
   Stack,
   Table,
+  TableCell,
+  TableRow,
   TextArea,
 } from "../ui";
 import { useLoad } from "../useLoad";
@@ -158,10 +160,10 @@ export function CatalogPage() {
 
       <Table head={[...heads[tab], ""]}>
         {rows[tab].map((r) => (
-          <tr key={r.id}>
-            {r.cells.map((c, i) => <td key={i}>{c}</td>)}
-            <td><Button onClick={() => setEditing({ ...r.item })}>編輯</Button></td>
-          </tr>
+          <TableRow key={r.id}>
+            {r.cells.map((c, i) => <TableCell key={i}>{c}</TableCell>)}
+            <TableCell><Button onClick={() => setEditing({ ...r.item })}>編輯</Button></TableCell>
+          </TableRow>
         ))}
       </Table>
     </Stack>
