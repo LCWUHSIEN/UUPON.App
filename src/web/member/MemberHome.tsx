@@ -35,7 +35,7 @@ export function MemberHome() {
           {home.data && featured.length === 0 && (
             category ? <Muted>這個類別目前沒有精選活動。</Muted> : (
               <Muted>
-                目前沒有精選活動。示範活動一開始都是草稿，到 <Link to="/admin">點鑽管理端</Link> 送審並核准並發布後，就會出現在這裡。
+                目前沒有精選活動。點鑽人員核准並發布活動後，就會出現在這裡；可以到 <Link to="/admin">點鑽管理端</Link> 試試看。
               </Muted>
             )
           )}

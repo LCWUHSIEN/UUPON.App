@@ -204,7 +204,7 @@ describe("會員端的類別、品牌與門市", () => {
 
   it("品牌目錄依類別列出品牌", async () => {
     const all = await call("GET", "/api/member/brands");
-    expect(all.body.brands.map((b: { name: string }) => b.name)).toEqual(["雲豆咖啡", "麥穗烘焙所"]);
+    expect(all.body.brands.map((b: { name: string }) => b.name)).toEqual(["雲豆咖啡", "好食堂", "麥穗烘焙所", "晴茶飲", "日日選物"]);
     const bakery = await call("GET", "/api/member/brands?category=bakery");
     expect(bakery.body.brands.map((b: { name: string }) => b.name)).toEqual(["麥穗烘焙所"]);
   });
@@ -249,7 +249,7 @@ describe("維護品牌、產品或服務、目標客群與門市", () => {
   it("修改品牌類別後，品牌目錄跟著改變", async () => {
     await call("PUT", "/api/admin/brands/brand-wheatfield", { name: "麥穗烘焙所", categoryId: "dining", description: "" });
     const dining = await call("GET", "/api/member/brands?category=dining");
-    expect(dining.body.brands.map((b: { name: string }) => b.name)).toEqual(["麥穗烘焙所"]);
+    expect(dining.body.brands.map((b: { name: string }) => b.name)).toEqual(["好食堂", "麥穗烘焙所"]);
   });
 
   it("門市缺少營業時間或不存在的品牌會被拒絕", async () => {
@@ -631,7 +631,8 @@ describe("商城、兌換與票券", () => {
     const home = await call("GET", "/api/member/home?category=coffee");
     expect(home.body.featuredRedemptionItems).toEqual([expect.objectContaining({ id: latte, pointCost: 40 })]);
     expect((await call("GET", "/api/member/home?category=bakery")).body.featuredRedemptionItems).toEqual([]);
-    expect((await call("GET", "/api/member/redemption-items")).body.items).toEqual([
+    const items = (await call("GET", "/api/member/redemption-items")).body.items as { brand: { id: string } }[];
+    expect(items.filter((item) => item.brand.id === "brand-cloudbean")).toEqual([
       expect.objectContaining({ id: latte, kind: "coupon", pointCost: 40 }),
       expect.objectContaining({ id: beans, kind: "product", pointCost: 60 }),
     ]);
@@ -841,7 +842,7 @@ describe("商城、兌換與票券", () => {
     seedDemo(db);
     expect((await ticketList()).body.tickets).toEqual([]);
     expect((await adminRedemptions()).body.redemptions).toEqual([]);
-    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(2);
+    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(5);
     expect((await call("GET", "/api/member/points")).body.balance).toBe(0);
   });
 });
@@ -1139,7 +1140,7 @@ describe("指定消費 API（正式 Migration 005）", () => {
     expect(detail.status).toBe(200);
     expect(detail.body).toMatchObject({ kind: "purchase", minSpend: 150, balance: 0 });
     expect(detail.body.transactions.map((row: { id: string }) => row.id).sort()).toEqual([
-      "demo-pos-100", "demo-pos-180", "demo-pos-daan", "demo-pos-refunded", "demo-pos-voided",
+      "demo-pos-100", "demo-pos-180", "demo-pos-daan", "demo-pos-haoshi", "demo-pos-refunded", "demo-pos-voided",
     ]);
     const grant = await post(id);
     expect(grant.status).toBe(201);
@@ -1350,8 +1351,8 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
     seedDemo(db);
     seedDemo(db);
     expect(db.pragma("foreign_key_check")).toEqual([]);
-    expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(6);
-    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(2);
+    expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(7);
+    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(5);
     expect((await ticketList()).body.tickets).toEqual([]);
     expect((await points()).body).toEqual({ balance: 0, transactions: [] });
     expect((await call("GET", `/api/admin/campaigns/${purchase}/task-records`)).body).toEqual({ verifications: [], grants: [] });
@@ -1438,11 +1439,16 @@ describe("任務推薦（#8）", () => {
 
   it("還沒選興趣時依活動開始日排列；選了咖啡後，合格的咖啡任務排在烘焙任務前面", async () => {
     await publishCoffeeTasks();
-    expect(await order()).toEqual([bakery, coffeePurchase, coffeeSurvey]);
+    // 只看咖啡與烘焙這三個任務的相對順序；示範資料另有其他類別的任務
+    const watched = [bakery, coffeePurchase, coffeeSurvey];
+    const only = (ids: string[]) => ids.filter((id) => watched.includes(id));
+    expect(only(await order())).toEqual([bakery, coffeePurchase, coffeeSurvey]);
     await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] });
     const res = await recommend();
-    expect(res.body.tasks.map((t: { id: string }) => t.id)).toEqual([coffeePurchase, coffeeSurvey, bakery]);
-    expect(res.body.tasks.map((t: { matched: boolean }) => t.matched)).toEqual([true, true, false]);
+    const tasks = (res.body.tasks as { id: string; matched: boolean }[]).filter((t) => watched.includes(t.id));
+    expect(tasks.map((t) => t.id)).toEqual([coffeePurchase, coffeeSurvey, bakery]);
+    expect(tasks.map((t) => t.matched)).toEqual([true, true, false]);
+    expect((res.body.tasks as { id: string }[]).slice(0, 2).map((t) => t.id)).toEqual([coffeePurchase, coffeeSurvey]);
     expect(res.body.ai).toEqual({ provider: "mock", simulated: true });
   });
 
@@ -1953,5 +1959,56 @@ describe("Gemini 連線設定（ADR 0008，以假的 fetch 走過官方 SDK，�
   it("模型沒有回傳內容（例如拒絕回答）或回傳不是 JSON 時視為失敗", async () => {
     expect((await run(() => reply(200, { candidates: [{ finishReason: "SAFETY" }] }))).error).toBeDefined();
     expect((await run(() => reply(200, answer("抱歉，我無法回答")))).error).toBeDefined();
+  });
+});
+
+describe("示範商家與任務：累點與兌點", () => {
+  const tea = { brand: "brand-sunnytea", survey: "campaign-sunnytea-survey", item: "redemption-sunnytea-milktea" };
+  const diner = { brand: "brand-haoshi", purchase: "campaign-haoshi-purchase", item: "redemption-haoshi-bento", pos: "demo-pos-haoshi" };
+  const daily = { brand: "brand-dailypick", survey: "campaign-dailypick-survey", item: "redemption-dailypick-cup" };
+  const balance = async () => (await call("GET", "/api/member/points")).body.balance as number;
+  const answerAll = async (id: string) => {
+    const task = (await call("GET", taskPath(id))).body;
+    const answers = task.questions.map((q: { index: number; kind: string }) =>
+      q.kind === "choice" ? { questionIndex: q.index, optionId: "interested" } : { questionIndex: q.index, text: "很期待" });
+    return call("POST", `${taskPath(id)}/survey`, { answers });
+  };
+
+  it("飲料、餐飲、生活零售各有一個品牌，活動已發布並分在兩個版位", async () => {
+    for (const category of ["drinks", "dining", "retail"]) {
+      const ids = (await call("GET", `/api/member/home?category=${category}`)).body.campaigns.map((c: { id: string }) => c.id);
+      expect(ids.length).toBeGreaterThan(0);
+    }
+    const home = (await call("GET", "/api/member/home")).body.campaigns as { id: string; placement: string }[];
+    const placementOf = (id: string) => home.find((c) => c.id === id)?.placement;
+    expect(placementOf(tea.survey)).toBe("home-featured");
+    expect(placementOf(daily.survey)).toBe("home-featured");
+    expect(placementOf(diner.purchase)).toBe("task-center-top");
+    for (const brand of [tea.brand, diner.brand, daily.brand]) {
+      expect((await call("GET", `/api/member/brands/${brand}`)).body.stores.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("完成問卷與指定消費累點，再用點數兌換新商家的票券；點數不足時不能兌換", async () => {
+    expect(await balance()).toBe(0);
+    expect((await answerAll(tea.survey)).status).toBe(201);
+    expect((await call("POST", `${taskPath(diner.purchase)}/purchase`, { transactionId: diner.pos })).status).toBe(201);
+    expect(await balance()).toBe(30 + 40);
+
+    const milkTea = await redeem({ itemId: tea.item, expectedPoints: 30 });
+    expect(milkTea.status).toBe(201);
+    expect(await balance()).toBe(40);
+    const tickets = (await ticketList()).body.tickets as { title: string; status: string }[];
+    expect(tickets).toContainEqual(expect.objectContaining({ title: "晴茶飲珍珠奶茶兌換券", status: "unused" }));
+
+    const bento = await redeem({ itemId: diner.item, expectedPoints: 80, requestId: anotherRequest });
+    expect(bento).toMatchObject({ status: 409, body: { violations: [{ code: "insufficient-points" }] } });
+    expect(await balance()).toBe(40);
+
+    expect((await answerAll(daily.survey)).status).toBe(201);
+    expect(await balance()).toBe(90);
+    const cup = await redeem({ itemId: daily.item, expectedPoints: 80, requestId: "00000000-0000-4000-8000-000000000003" });
+    expect(cup.status).toBe(201);
+    expect(await balance()).toBe(10);
   });
 });

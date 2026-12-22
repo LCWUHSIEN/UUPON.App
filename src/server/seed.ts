@@ -9,7 +9,7 @@ const everyDay = (open: string, close: string): Hours => Array.from({ length: 7 
 
 export const DEMO_DISPLAY_TIME = "2026-12-20T10:00";
 
-/** 清空並建立示範資料：虛構咖啡品牌、烘焙品牌及其門市。品牌類別由 migration 建立。 */
+/** 清空並建立示範資料：虛構的咖啡、烘焙、飲料、餐飲與生活零售品牌及其門市。品牌類別由 migration 建立。 */
 export function seedDemo(db: Db): void {
   db.transaction(() => {
     for (const table of [
@@ -112,6 +112,7 @@ export function seedDemo(db: Db): void {
     log.run(purchaseId, now, "示範資料", "create", "由 seed 建立");
 
     seedAutumnSurvey(db, now);
+    seedMoreMerchants(db, now);
 
     const otherMember = "demo-pos-other";
     db.prepare("INSERT INTO members (id) VALUES (?)").run(otherMember);
@@ -127,6 +128,7 @@ export function seedDemo(db: Db): void {
     pos.run("demo-pos-other", otherMember, brandId, xinyi, 180, "2026-12-20T09:20", "completed");
     pos.run("demo-pos-voided", DEMO_MEMBER_ID, brandId, xinyi, 180, "2026-12-20T09:10", "voided");
     pos.run("demo-pos-refunded", DEMO_MEMBER_ID, brandId, xinyi, 180, "2026-12-20T09:15", "refunded");
+    pos.run("demo-pos-haoshi", DEMO_MEMBER_ID, "brand-haoshi", "store-haoshi-neihu", 150, "2026-12-20T09:50", "completed");
   })();
 }
 
@@ -188,4 +190,63 @@ function seedAutumnSurvey(db: Db, now: string) {
     grant.run(`demo-autumn-grant-${n}`, memberId, id, lastInsertRowid, TASK_GRANT_SOURCE,
       `verification:${lastInsertRowid}`, reward, now);
   });
+}
+
+/**
+ * 讓會員端不至於空蕩的示範商家：飲料、餐飲、生活零售各一個品牌，活動已發布。
+ * 會員可以完成問卷或指定消費累點，再兌換這些品牌的票券。
+ * 門市放在士林、內湖、南港，刻意在搜尋比較（#7）題庫的範圍外，題庫的標註與驗收結果才不會因此改變。
+ */
+function seedMoreMerchants(db: Db, now: string) {
+  const brand = db.prepare("INSERT INTO brands (id, name, category_id, description) VALUES (?, ?, ?, ?)");
+  const product = db.prepare("INSERT INTO products (id, brand_id, name, description) VALUES (?, ?, ?, ?)");
+  const store = db.prepare("INSERT INTO stores (id, brand_id, name, address, lat, lng, hours) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  const offer = db.prepare(
+    `INSERT INTO redemption_items (id, product_id, kind, title, point_cost, featured_rank, ticket_expires_on)
+     VALUES (?, ?, ?, ?, ?, NULL, '2027-01-31')`,
+  );
+  const offerStore = db.prepare("INSERT INTO redemption_item_stores (item_id, store_id) VALUES (?, ?)");
+  const campaign = db.prepare(
+    `INSERT INTO campaigns (id, status, name, brand_id, template_id, template_fields, copy, start_date, end_date,
+       reward, quota, budget, placement, created_at, updated_at)
+     VALUES (?, 'published', ?, ?, ?, ?, ?, '2026-12-15', '2027-01-31', ?, ?, ?, ?, ?, ?)`,
+  );
+  const linkStore = db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, ?)");
+  const log = db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, '示範資料', 'approve-and-publish', '由 seed 建立')");
+
+  brand.run("brand-sunnytea", "晴茶飲", "drinks", "以台灣茶為基底的虛構手搖飲品牌，僅供展示。");
+  product.run("product-sunnytea-milktea", "brand-sunnytea", "珍珠奶茶", "阿薩姆紅茶搭配黑糖珍珠");
+  store.run("store-sunnytea-shilin", "brand-sunnytea", "晴茶飲 士林店", "台北市士林區中正路 200 號",
+    25.0930, 121.5260, JSON.stringify(everyDay("10:00", "22:00")));
+  offer.run("redemption-sunnytea-milktea", "product-sunnytea-milktea", "coupon", "晴茶飲珍珠奶茶兌換券", 30);
+  offerStore.run("redemption-sunnytea-milktea", "store-sunnytea-shilin");
+  campaign.run("campaign-sunnytea-survey", "晴茶飲冬季新口味投票", "brand-sunnytea", "survey",
+    JSON.stringify({ questions: ["你想喝到冬季限定的桂圓紅棗茶嗎？"] }), "投下你的一票，完成送 30 點",
+    30, 300, 9000, "home-featured", now, now);
+  linkStore.run("campaign-sunnytea-survey", "store-sunnytea-shilin");
+  log.run("campaign-sunnytea-survey", now);
+
+  brand.run("brand-haoshi", "好食堂", "dining", "提供家常便當的虛構餐飲品牌，僅供展示。");
+  product.run("product-haoshi-bento", "brand-haoshi", "雞腿便當", "炭烤雞腿搭配三樣時蔬");
+  store.run("store-haoshi-neihu", "brand-haoshi", "好食堂 內湖店", "台北市內湖區內湖路一段 300 號",
+    25.0830, 121.5680, JSON.stringify(everyDay("11:00", "20:00")));
+  offer.run("redemption-haoshi-bento", "product-haoshi-bento", "coupon", "好食堂雞腿便當兌換券", 80);
+  offerStore.run("redemption-haoshi-bento", "store-haoshi-neihu");
+  campaign.run("campaign-haoshi-purchase", "好食堂午餐消費任務", "brand-haoshi", "purchase",
+    JSON.stringify({ minSpend: 120 }), "於好食堂消費滿 NT$120，驗證模擬 POS 交易可獲得 40 點",
+    40, 200, 8000, "task-center-top", now, now);
+  linkStore.run("campaign-haoshi-purchase", "store-haoshi-neihu");
+  log.run("campaign-haoshi-purchase", now);
+
+  brand.run("brand-dailypick", "日日選物", "retail", "販售環保生活用品的虛構選物店，僅供展示。");
+  product.run("product-dailypick-cup", "brand-dailypick", "環保隨行杯", "可重複使用的 350ml 隨行杯");
+  store.run("store-dailypick-nangang", "brand-dailypick", "日日選物 南港店", "台北市南港區忠孝東路七段 400 號",
+    25.0520, 121.6150, JSON.stringify(everyDay("11:00", "21:00")));
+  offer.run("redemption-dailypick-cup", "product-dailypick-cup", "product", "日日選物環保隨行杯", 80);
+  offerStore.run("redemption-dailypick-cup", "store-dailypick-nangang");
+  campaign.run("campaign-dailypick-survey", "日日選物環保習慣問卷", "brand-dailypick", "survey",
+    JSON.stringify({ questions: ["你平常會自備購物袋或隨行杯嗎？"] }), "分享你的環保習慣，完成送 50 點",
+    50, 150, 7500, "home-featured", now, now);
+  linkStore.run("campaign-dailypick-survey", "store-dailypick-nangang");
+  log.run("campaign-dailypick-survey", now);
 }

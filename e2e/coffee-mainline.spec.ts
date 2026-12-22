@@ -48,9 +48,10 @@ const memberTab = (page: Page, name: string) =>
 const expectBalance = (page: Page, points: number) => expect(page.getByText(`點數餘額 ${points} 點`).first()).toBeVisible();
 
 test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、折抵搜尋、兌券、核銷、指定消費、摘要與管理端紀錄", async ({ page }) => {
-  // 1. 草稿：示範資料的雲豆咖啡活動都還是草稿，會員端看不到
+  // 1. 草稿：示範資料的雲豆咖啡活動都還是草稿，會員端看不到（首頁只有其他品牌已發布的活動）
   await page.goto("/");
-  await expect(page.getByText("目前沒有精選活動。")).toBeVisible();
+  await expect(page.getByText("晴茶飲冬季新口味投票")).toBeVisible();
+  await expect(page.getByText("雲豆咖啡新品問卷")).toHaveCount(0);
   await page.goto("/admin");
   await expect(page.getByRole("link", { name: "雲豆咖啡新品問卷" })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-12/01-admin-drafts.png"), fullPage: true });
