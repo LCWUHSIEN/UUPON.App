@@ -1,29 +1,30 @@
 import {
   Children,
-  cloneElement,
   createContext,
   useContext,
   useId,
   type AnchorHTMLAttributes,
+  type ChangeEvent,
   type MouseEventHandler,
-  type InputHTMLAttributes,
   type ReactElement,
   type ReactNode,
   type Ref,
-  type SelectHTMLAttributes,
-  type TextareaHTMLAttributes,
 } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Badge as AstryxBadge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button as AstryxButton } from "@astryxdesign/core/Button";
 import { Card as AstryxCard } from "@astryxdesign/core/Card";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { ClickableCard } from "@astryxdesign/core/ClickableCard";
+import { Field as AstryxField } from "@astryxdesign/core/Field";
 import { Grid as AstryxGrid } from "@astryxdesign/core/Grid";
 import { Heading as AstryxHeading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link as AstryxLink, LinkProvider } from "@astryxdesign/core/Link";
 import { Text as AstryxText } from "@astryxdesign/core/Text";
+import { TextArea as AstryxTextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { Theme } from "@astryxdesign/core/theme";
 import { ToggleButton, ToggleButtonGroup } from "@astryxdesign/core/ToggleButton";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -135,35 +136,103 @@ export function TextLink({ to, children }: { to: string; children: ReactNode }) 
 /** 外層 Fieldset 停用時，讓裡面的 Astryx 元件一起停用；原生 fieldset 的 disabled 不會改變它們的外觀與狀態。 */
 const DisabledContext = createContext(false);
 
-/** 欄位標籤。children 必須是單一的輸入元件，會自動以 id 綁定標籤。 */
-export function Field({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
-  const id = useId();
+/** Field 把標籤交給裡面的輸入元件，由輸入元件連同標籤一起畫。 */
+const FieldContext = createContext<{ label: string; inline?: boolean }>({ label: "" });
+
+/** 欄位標籤。children 是單一的輸入元件（Input、TextArea 或 Select），標籤會自動綁定。 */
+export function Field({ label, children }: { label: string; children: ReactElement }) {
+  return <FieldContext value={{ label }}>{children}</FieldContext>;
+}
+
+/** 頂端列上的小型輸入欄，標籤在前 */
+export function InlineField({ label, children }: { label: string; children: ReactElement }) {
+  return <FieldContext value={{ label, inline: true }}>{children}</FieldContext>;
+}
+
+/** 讀取外層 Field 的標籤與 Fieldset 的停用狀態 */
+function useField(disabled = false) {
+  const { label, inline } = useContext(FieldContext);
+  const groupDisabled = useContext(DisabledContext);
+  return { label, isDisabled: disabled || groupDisabled, containerClassName: inline ? "ui-inline-field" : undefined };
+}
+
+/** 原生輸入元素外面套 Astryx 的 Field，標籤與間距和其他欄位一致。 */
+function NativeField({ field, id, children }: { field: ReturnType<typeof useField>; id: string; children: ReactNode }) {
   return (
-    <div className="ui-field">
-      <label htmlFor={id}>{label}</label>
-      {cloneElement(children, { id })}
-    </div>
+    <AstryxField label={field.label} inputID={id} isDisabled={field.isDisabled} className={field.containerClassName}>
+      {children}
+    </AstryxField>
   );
 }
 
-export function Input({ size: width, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "size"> & { size?: "sm" | "md" }) {
-  return <input {...props} className={`ui-input${width ? ` ui-input--${width}` : ""}`} />;
+const inputWidths = { sm: 120, md: 200 } as const;
+
+/**
+ * 單行輸入。文字用 Astryx TextInput；數字、日期與時間用原生元素：
+ * NumberInput 要離開欄位才更新數值，也多一個空的 role="alert"；日期彈出視窗在 iOS 17 無法準確定位（ADR 0009）。
+ */
+export function Input({ type = "text", size, value, onChange, disabled, placeholder, maxLength, step, autoFocus }: {
+  type?: "text" | "number" | "date" | "time" | "datetime-local";
+  size?: keyof typeof inputWidths;
+  value: string | number;
+  onChange: (e: ChangeEvent<HTMLInputElement>) => void;
+  disabled?: boolean;
+  placeholder?: string;
+  maxLength?: number;
+  step?: string;
+  autoFocus?: boolean;
+}) {
+  const id = useId();
+  const field = useField(disabled);
+  if (type === "text") {
+    return (
+      <TextInput {...field} {...{ maxLength }} value={String(value)} onChange={(_, e) => onChange(e)}
+        placeholder={placeholder} hasAutoFocus={autoFocus} width={size && inputWidths[size]} />
+    );
+  }
+  return (
+    <NativeField field={field} id={id}>
+      <input id={id} className="ui-native" type={type} step={step} value={value} onChange={onChange}
+        disabled={field.isDisabled} placeholder={placeholder} autoFocus={autoFocus} />
+    </NativeField>
+  );
 }
 
-export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...props} className="ui-input" />;
-}
-
-export function Select({ options, placeholder, ...props }: SelectHTMLAttributes<HTMLSelectElement> & {
-  options: readonly { value: string; label: string }[];
+export function TextArea({ value, onChange, rows, maxLength, placeholder }: {
+  value: string;
+  onChange: (e: ChangeEvent<HTMLTextAreaElement>) => void;
+  rows?: number;
+  maxLength?: number;
   placeholder?: string;
 }) {
   return (
-    <select {...props} className="ui-input">
-      {placeholder !== undefined && <option value="">{placeholder}</option>}
-      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
+    <AstryxTextArea {...useField()} value={value} onChange={(_, e) => onChange(e)} rows={rows}
+      htmlMaxLength={maxLength} placeholder={placeholder} />
   );
+}
+
+/** 單選選單。用原生 select：Astryx Selector 的選單在 iOS 17 無法準確定位（ADR 0009）。 */
+export function Select({ options, placeholder, value, onChange, disabled }: {
+  options: readonly { value: string; label: string }[];
+  placeholder?: string;
+  value: string;
+  onChange: (e: ChangeEvent<HTMLSelectElement>) => void;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const field = useField(disabled);
+  return (
+    <NativeField field={field} id={id}>
+      <select id={id} className="ui-native" value={value} onChange={onChange} disabled={field.isDisabled}>
+        {placeholder !== undefined && <option value="">{placeholder}</option>}
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </NativeField>
+  );
+}
+
+export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return <CheckboxInput label={label} value={checked} onChange={onChange} isDisabled={useContext(DisabledContext)} />;
 }
 
 /* 標籤與訊息 */
@@ -213,14 +282,6 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
   );
 }
 
-export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <label className="ui-checkbox">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> {label}
-    </label>
-  );
-}
-
 /** 圓角標籤樣式的勾選項，外觀與 Chips 一致，可以複選。 */
 export function CheckChip({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
@@ -252,17 +313,6 @@ export function BulletList({ items }: { items: string[] }) {
 
 export function TopBar({ children }: { children: ReactNode }) {
   return <div className="ui-topbar">{children}</div>;
-}
-
-/** 頂端列上的小型輸入欄，標籤在前 */
-export function InlineField({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
-  const id = useId();
-  return (
-    <span className="ui-inline-field">
-      <label htmlFor={id}>{label}</label>
-      {cloneElement(children, { id })}
-    </span>
-  );
 }
 
 export function NavLinks({ label, links }: { label: string; links: { to: string; text: string; end?: boolean }[] }) {

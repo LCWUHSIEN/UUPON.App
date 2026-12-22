@@ -16,10 +16,15 @@ a { color: var(--color-text-accent); text-decoration: underline; }
 /* 首頁精選與置頂的活動卡：橘框加淡橘底 */
 .ui-card--featured { border: 2px solid var(--color-accent); background: var(--color-accent-muted); }
 
-.ui-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
-.ui-field > label { color: var(--color-text-secondary); }
-.ui-input { border: 1px solid var(--color-border-control); border-radius: 8px; padding: 8px 10px; font: inherit; background: var(--color-background-surface); width: 100%; }
-textarea.ui-input { min-height: 72px; }
+/* 原生選單、日期與數字欄位，外觀比照 Astryx TextInput */
+.ui-native { width: 100%; min-height: max(var(--size-element-md), 2.25rem); padding: 0 var(--spacing-2);
+  border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-element);
+  background: var(--color-background-surface); color: var(--color-text-primary); font: inherit; }
+.ui-native:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 0; }
+.ui-native:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* 勾選後加深色邊線：橘底和白色背景的對比只有 2.16:1，單靠底色不夠清楚 */
+.astryx-checkbox-indicator[data-checked="true"] { border-color: var(--color-text-primary); }
 
 /* 放進直向排列時不被拉寬 */
 .ui-badge { width: fit-content; max-width: 100%; white-space: nowrap; }
@@ -45,9 +50,6 @@ textarea.ui-input { min-height: 72px; }
 .ui-table th, .ui-table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
 .ui-table th { color: var(--color-text-secondary); font-weight: 500; }
 
-.ui-input--sm { width: 120px; }
-.ui-input--md { width: 200px; }
-.ui-checkbox { display: block; padding: 2px 0; }
 .ui-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .ui-list { margin: 6px 0 0; padding-left: 20px; }
 
@@ -57,8 +59,9 @@ textarea.ui-input { min-height: 72px; }
 .ui-topbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
   padding: 8px 16px; background: var(--uupon-color-header); color: var(--color-text-primary); font-size: 0.85rem; }
 .ui-topbar a.active { font-weight: 600; }
-.ui-inline-field { display: inline-flex; align-items: center; gap: 6px; }
-.ui-inline-field .ui-input { width: auto; padding: 4px 8px; }
+/* 標籤與輸入框排成一列 */
+.ui-inline-field { flex-direction: row; align-items: center; gap: var(--spacing-1-5); width: auto; }
+.ui-inline-field .ui-native { width: auto; }
 .ui-tabbar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 440px;
   display: flex; background: var(--color-background-surface); border-top: 1px solid var(--color-border); padding: 10px 4px;
   font-size: clamp(0.75rem, 3.6vw, 1rem); }
