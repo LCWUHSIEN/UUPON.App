@@ -274,7 +274,7 @@ export function renderComparisonReport(report: ComparisonReport): string {
       "> 換成真實模型（設定 `UUPON_AI=gemini`，見 ADR 0008）後重新執行 `npm run compare:search`，才會得到正式數據。", "",
     );
   } else {
-    lines.push(`> 本次 AI 搜尋使用真實模型（供應商：${report.ai.provider}）。模型只負責理解問句，資格仍由平台規則判定。`, "");
+    lines.push(`> 本次 AI 搜尋使用真實 AI（供應商：${report.ai.provider}），由 AI 產生，請確認內容。AI 只負責理解問句，資格仍由平台規則判定。`, "");
   }
   lines.push(
     "## 方法", "",

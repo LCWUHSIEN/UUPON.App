@@ -8,8 +8,9 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createApp } from "./app";
-import { geminiProviders, type JsonModel } from "./ai/gemini";
-import { aiProvidersFromEnv, defaultGeminiModels } from "./ai/select";
+import { geminiJsonModel, geminiProviders, isQuotaExceeded, type JsonModel } from "./ai/gemini";
+import { aiProvidersFromEnv, comparisonDelayMs } from "./ai/select";
+import { searchIntentSchema, taskRankingSchema } from "../shared/schemas";
 import { migrateDatabase, openDatabase, type Db } from "./db";
 import { comparisonQuestions, renderComparisonReport, runSearchComparison } from "./comparison";
 import { seedDemo } from "./seed";
@@ -1880,18 +1881,70 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
     expect(Object.keys(z.toJSONSchema(requests[0].schema).properties as object)).not.toContain("templateFields");
   });
 
-  it("環境變數選擇供應商：沒設定用模擬 AI；gemini 需要金鑰；可覆寫模型名稱", () => {
+  it("任務推薦與問卷摘要也接 Gemini：排序用快速模型，摘要用較強的模型，輸出照樣由規則檢查", async () => {
+    const { model, requests } = fakeModel(({ schema }) => (schema === taskRankingSchema ? ["not-a-task"] : { points: [] }));
+    const providers = geminiProviders(model, models);
+    expect(providers.taskRanking).toMatchObject({ name: "gemini:fast-model", simulated: false });
+    expect(providers.surveySummary).toMatchObject({ name: "gemini:smart-model", simulated: false });
+    await providers.taskRanking.rank({ interests: [], tasks: [] });
+    await providers.surveySummary.summarize({ questions: [] });
+    expect(requests.map((r) => r.model)).toEqual(["fast-model", "smart-model"]);
+  });
+
+  it("環境變數選擇供應商：沒設定用模擬 AI；gemini 需要金鑰與兩個模型名稱", () => {
     expect(aiProvidersFromEnv({})).toEqual({});
     expect(aiProvidersFromEnv({ UUPON_AI: "mock" })).toEqual({});
-    expect(() => aiProvidersFromEnv({ UUPON_AI: "gemini" })).toThrow("GEMINI_API_KEY");
-    expect(() => aiProvidersFromEnv({ UUPON_AI: "openai", GEMINI_API_KEY: "k" })).toThrow("mock 或 gemini");
+    const gemini = { UUPON_AI: "gemini", GEMINI_API_KEY: "test-key", UUPON_AI_MODEL_FAST: "lite", UUPON_AI_MODEL_SMART: "flash" };
+    expect(() => aiProvidersFromEnv({ ...gemini, GEMINI_API_KEY: "" })).toThrow("GEMINI_API_KEY");
+    expect(() => aiProvidersFromEnv({ ...gemini, UUPON_AI_MODEL_SMART: undefined })).toThrow("UUPON_AI_MODEL_SMART");
+    expect(() => aiProvidersFromEnv({ ...gemini, UUPON_AI: "openai" })).toThrow("mock 或 gemini");
     const keys: string[] = [];
-    const options = aiProvidersFromEnv(
-      { UUPON_AI: "gemini", GEMINI_API_KEY: "test-key", UUPON_AI_MODEL_FAST: "lite" },
-      (key) => { keys.push(key); return fakeModel(() => null).model; },
-    );
+    const options = aiProvidersFromEnv(gemini, (key) => { keys.push(key); return fakeModel(() => null).model; });
     expect(keys).toEqual(["test-key"]);
     expect(options.searchIntent).toMatchObject({ name: "gemini:lite", simulated: false });
-    expect(options.surveySummary).toMatchObject({ name: `gemini:${defaultGeminiModels.smart}`, simulated: false });
+    expect(options.surveySummary).toMatchObject({ name: "gemini:flash", simulated: false });
+  });
+
+  it("搜尋比較的間隔：沒設定用 5 秒，不是正整數時不接受", () => {
+    expect(comparisonDelayMs(undefined)).toBe(5000);
+    expect(comparisonDelayMs("2000")).toBe(2000);
+    expect(() => comparisonDelayMs("abc")).toThrow("UUPON_AI_DELAY_MS");
+    expect(() => comparisonDelayMs("-1")).toThrow("UUPON_AI_DELAY_MS");
+  });
+});
+
+describe("Gemini 連線設定（ADR 0008，以假的 fetch 走過官方 SDK，不連網）", () => {
+  const reply = (status: number, body: unknown) =>
+    Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+  const answer = (text: string) => ({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }] });
+  const hang = (init?: RequestInit) => new Promise<Response>((_, reject) =>
+    init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+  const run = async (behavior: (init?: RequestInit) => Promise<Response>) => {
+    let calls = 0;
+    const model = geminiJsonModel("test-key", { timeoutMs: 50, fetch: (_url, init) => { calls++; return behavior(init); } });
+    const result: { value?: unknown; error?: unknown } = await model.generate({ model: "m", instruction: "i", input: {}, schema: searchIntentSchema })
+      .then((value) => ({ value }), (error: unknown) => ({ error }));
+    return { calls, ...result };
+  };
+
+  it("回傳的 JSON 文字解析後交給呼叫端", async () => {
+    expect(await run(() => reply(200, answer('{"category":null,"keywords":[]}')))).toEqual({ calls: 1, value: { category: null, keywords: [] } });
+  });
+
+  it("逾時重試 1 次後放棄", async () => {
+    const { calls, error } = await run(hang);
+    expect(calls).toBe(2);
+    expect(error).toBeDefined();
+  }, 10_000);
+
+  it("額度用完（429）不重試，判斷為額度用完", async () => {
+    const { calls, error } = await run(() => reply(429, { error: { code: 429, message: "quota", status: "RESOURCE_EXHAUSTED" } }));
+    expect(calls).toBe(1);
+    expect(isQuotaExceeded(error)).toBe(true);
+  });
+
+  it("模型沒有回傳內容（例如拒絕回答）或回傳不是 JSON 時視為失敗", async () => {
+    expect((await run(() => reply(200, { candidates: [{ finishReason: "SAFETY" }] }))).error).toBeDefined();
+    expect((await run(() => reply(200, answer("抱歉，我無法回答")))).error).toBeDefined();
   });
 });
