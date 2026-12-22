@@ -7,7 +7,7 @@
 ## 決定
 
 - **供應商**：Google Gemini API 免費方案，使用官方 SDK `@google/genai`，只在 `src/server/` 使用，不打包進瀏覽器。金鑰在 Google AI Studio 建立，**不啟用帳單**：額度用完只會被暫時擋下，不會被扣款。
-- **模型**：AI 搜尋與任務推薦用較快的模型（預定 Flash-Lite），問卷摘要與活動草稿用 Flash。模型名稱由環境變數 `UUPON_AI_MODEL_FAST`、`UUPON_AI_MODEL_SMART` 設定，換模型不必改程式。兩者都必須明確設定，程式不提供預設值。2026-12-22 實測後選定：快速用 `gemini-3.1-flash-lite`，較強的用 `gemini-3.5-flash-lite`。Flash 系列在免費方案實測時一再回「需求過高」或逾時，所以暫用 Flash-Lite；之後 Flash 穩定了，只要改環境變數。
+- **模型**：AI 搜尋與任務推薦用較快的模型（預定 Flash-Lite），問卷摘要與活動草稿用 Flash。模型名稱由環境變數 `UUPON_AI_MODEL_FAST`、`UUPON_AI_MODEL_SMART` 設定，換模型不必改程式。兩者都必須明確設定，程式不提供預設值。2026-12-22 實測後選定：快速用 `gemini-3.1-flash-lite`，較強的用 `gemini-3.5-flash-lite`。Flash 系列在免費方案實測時一再回「需求過高」或逾時，所以暫用 Flash-Lite；之後 Flash 穩定了，只要改環境變數。AI Studio 顯示的免費額度（2026-12-22）：兩個 Flash-Lite 都是每分鐘 15 次、每天 500 次；Flash 系列只有每分鐘 5 次、每天 20 次，不夠跑一次 20 題的搜尋比較。
 - **切換開關**：預設一律用模擬 AI。設定 `UUPON_AI=gemini` 與 `GEMINI_API_KEY` 才改接 Gemini（`src/server/ai/select.ts`）。**測試與 CI 一律用模擬 AI**，不連網、不耗額度：端到端測試啟動伺服器時固定 `UUPON_AI=mock`，本機 `.env` 設了 Gemini 也不受影響；Gemini 的整合測試用假的模型與假的連線代替。
 - **金鑰放哪裡**：只放伺服器端的環境變數，不寫進程式碼，也不送到瀏覽器（R10）。
   - 展示電腦：專案根目錄的 `.env`（已列入 `.gitignore`），伺服器啟動時自動讀取。
