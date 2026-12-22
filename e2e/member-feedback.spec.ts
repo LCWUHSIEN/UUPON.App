@@ -1,0 +1,90 @@
+import { execFileSync } from "node:child_process";
+import { expect, test, type Page } from "@playwright/test";
+import { evidence } from "./evidence";
+
+/* 會員端回饋：任務中心隱藏已完成任務、已完成頁、任務標題不是連結、商城卡片直接兌換、門市導航。 */
+
+function resetDemoDatabase() {
+  execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
+    env: { ...process.env, UUPON_DB: "data/e2e.db" },
+  });
+}
+
+test.beforeEach(resetDemoDatabase);
+test.afterAll(resetDemoDatabase);
+
+const purchase = "campaign-haoshi-purchase";
+const survey = "campaign-sunnytea-survey";
+
+async function completeTasks(page: Page) {
+  await page.goto(`/tasks/${purchase}`);
+  await page.getByLabel("選擇交易").selectOption("demo-pos-haoshi");
+  await page.getByRole("button", { name: "驗證消費" }).click();
+  await expect(page.getByRole("status")).toContainText("已取得 40 點");
+  await page.goto(`/tasks/${survey}`);
+  await page.getByLabel("你想喝到冬季限定的桂圓紅棗茶嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByRole("button", { name: "提交問卷" }).click();
+  await expect(page.getByRole("status")).toContainText("已取得 30 點");
+}
+
+test("任務卡片的標題不是連結；完成的任務移到「已完成」頁，最近完成的在前", async ({ page }) => {
+  await page.goto("/tasks");
+  const card = page.getByTestId(`campaign-${purchase}`);
+  await expect(card.getByRole("heading", { name: "好食堂午餐消費任務" })).toBeVisible();
+  await expect(card.getByRole("link", { name: "好食堂午餐消費任務" })).toHaveCount(0);
+
+  await completeTasks(page);
+  await page.goto("/tasks");
+  await expect(page.getByTestId(`campaign-campaign-sunnytea-purchase`)).toBeVisible();
+  await expect(page.getByTestId(`campaign-${purchase}`)).toHaveCount(0);
+  await expect(page.getByTestId(`campaign-${survey}`)).toHaveCount(0);
+  await expect(page.getByTestId(`recommendation-${survey}`)).toHaveCount(0);
+  await page.screenshot({ path: evidence("member-feedback/1-task-center.png"), fullPage: true });
+
+  await page.getByRole("link", { name: "已完成的任務" }).click();
+  await expect(page).toHaveURL(/\/tasks\/completed$/);
+  await expect(page.getByRole("heading", { level: 1, name: "已完成的任務" })).toBeVisible();
+  const order = await page.getByTestId(/^completed-/).evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+  expect(order).toEqual([`completed-${survey}`, `completed-${purchase}`]);
+  await expect(page.getByTestId(`completed-${survey}`)).toContainText("+30 點");
+  await expect(page.getByTestId(`completed-${survey}`)).toContainText(/完成於 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+  await page.screenshot({ path: evidence("member-feedback/2-completed.png"), fullPage: true });
+});
+
+test("兌點商城的卡片可以直接兌換：點數不足時停用，確認後扣點並可查看票券", async ({ page }) => {
+  await page.goto("/rewards");
+  const card = page.getByTestId("redemption-redemption-sunnytea-milktea");
+  await expect(card.getByRole("button", { name: "兌換" })).toBeDisabled();
+  await expect(card).toContainText("還差 30 點");
+
+  await completeTasks(page);
+  await page.goto("/rewards");
+  await expect(page.getByText("點數餘額 70 點")).toBeVisible();
+  await card.getByRole("button", { name: "兌換" }).click();
+  await expect(card).toContainText("確定用 30 點兌換？");
+  await card.getByRole("button", { name: "確認兌換" }).click();
+  await expect(card.getByRole("status")).toContainText("兌換成功，已扣除 30 點");
+  await expect(page.getByText("點數餘額 40 點")).toBeVisible();
+  await page.screenshot({ path: evidence("member-feedback/3-catalog-redeemed.png"), fullPage: true });
+  await card.getByRole("link", { name: "查看票券" }).click();
+  await expect(page.getByText("未使用", { exact: true })).toBeVisible();
+
+  // 取消不會扣點
+  await page.goto("/rewards");
+  const cup = page.getByTestId("redemption-redemption-dailypick-cup");
+  await expect(cup.getByRole("button", { name: "兌換" })).toBeDisabled();
+  const bean = page.getByTestId("redemption-redemption-cloudbean-latte");
+  await bean.getByRole("button", { name: "兌換" }).click();
+  await bean.getByRole("button", { name: "取消" }).click();
+  await expect(bean.getByRole("button", { name: "兌換" })).toBeEnabled();
+  await expect(page.getByText("點數餘額 40 點")).toBeVisible();
+});
+
+test("門市頁的地址旁有 Google 地圖導航按鈕", async ({ page }) => {
+  await page.goto("/stores/store-haoshi-neihu");
+  const nav = page.getByRole("link", { name: "Google 地圖導航" });
+  await expect(nav).toHaveAttribute("href",
+    `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent("台北市內湖區內湖路一段 300 號")}`);
+  await expect(nav).toHaveAttribute("target", "_blank");
+  await page.screenshot({ path: evidence("member-feedback/4-store-navigation.png"), fullPage: true });
+});

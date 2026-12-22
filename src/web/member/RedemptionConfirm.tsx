@@ -31,8 +31,18 @@ function clearPending(id: string) {
   }
 }
 
-function ConfirmItem({ id }: { id: string }) {
-  const quote = useLoad(() => api<{ item: RedemptionItem; balance: number }>(`/member/redemption-items/${encodeURIComponent(id)}`), [id]);
+/**
+ * 兌換一個項目：先把請求存在此分頁再送出，失敗時可以重試同一個請求，不會重複扣點。
+ * 兌換確認頁與兌點商城的卡片共用。quote 是最新的報價或餘額資料，reload 重新取得它。
+ */
+export function useRedemption({ id, pointCost, balance, quote, quoteError, reload }: {
+  id: string;
+  pointCost: number | undefined;
+  balance: number | undefined;
+  quote: unknown;
+  quoteError: boolean;
+  reload: () => void;
+}) {
   const [initial] = useState(() => {
     try {
       return { request: readPending(id), storageAvailable: true };
@@ -44,17 +54,17 @@ function ConfirmItem({ id }: { id: string }) {
   const [receipt, setReceipt] = useState<RedemptionResult>();
   const [error, setError] = useState("");
   const [awaitingQuote, setAwaitingQuote] = useState(false);
-  const previousQuote = useRef(quote.data);
+  const previousQuote = useRef(quote);
   const sending = useRef(false);
   const [working, setWorking] = useState(false);
-  const item = quote.data?.item;
-  const needFreshQuote = awaitingQuote && quote.data === previousQuote.current;
+  const needFreshQuote = awaitingQuote && quote === previousQuote.current;
   // 已保存的原兌換請求一律可以重試；新的兌換在點數不夠時先擋下，不必等伺服器回覆
-  const shortfall = !pending && item && quote.data ? pointsShortfall(item.pointCost, quote.data.balance) : 0;
+  const shortfall = !pending && pointCost !== undefined && balance !== undefined ? pointsShortfall(pointCost, balance) : 0;
+  const blocked = working || !initial.storageAvailable || shortfall > 0 || (!pending && (needFreshQuote || quoteError));
 
   async function confirm() {
-    if (sending.current || (!pending && (needFreshQuote || quote.error || shortfall > 0))) return;
-    const request = pending ?? (item && { itemId: id, requestId: crypto.randomUUID(), expectedPoints: item.pointCost });
+    if (sending.current || (!pending && (needFreshQuote || quoteError || shortfall > 0))) return;
+    const request = pending ?? (pointCost !== undefined ? { itemId: id, requestId: crypto.randomUUID(), expectedPoints: pointCost } : null);
     if (!request) return;
     try {
       sessionStorage.setItem(storageKey(id), JSON.stringify(request));
@@ -72,14 +82,15 @@ function ConfirmItem({ id }: { id: string }) {
       clearPending(id);
       setPending(null);
       setReceipt(result);
+      reload();
     } catch (err) {
       if (err instanceof ApiError && err.status !== undefined && [404, 409, 422].includes(err.status)) {
         clearPending(id);
         setPending(null);
         setError(err.message);
-        previousQuote.current = quote.data;
+        previousQuote.current = quote;
         setAwaitingQuote(true);
-        quote.reload();
+        reload();
       } else {
         setError("尚未確認兌換結果，請重試原兌換請求。");
       }
@@ -88,6 +99,18 @@ function ConfirmItem({ id }: { id: string }) {
       setWorking(false);
     }
   }
+
+  return { pending, receipt, error, working, shortfall, blocked, confirm, storageAvailable: initial.storageAvailable };
+}
+
+function ConfirmItem({ id }: { id: string }) {
+  const quote = useLoad(() => api<{ item: RedemptionItem; balance: number }>(`/member/redemption-items/${encodeURIComponent(id)}`), [id]);
+  const item = quote.data?.item;
+  const { pending, receipt, error, working, shortfall, blocked, confirm, storageAvailable } = useRedemption({
+    id, pointCost: item?.pointCost, balance: quote.data?.balance,
+    quote: quote.data, quoteError: Boolean(quote.error), reload: quote.reload,
+  });
+  const initial = { storageAvailable };
 
   return (
     <Stack gap={16}>
@@ -119,7 +142,7 @@ function ConfirmItem({ id }: { id: string }) {
                 <Link to="/tasks">去做任務賺點數</Link>
               </Row>
             )}
-            <Button variant="primary" disabled={working || !initial.storageAvailable || shortfall > 0 || (!pending && (needFreshQuote || Boolean(quote.error)))} onClick={confirm}>
+            <Button variant="primary" disabled={blocked} onClick={confirm}>
               {working ? "兌換處理中…" : pending ? "重試原兌換請求" : "確認兌換"}
             </Button>
           </Stack>

@@ -129,6 +129,9 @@ export function seedDemo(db: Db): void {
     pos.run("demo-pos-voided", DEMO_MEMBER_ID, brandId, xinyi, 180, "2026-12-20T09:10", "voided");
     pos.run("demo-pos-refunded", DEMO_MEMBER_ID, brandId, xinyi, 180, "2026-12-20T09:15", "refunded");
     pos.run("demo-pos-haoshi", DEMO_MEMBER_ID, "brand-haoshi", "store-haoshi-neihu", 150, "2026-12-20T09:50", "completed");
+    pos.run("demo-pos-wheatfield", DEMO_MEMBER_ID, "brand-wheatfield", "store-wheatfield-zhongshan", 120, "2026-12-20T09:52", "completed");
+    pos.run("demo-pos-sunnytea", DEMO_MEMBER_ID, "brand-sunnytea", "store-sunnytea-shilin", 75, "2026-12-20T09:54", "completed");
+    pos.run("demo-pos-dailypick", DEMO_MEMBER_ID, "brand-dailypick", "store-dailypick-nangang", 260, "2026-12-20T09:56", "completed");
   })();
 }
 
@@ -249,4 +252,21 @@ function seedMoreMerchants(db: Db, now: string) {
     50, 150, 7500, "home-featured", now, now);
   linkStore.run("campaign-dailypick-survey", "store-dailypick-nangang");
   log.run("campaign-dailypick-survey", now);
+
+  // 每個已發布的品牌都有問卷與指定消費兩種任務；指定消費任務的模擬 POS 交易在 seedDemo 建立
+  const more: [string, string, string, string, Record<string, unknown>, string, number, number, number, string, string][] = [
+    ["campaign-wheatfield-purchase", "麥穗烘焙所麵包消費任務", "brand-wheatfield", "purchase", { minSpend: 100 },
+      "於中山店消費滿 NT$100，驗證模擬 POS 交易可獲得 20 點", 20, 200, 4000, "home-featured", "store-wheatfield-zhongshan"],
+    ["campaign-sunnytea-purchase", "晴茶飲飲料消費任務", "brand-sunnytea", "purchase", { minSpend: 60 },
+      "於士林店消費滿 NT$60，驗證模擬 POS 交易可獲得 15 點", 15, 300, 4500, "task-center-top", "store-sunnytea-shilin"],
+    ["campaign-haoshi-survey", "好食堂新菜色問卷", "brand-haoshi", "survey", { questions: ["你想吃到冬季限定的麻油雞便當嗎？"] },
+      "告訴我們你的口味，完成送 30 點", 30, 200, 6000, "home-featured", "store-haoshi-neihu"],
+    ["campaign-dailypick-purchase", "日日選物購物任務", "brand-dailypick", "purchase", { minSpend: 200 },
+      "於南港店消費滿 NT$200，驗證模擬 POS 交易可獲得 40 點", 40, 150, 6000, "task-center-top", "store-dailypick-nangang"],
+  ];
+  for (const [id, name, brandId, templateId, fields, copy, reward, quota, budget, placement, storeId] of more) {
+    campaign.run(id, name, brandId, templateId, JSON.stringify(fields), copy, reward, quota, budget, placement, now, now);
+    linkStore.run(id, storeId);
+    log.run(id, now);
+  }
 }

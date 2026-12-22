@@ -121,6 +121,11 @@ export function ButtonLink({ to, children, variant = "default" }: { to: string; 
   return <Link className={`ui-button ui-button--${variant}`} to={to}>{children}</Link>;
 }
 
+/** 開新分頁的外部連結，外觀同按鈕（例如地圖導航） */
+export function ExternalButtonLink({ href, children }: { href: string; children: ReactNode }) {
+  return <a className="ui-button ui-button--default" href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+}
+
 export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <label className="ui-checkbox">

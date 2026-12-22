@@ -14,6 +14,7 @@ import { RedemptionCatalog } from "./member/RedemptionCatalog";
 import { RedemptionConfirm } from "./member/RedemptionConfirm";
 import { StorePage } from "./member/StorePage";
 import { StoreRedeem } from "./member/StoreRedeem";
+import { CompletedTasks } from "./member/CompletedTasks";
 import { TaskCenter } from "./member/TaskCenter";
 import { TaskDetail } from "./member/TaskDetail";
 import { TicketDetail, TicketsPage } from "./member/TicketsPage";
@@ -33,6 +34,7 @@ export function App() {
       <Route element={<MemberLayout />}>
         <Route index element={<MemberHome />} />
         <Route path="tasks" element={<TaskCenter />} />
+        <Route path="tasks/completed" element={<CompletedTasks />} />
         <Route path="tasks/:id" element={<TaskDetail />} />
         <Route path="points" element={<PointsPage />} />
         <Route path="rewards" element={<RedemptionCatalog />} />

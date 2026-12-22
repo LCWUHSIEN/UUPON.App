@@ -36,7 +36,7 @@ import { createCatalog } from "./catalog";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { DEMO_MEMBER_ID } from "./members";
-import { brandDirectory, brandPage, memberHome, storePage } from "./member";
+import { brandDirectory, brandPage, memberCompletedTasks, memberHome, storePage } from "./member";
 import { memberPoints, pointBalance } from "./points";
 import { submitPurchase } from "./purchases";
 import {
@@ -211,6 +211,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     if (!ticket) throw new HttpError(404, "找不到票券。");
     return c.json({ ticket });
   });
+  app.get("/member/completed-tasks", (c) => c.json({ tasks: memberCompletedTasks(db, memberId) }));
   app.get("/member/tasks/:id", (c) => c.json(memberTask(db, memberId, c.req.param("id"))));
   app.post("/member/tasks/:id/survey", async (c) => {
     const body = await c.req.json().catch(() => { throw new HttpError(422, "請提交有效的 JSON"); });

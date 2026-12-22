@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { redemptionKindLabels, type RedemptionItem } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Badge, Card, Muted, Row, Stack } from "../ui";
+import { Alert, Badge, Button, ButtonLink, Card, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
+import { PointsBalance } from "./PointsBalance";
+import { useRedemption } from "./RedemptionConfirm";
 
 type LocationLinks = Pick<RedemptionItem, "brand" | "stores">;
 
@@ -18,13 +21,69 @@ export function RedemptionLocations({ brand, stores }: LocationLinks) {
   );
 }
 
-export function RedemptionCard({ item }: { item: RedemptionItem }) {
+function RedemptionSummary({ item }: { item: RedemptionItem }) {
+  return (
+    <>
+      <Link to={`/rewards/${encodeURIComponent(item.id)}`}>{item.title}</Link>
+      <Row><Badge>{redemptionKindLabels[item.kind]}</Badge><strong>{item.pointCost} 點</strong></Row>
+      <RedemptionLocations brand={item.brand} stores={item.stores} />
+    </>
+  );
+}
+
+/** 首頁精選兌換項目：只顯示資訊，點標題到兌換確認頁 */
+export function RedemptionInfoCard({ item }: { item: RedemptionItem }) {
   return (
     <Card>
       <Stack gap={8}>
-        <Link to={`/rewards/${encodeURIComponent(item.id)}`}>{item.title}</Link>
-        <Row><Badge>{redemptionKindLabels[item.kind]}</Badge><strong>{item.pointCost} 點</strong></Row>
-        <RedemptionLocations brand={item.brand} stores={item.stores} />
+        <RedemptionSummary item={item} />
+      </Stack>
+    </Card>
+  );
+}
+
+/** 商城卡片：可以直接兌換，先問一次確定再扣點。balance 未載入前不能兌換。 */
+export function RedemptionCard({ item, balance, quote, reload }: {
+  item: RedemptionItem;
+  balance: number | undefined;
+  quote: unknown;
+  reload: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const redemption = useRedemption({
+    id: item.id, pointCost: item.pointCost, balance, quote, quoteError: balance === undefined, reload,
+  });
+  const { pending, receipt, error, working, shortfall, blocked } = redemption;
+  const confirm = async () => {
+    await redemption.confirm();
+    setConfirming(false);
+  };
+  return (
+    <Card testId={`redemption-${item.id}`}>
+      <Stack gap={8}>
+        <RedemptionSummary item={item} />
+        {error && <Alert tone="danger">{error}</Alert>}
+        {receipt ? (
+          <Stack gap={8}>
+            <Alert tone="ok">兌換成功，已扣除 {receipt.pointsSpent} 點。</Alert>
+            <Row><ButtonLink to={`/tickets/${encodeURIComponent(receipt.ticketId)}`}>查看票券</ButtonLink></Row>
+          </Stack>
+        ) : pending ? (
+          <Button variant="primary" disabled={blocked} onClick={confirm}>{working ? "兌換處理中…" : "重試原兌換請求"}</Button>
+        ) : confirming ? (
+          <Stack gap={8}>
+            <strong>確定用 {item.pointCost} 點兌換？</strong>
+            <Row>
+              <Button variant="primary" disabled={blocked} onClick={confirm}>{working ? "兌換處理中…" : "確認兌換"}</Button>
+              <Button disabled={working} onClick={() => setConfirming(false)}>取消</Button>
+            </Row>
+          </Stack>
+        ) : (
+          <Row>
+            <Button variant="primary" disabled={blocked} onClick={() => setConfirming(true)}>兌換</Button>
+            {shortfall > 0 && <><Muted>還差 {shortfall} 點</Muted><Link to="/tasks">去做任務賺點數</Link></>}
+          </Row>
+        )}
       </Stack>
     </Card>
   );
@@ -32,13 +91,18 @@ export function RedemptionCard({ item }: { item: RedemptionItem }) {
 
 export function RedemptionCatalog() {
   const catalog = useLoad(() => api<{ items: RedemptionItem[] }>("/member/redemption-items"), []);
+  const points = useLoad(() => api<{ balance: number }>("/member/points"), []);
   return (
     <Stack gap={16}>
       <h1>兌點商城</h1>
+      {points.data && <PointsBalance balance={points.data.balance} />}
+      {points.error && <Alert tone="danger">{points.error}</Alert>}
       {catalog.error && <Alert tone="danger">{catalog.error}</Alert>}
       {!catalog.data && !catalog.error && <Muted>載入中…</Muted>}
       {catalog.data?.items.length === 0 && <Muted>目前沒有可兌換的項目。</Muted>}
-      {catalog.data?.items.map((item) => <RedemptionCard key={item.id} item={item} />)}
+      {catalog.data?.items.map((item) => (
+        <RedemptionCard key={item.id} item={item} balance={points.data?.balance} quote={points.data} reload={points.reload} />
+      ))}
     </Stack>
   );
 }
