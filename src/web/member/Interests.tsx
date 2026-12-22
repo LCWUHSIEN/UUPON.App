@@ -8,7 +8,7 @@ interface InterestsResponse {
   selected: string[];
 }
 
-/** 興趣設定，可以收合；收合時標題寫出已選的類別。活動、U 問卷與我的共用；儲存後呼叫 onSaved，讓推薦重新排序。 */
+/** 興趣設定，可以收合；收合時標題寫出已選的類別。活動、U 問卷與個人共用；儲存後呼叫 onSaved，讓推薦重新排序。 */
 export function Interests({ onSaved }: { onSaved?: () => void }) {
   const interests = useLoad(() => api<InterestsResponse>("/member/interests"), []);
   const [selected, setSelected] = useState<string[]>([]);

@@ -9,7 +9,7 @@ export function CompletedTasks() {
   const tasks = completed.data?.tasks ?? [];
   return (
     <Stack gap={16}>
-      <TextLink to="/me">← 我的</TextLink>
+      <TextLink to="/me">← 個人</TextLink>
       <Heading level={1}>已完成的任務</Heading>
       {completed.error && <Alert tone="danger">{completed.error}</Alert>}
       {!completed.data && !completed.error && <Loading />}

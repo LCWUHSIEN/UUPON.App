@@ -10,7 +10,7 @@ const tabs = [
   { to: taskKinds.activity.path, text: taskKinds.activity.name, icon: "activity" },
   { to: taskKinds.survey.path, text: taskKinds.survey.name, icon: "survey" },
   { to: "/rewards", text: "商城", icon: "rewards" },
-  { to: "/me", text: "我的", icon: "me" },
+  { to: "/me", text: "個人", icon: "me" },
 ] as const;
 
 /** 子頁屬於哪個分頁。依序比對，較明確的網址放前面；折抵搜尋不屬於任何分頁（ADR 0010）。 */

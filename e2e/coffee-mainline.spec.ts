@@ -109,7 +109,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await page.screenshot({ path: evidence("mvp-12/06-redeemed.png"), fullPage: true });
 
   // 6. 找門市：我的票券 → 票券 → 適用門市，看到營業狀態、地址與地圖導航
-  await memberTab(page, "我的").click();
+  await memberTab(page, "個人").click();
   await page.getByRole("link", { name: "我的票券" }).click();
   await page.screenshot({ path: evidence("mvp-12/07-my-tickets.png"), fullPage: true });
   await page.getByRole("link", { name: voucher }).click();
@@ -121,7 +121,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await page.screenshot({ path: evidence("mvp-12/08-store-page.png"), fullPage: true });
 
   // 7. 模擬核銷：從票券前往門市核銷，在適用門市完成一次核銷
-  await memberTab(page, "我的").click();
+  await memberTab(page, "個人").click();
   await page.getByRole("link", { name: "我的票券" }).click();
   await page.getByRole("link", { name: voucher }).click();
   await expect(page.getByText("未使用", { exact: true })).toBeVisible();

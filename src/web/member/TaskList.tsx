@@ -27,7 +27,7 @@ export function TaskList({ kind }: { kind: TaskKind }) {
     return (
       <Stack gap={16}>
         <Heading level={1}>{taskKinds[kind].name}</Heading>
-        <Empty title={kind === "survey" ? "目前沒有可以填的問卷。" : "目前沒有可以參加的活動。"} description="完成的任務可以在「我的」查看。"
+        <Empty title={kind === "survey" ? "目前沒有可以填的問卷。" : "目前沒有可以參加的活動。"} description="完成的任務可以在「個人」查看。"
           action={<ButtonLink variant="primary" to={taskKinds[other].path}>{withVerb("看看", other)}</ButtonLink>} />
       </Stack>
     );

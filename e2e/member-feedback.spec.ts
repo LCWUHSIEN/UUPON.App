@@ -44,7 +44,7 @@ test("點任務卡片會進入任務；完成的任務移到「已完成」頁�
   await expect(page.getByTestId(`recommendation-${survey}`)).toHaveCount(0);
   await page.screenshot({ path: evidence("member-feedback/1-task-center.png"), fullPage: true });
 
-  await page.getByRole("link", { name: "我的", exact: true }).click();
+  await page.getByRole("link", { name: "個人", exact: true }).click();
   await page.getByRole("link", { name: "已完成的任務" }).click();
   await expect(page).toHaveURL(/\/tasks\/completed$/);
   await expect(page.getByRole("heading", { level: 1, name: "已完成的任務" })).toBeVisible();

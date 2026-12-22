@@ -29,7 +29,7 @@ export function PointsPage() {
   const transactions = points.data?.transactions ?? [];
   return (
     <Stack gap={16}>
-      <TextLink to="/me">返回我的</TextLink>
+      <TextLink to="/me">返回個人</TextLink>
       <Heading level={1}>點數</Heading>
       <Card><Text>點數餘額 <Points size="lg">{points.data?.balance ?? "…"} 點</Points></Text></Card>
       {!points.data ? <Loading /> : (

@@ -41,11 +41,11 @@ npm run dev
 | 活動 | `/tasks` | 問卷以外的任務。**為你推薦**只列符合興趣的任務（沒選興趣或沒有符合的，列出全部），下方是列表置頂與其他活動；點卡片進入任務。興趣框可以收合，收合時寫出已選的類別 |
 | U 問卷 | `/surveys` | 問卷任務，排法和活動相同；都填完時引導到活動 |
 | 商城 | `/rewards` | 點數餘額、商品與優惠券所需點數、適用門市；在卡片上按「兌換」並確認一次就扣點；點數不夠時按鈕停用並寫出還差幾點 |
-| 我的 | `/me` | 點數餘額、可以使用的票券，以及全部票券（`/tickets`）、點數紀錄（`/points`）、已完成的任務（`/tasks/completed`）與興趣設定 |
+| 個人 | `/me` | 點數餘額、可以使用的票券，以及全部票券（`/tickets`）、點數紀錄（`/points`）、已完成的任務（`/tasks/completed`）與興趣設定 |
 
 任務頁網址不分種類，都是 `/tasks/:id`，返回連結依種類回到活動或 U 問卷。折抵搜尋（`/search`）已退出導覽，會員端沒有入口連結；頁面、API、搜尋比較與測試都保留，直接開網址仍可使用（[ADR 0010](adr/0010-five-member-tabs-and-hidden-search.md)）。
 
-品牌目錄（`/brands`）從首頁進入，點數紀錄（`/points`）從首頁、商城或我的進入。門市頁（`/stores/:id`）的地址旁有「Google 地圖導航」，在新分頁開啟 Google 地圖。
+品牌目錄（`/brands`）從首頁進入，點數紀錄（`/points`）從首頁、商城或個人進入。門市頁（`/stores/:id`）的地址旁有「Google 地圖導航」，在新分頁開啟 Google 地圖。
 
 ### 點鑽管理端
 
@@ -78,7 +78,7 @@ npm run dev
 | 3. 任務推薦 | U 問卷勾選「咖啡」興趣並儲存 | 為你推薦只列咖啡問卷，烘焙問卷改列在下方；卡片有資格、條件、獎勵 | [04](evidence/mvp-12/04-recommendations.png) |
 | 4. 問卷累點 | 填完問卷（含開放式題目）並提交 | 取得 50 點，餘額 50 點 | [05](evidence/mvp-12/05-survey-points.png) |
 | 5. 兌券 | 商城兌換燕麥拿鐵兌換券（40 點） | 兌換成功，餘額 10 點 | [06](evidence/mvp-12/06-redeemed.png) |
-| 6. 找門市 | 我的 → 我的票券 → 點票券 → 適用門市「雲豆咖啡 信義店」 | 門市頁顯示營業中、地址與 Google 地圖導航 | [07](evidence/mvp-12/07-my-tickets.png)、[08](evidence/mvp-12/08-store-page.png) |
+| 6. 找門市 | 個人 → 我的票券 → 點票券 → 適用門市「雲豆咖啡 信義店」 | 門市頁顯示營業中、地址與 Google 地圖導航 | [07](evidence/mvp-12/07-my-tickets.png)、[08](evidence/mvp-12/08-store-page.png) |
 | 7. 模擬核銷 | 我的票券 → 前往門市核銷 → 選信義店 → 確認核銷 | 核銷成功；再按一次顯示已使用並拒絕 | [09](evidence/mvp-12/09-store-redeemed.png) |
 | 8. 指定消費 | 指定消費任務選模擬 POS 交易：NT$100，再選 NT$180 | NT$100 未達門檻不發點（餘額仍 10 點）；NT$180 通過，取得 30 點，餘額 40 點 | [10](evidence/mvp-12/10-purchase-points.png) |
 | 9. 摘要與紀錄 | 管理端打開同一個問卷活動與指定消費活動、兌換紀錄 | 問卷摘要（甜度偏高）可回查原文；任務驗證與發點紀錄；票券已使用、核銷門市為信義店 | [11](evidence/mvp-12/11-admin-summary-records.png)、[12](evidence/mvp-12/12-admin-purchase-records.png)、[13](evidence/mvp-12/13-admin-redemptions.png) |

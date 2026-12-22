@@ -61,7 +61,7 @@ test("從 50 點問卷到兌換咖啡券、扣除紀錄與品牌門市", async (
   await page.goBack();
   await page.screenshot({ path: evidence("mvp-03/2-ticket-detail.png"), fullPage: true });
 
-  await page.getByRole("link", { name: "我的", exact: true }).click();
+  await page.getByRole("link", { name: "個人", exact: true }).click();
   await page.getByRole("link", { name: "我的票券" }).click();
   await expect(page.getByRole("link", { name: voucher })).toHaveCount(1);
   await page.goto("/points");
@@ -98,7 +98,7 @@ test("已提交但遺失回應時，重新整理可用同一請求安全重試",
   await expect(page.getByRole("status").filter({ hasText: "兌換成功" })).toBeVisible();
   expect(attempts).toHaveLength(2);
   expect(attempts[1]).toEqual(attempts[0]);
-  await page.getByRole("link", { name: "我的", exact: true }).click();
+  await page.getByRole("link", { name: "個人", exact: true }).click();
   await page.getByRole("link", { name: "我的票券" }).click();
   await expect(page.getByRole("link", { name: voucher })).toHaveCount(1);
 });

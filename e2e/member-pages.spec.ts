@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { fact } from "./facts";
 
-/* 活動、U 問卷、商城、我的與票券頁（Prompt 4）：會員第一眼要看到的內容與下一步。 */
+/* 活動、U 問卷、商城、個人與票券頁（Prompt 4）：會員第一眼要看到的內容與下一步。 */
 
 function resetDemoDatabase() {
   execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
@@ -49,7 +49,7 @@ test("問卷都填完後，U 問卷引導會員到活動", async ({ page, reques
   await expect(page.getByRole("heading", { level: 1, name: "活動" })).toBeVisible();
 });
 
-test("我的：先看到點數餘額與未使用票券；用過的票券排在後面", async ({ page, request }) => {
+test("個人：先看到點數餘額與未使用票券；用過的票券排在後面", async ({ page, request }) => {
   await page.goto("/me");
   await expect(page.getByRole("main").getByText("目前沒有未使用的票券。")).toBeVisible();
   await completeSurveys(request); // 140 點

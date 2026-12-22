@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 /* 會員端五個分頁（ADR 0010）：順序、目前位置、問卷與其他任務分流，以及折抵搜尋沒有入口。 */
 
-const tabNames = ["首頁", "活動", "U 問卷", "商城", "我的"];
+const tabNames = ["首頁", "活動", "U 問卷", "商城", "個人"];
 const survey = "campaign-sunnytea-survey";
 const purchase = "campaign-haoshi-purchase";
 const latte = "redemption-cloudbean-latte";
@@ -32,7 +32,7 @@ async function earnTicket(request: APIRequestContext) {
   return tickets[0].id as string;
 }
 
-test("五個分頁依序是首頁、活動、U 問卷、商城、我的", async ({ page }) => {
+test("五個分頁依序是首頁、活動、U 問卷、商城、個人", async ({ page }) => {
   await page.goto("/");
   await expect(tabs(page)).toHaveText(tabNames);
 });
@@ -50,12 +50,12 @@ test("每個子頁都標示正確的目前分頁", async ({ page, request }) => 
     [`/tasks/${survey}`, "U 問卷"],
     ["/rewards", "商城"],
     [`/rewards/${latte}`, "商城"],
-    ["/me", "我的"],
-    ["/tickets", "我的"],
-    [`/tickets/${ticket}`, "我的"],
-    ["/points", "我的"],
-    ["/tasks/completed", "我的"],
-    ["/store-redeem", "我的"],
+    ["/me", "個人"],
+    ["/tickets", "個人"],
+    [`/tickets/${ticket}`, "個人"],
+    ["/points", "個人"],
+    ["/tasks/completed", "個人"],
+    ["/store-redeem", "個人"],
   ];
   for (const [path, tab] of cases) {
     await page.goto(path);
@@ -83,7 +83,7 @@ test("問卷只在 U 問卷，其他任務只在活動；任務頁依種類返�
   await expect(page.getByRole("heading", { level: 1, name: "活動" })).toBeVisible();
 });
 
-test("我的：可以到票券、點數紀錄、已完成的任務，並設定興趣", async ({ page }) => {
+test("個人：可以到票券、點數紀錄、已完成的任務，並設定興趣", async ({ page }) => {
   await page.goto("/me");
   await expect(page.getByText("點數餘額 0 點")).toBeVisible();
   for (const [link, heading] of [["我的票券", "我的票券"], ["點數紀錄", "點數"], ["已完成的任務", "已完成的任務"]]) {

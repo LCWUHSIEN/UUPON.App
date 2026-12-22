@@ -15,7 +15,7 @@ export function TicketsPage() {
   const past = all.filter((t) => t.status !== "unused");
   return (
     <Stack gap={16}>
-      <TextLink to="/me">← 我的</TextLink>
+      <TextLink to="/me">← 個人</TextLink>
       <Heading level={1}>我的票券</Heading>
       {!points.error && <PointsBalance balance={points.data?.balance} />}
       {tickets.error && <Alert tone="danger">{tickets.error}</Alert>}

@@ -6,14 +6,14 @@ import { Interests } from "./Interests";
 import { PointsBalance } from "./PointsBalance";
 import { TicketCard } from "./TicketCard";
 
-/** 我的：點數餘額與點數紀錄、未使用的票券，再來是全部票券、已完成的任務與興趣設定 */
+/** 個人：點數餘額與點數紀錄、未使用的票券，再來是全部票券、已完成的任務與興趣設定 */
 export function MyPage() {
   const points = useLoad(() => api<{ balance: number }>("/member/points"), []);
   const tickets = useLoad(() => api<{ tickets: MemberTicket[] }>("/member/tickets"), []);
   const unused = tickets.data?.tickets.filter((t) => t.status === "unused") ?? [];
   return (
     <Stack gap={16}>
-      <Heading level={1}>我的</Heading>
+      <Heading level={1}>個人</Heading>
       {points.error ? <Alert tone="danger">{points.error}</Alert> : <PointsBalance balance={points.data?.balance} />}
       <section aria-labelledby="my-tickets-title">
         <Stack>
