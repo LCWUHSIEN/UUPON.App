@@ -8,9 +8,9 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createApp } from "./app";
-import { geminiJsonModel, geminiProviders, isQuotaExceeded, type JsonModel } from "./ai/gemini";
+import { geminiJsonModel, geminiProviders, isQuotaExceeded, jsonSchemaFor, type JsonModel } from "./ai/gemini";
 import { aiProvidersFromEnv, comparisonDelayMs } from "./ai/select";
-import { searchIntentSchema, taskRankingSchema } from "../shared/schemas";
+import { searchIntentSchema, surveySummarySchema, taskRankingSchema } from "../shared/schemas";
 import { migrateDatabase, openDatabase, type Db } from "./db";
 import { comparisonQuestions, renderComparisonReport, runSearchComparison } from "./comparison";
 import { seedDemo } from "./seed";
@@ -1903,6 +1903,13 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
     expect(keys).toEqual(["test-key"]);
     expect(options.searchIntent).toMatchObject({ name: "gemini:lite", simulated: false });
     expect(options.surveySummary).toMatchObject({ name: "gemini:flash", simulated: false });
+  });
+
+  it("交給 Gemini 的輸出格式不含長度與數量上限（太複雜會被拒絕），上限仍由 Zod 檢查", () => {
+    const sent = JSON.stringify(jsonSchemaFor(surveySummarySchema));
+    for (const key of ["maxLength", "minLength", "maxItems", "minItems", "$schema"]) expect(sent).not.toContain(key);
+    expect(sent).toContain('"responseIds"');
+    expect(surveySummarySchema.safeParse({ points: [{ title: "x".repeat(61), responseIds: [] }] }).success).toBe(false);
   });
 
   it("搜尋比較的間隔：沒設定用 5 秒，不是正整數時不接受", () => {

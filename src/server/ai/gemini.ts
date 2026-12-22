@@ -23,10 +23,18 @@ export interface GeminiModels {
   smart: string;
 }
 
-/** Gemini 只接受 JSON Schema 的子集，去掉它不需要的 $schema 標頭 */
-function jsonSchemaFor(schema: z.ZodType) {
-  const { $schema: _ignored, ...rest } = z.toJSONSchema(schema);
-  return rest;
+/** 長度與數量上限會讓 Gemini 回報格式太複雜而拒絕；這些上限改由呼叫端的 Zod 檢查 */
+const limitKeys = new Set(["$schema", "minLength", "maxLength", "minItems", "maxItems"]);
+
+function withoutLimits(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(withoutLimits);
+  if (!node || typeof node !== "object") return node;
+  return Object.fromEntries(Object.entries(node).filter(([key]) => !limitKeys.has(key)).map(([key, value]) => [key, withoutLimits(value)]));
+}
+
+/** 交給 Gemini 的輸出格式：只描述欄位與型別，限制寫在提示詞，結果仍由 Zod 完整檢查 */
+export function jsonSchemaFor(schema: z.ZodType) {
+  return withoutLimits(z.toJSONSchema(schema));
 }
 
 /**
@@ -93,7 +101,9 @@ export function geminiProviders(rawModel: JsonModel, models: GeminiModels) {
     parse: (question, { categories }) => model.generate({
       model: models.fast,
       instruction: `${baseInstruction}把會員的問句轉成搜尋條件。category 只能是 categories 其中之一，看不出類別就填 null。`
-        + "keywords 只放問句中提到的商品或品項名稱（最多 5 個），沒有就給空陣列。不要判斷資格或營業狀態。",
+        + "keywords 只放問句中提到的具體商品或品項名稱（例如拿鐵、咖啡豆），最多 5 個，沒有就給空陣列。"
+        + "店家種類或類別名稱（例如咖啡、咖啡店、餐廳）只用來判斷 category，不要放進 keywords。"
+        + "英文或其他語言的商品名稱改成繁體中文的常用說法（例如 latte 寫成拿鐵）。不要判斷資格或營業狀態。",
       input: { question, categories },
       schema: searchIntentSchema,
     }),
@@ -126,6 +136,7 @@ export function geminiProviders(rawModel: JsonModel, models: GeminiModels) {
       const output = await model.generate({
         model: models.smart,
         instruction: `${baseInstruction}依品牌的行銷需求，草擬一個累點活動。name 最多 60 字，copy 是給會員看的文案（最多 300 字）。`
+          + "會員要完成的任務就是 template.name 這個任務模板，copy 要寫明完成這個任務可獲得的點數，不要寫成其他任務（例如模板是問卷時，不要寫成消費或購買）。"
           + "storeIds 只能從 stores 選。reward 與 quota 要符合 constraints 裡寫的限制，沒寫時以 template.suggestedReward 為獎勵、"
           + "依預算推算名額。placement 是 home-featured（首頁精選）或 task-center-top（任務中心置頂）。",
         input,

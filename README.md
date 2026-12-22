@@ -32,11 +32,11 @@ API 在 `http://localhost:8787/api`，開發時由 Vite 轉送 `/api/`。所有�
 ```bash
 UUPON_AI=gemini
 GEMINI_API_KEY=在 Google AI Studio 建立的金鑰（不要啟用帳單）
-UUPON_AI_MODEL_FAST=AI 搜尋與任務推薦用的模型名稱
-UUPON_AI_MODEL_SMART=問卷摘要與活動草稿用的模型名稱
+UUPON_AI_MODEL_FAST=gemini-3.1-flash-lite
+UUPON_AI_MODEL_SMART=gemini-3.5-flash-lite
 ```
 
-在雲端環境，金鑰存成環境的網路密鑰（主機 `generativelanguage.googleapis.com`、標頭 `x-goog-api-key`），`GEMINI_API_KEY` 填任意假值，並加上 `NODE_USE_ENV_PROXY=1` 讓 Node 經過代理連線。測試與 CI 一律用模擬 AI。
+在雲端環境，金鑰存成環境的網路密鑰（主機 `generativelanguage.googleapis.com`、標頭 `x-goog-api-key`），`GEMINI_API_KEY` 填任意假值，並加上 `NODE_USE_ENV_PROXY=1` 讓 Node 經過代理連線。測試與 CI 一律用模擬 AI。兩個模型名稱是 2026-12-22 實測選定的（見 ADR 0008），換模型只要改這兩行。
 
 ## 測試
 
