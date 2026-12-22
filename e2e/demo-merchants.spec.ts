@@ -15,8 +15,8 @@ test.afterAll(resetDemoDatabase);
 
 test("首頁有其他品牌的精選活動；完成問卷與指定消費累點，再兌換手搖飲券", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("晴茶飲冬季新口味投票")).toBeVisible();
-  await expect(page.getByText("日日選物環保習慣問卷")).toBeVisible();
+  await expect(page.getByText("晴茶飲冬季新口味")).toBeVisible();
+  await expect(page.getByText("日日選物環保習慣")).toBeVisible();
   await page.screenshot({ path: evidence("demo-merchants/1-home.png"), fullPage: true });
 
   await page.goto("/tasks/campaign-sunnytea-survey");
@@ -37,7 +37,7 @@ test("首頁有其他品牌的精選活動；完成問卷與指定消費累點�
   await expect(page.getByRole("status").filter({ hasText: "兌換成功" })).toBeVisible();
   await expect(page.getByText("點數餘額 40 點")).toBeVisible();
 
-  await page.getByRole("link", { name: "我的", exact: true }).click();
+  await page.getByRole("link", { name: "個人", exact: true }).click();
   await page.getByRole("link", { name: "我的票券" }).click();
   await expect(page.getByRole("link", { name: "晴茶飲珍珠奶茶兌換券" })).toHaveCount(1);
   await page.screenshot({ path: evidence("demo-merchants/3-tickets.png"), fullPage: true });

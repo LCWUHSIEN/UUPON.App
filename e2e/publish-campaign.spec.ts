@@ -53,7 +53,7 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await page.screenshot({ path: evidence("mvp-01/3-member-home-after-publish.png"), fullPage: true });
 
   // 前往品牌頁與門市頁
-  // 活動標題不是連結，從卡片上的品牌名稱前往品牌頁
+  // 卡片空白處進入任務；從卡片上的品牌名稱前往品牌頁
   await featured.getByTestId(/^campaign-/).filter({ hasText: "冬季新品問卷" }).getByRole("link", { name: "雲豆咖啡", exact: true }).click();
   await expect(page.getByRole("heading", { name: "雲豆咖啡" })).toBeVisible();
   await expect(page.getByText("咖啡", { exact: true }).first()).toBeVisible();

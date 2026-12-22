@@ -43,7 +43,7 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
   const ticketPath = new URL(page.url()).pathname;
 
   await page.goto("/tasks");
-  await page.getByTestId(`campaign-${purchase}`).getByRole("link", { name: "查看任務" }).click();
+  await page.getByTestId(`campaign-${purchase}`).getByRole("link", { name: "指定消費：雲豆咖啡門市消費" }).click();
   await expect(page.getByRole("heading", { name: "模擬 POS", exact: true })).toBeVisible();
   const transactions = page.getByLabel("選擇交易");
   await expect(transactions.locator("option", { hasText: "demo-pos-other" })).toHaveCount(0);
@@ -69,9 +69,9 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
 
   await page.getByRole("link", { name: "查看點數取得紀錄" }).click();
   await expect(page.getByText("點數餘額 40 點")).toBeVisible();
-  await expect(page.getByRole("row", { name: /新品問卷.*\+50 點/ })).toHaveCount(1);
-  await expect(page.getByRole("row", { name: /拿鐵兌換券.*-40 點/ })).toHaveCount(1);
-  await expect(page.getByRole("row", { name: /指定消費任務.*\+30 點/ })).toHaveCount(1);
+  await expect(page.getByRole("listitem").filter({ hasText: /品牌問卷.*咖啡新品.*\+50 點/ })).toHaveCount(1);
+  await expect(page.getByRole("listitem").filter({ hasText: /拿鐵兌換券.*-40 點/ })).toHaveCount(1);
+  await expect(page.getByRole("listitem").filter({ hasText: /指定消費.*門市消費.*\+30 點/ })).toHaveCount(1);
   await page.screenshot({ path: evidence("mvp-11/3-member-points.png"), fullPage: true });
 
   const balanceResponse = await request.get("/api/member/points");

@@ -67,7 +67,7 @@ export function submitPurchase(db: Db, memberId: string, campaignId: string, tra
     const id = appendPointTransaction(db, { ...entry, memberId, verificationId: Number(lastInsertRowid) });
     const completion: TaskCompletion = {
       progress: "completed", balance: pointBalance(db, memberId),
-      transaction: { id, ...entry, campaignName: campaign.name },
+      transaction: { id, ...entry, campaignName: campaign.name, templateId: campaign.templateId },
     };
     return { completion };
   }).immediate();

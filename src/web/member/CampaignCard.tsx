@@ -1,39 +1,37 @@
-import { getTaskTemplate } from "../../shared/templates";
+import type { ReactNode } from "react";
 import type { MemberCampaign } from "../api";
 import { taskTemplateName } from "../labels";
-import { Badge, Card, Heading, Muted, Row, Stack, Text, TextLink } from "../ui";
-import { taskKindOf, taskKinds, withVerb } from "./taskKind";
+import { Card, Heading, Muted, Points, Row, Stack, Text, TextLink } from "../ui";
+import { StoreLine } from "./StoreLine";
+import { TaskBadge } from "./TaskBadge";
 
-/** 會員端活動卡：可前往品牌頁與適用門市頁 */
-export function CampaignCard({ campaign, featured, inTaskList }: {
+/** 會員端活動卡：先說明任務性質與點數，再看內容。點卡片空白處進入任務，品牌與門市可單獨點。 */
+export function CampaignCard({ campaign, featured, testId = `campaign-${campaign.id}`, details }: {
   campaign: MemberCampaign;
   featured?: boolean;
-  inTaskList?: boolean;
+  testId?: string;
+  /** 取代活動文案的說明 */
+  details?: ReactNode;
 }) {
-  const template = getTaskTemplate(campaign.templateId);
-  const kind = taskKindOf(campaign.templateId);
+  const name = taskTemplateName(campaign.templateId);
+  const path = `/tasks/${encodeURIComponent(campaign.id)}`;
   return (
-    <Card featured={featured} testId={`campaign-${campaign.id}`}>
-      <Stack gap={6}>
+    <Card featured={featured} testId={testId} to={path} label={`${name}：${campaign.name}`}>
+      <Stack gap={8}>
+        <Stack gap={4}>
+          <Row align="between">
+            <TaskBadge templateId={campaign.templateId} />
+            <Points>+{campaign.reward} 點</Points>
+          </Row>
+          <Heading level={3}>{campaign.name}</Heading>
+        </Stack>
+        {details ?? <Text>{campaign.copy}</Text>}
+        <Muted>{campaign.endDate} 截止</Muted>
         <Row>
-          <Badge tone="primary">{campaign.brand.category.name}</Badge>
-          <TextLink to={`/brands/${campaign.brand.id}`}>{campaign.brand.name}</TextLink>
+          <TextLink to={`/brands/${encodeURIComponent(campaign.brand.id)}`}>{campaign.brand.name}</TextLink>
+          <Muted>{campaign.brand.category.name}</Muted>
         </Row>
-        <Heading level={3}>{campaign.name}</Heading>
-        <Text>{campaign.copy}</Text>
-        <Row>
-          <Badge tone="ok">+{campaign.reward} 點</Badge>
-          <Muted>{taskTemplateName(campaign.templateId)} · 至 {campaign.endDate}</Muted>
-        </Row>
-        {(template?.survey || template?.purchase) && (
-          inTaskList
-            ? <TextLink to={`/tasks/${campaign.id}`}>查看任務</TextLink>
-            : <TextLink to={taskKinds[kind].path}>{withVerb("前往", kind)}</TextLink>
-        )}
-        <Row>
-          <Muted>適用門市：</Muted>
-          {campaign.stores.map((s) => <TextLink key={s.id} to={`/stores/${s.id}`}>{s.name}</TextLink>)}
-        </Row>
+        <StoreLine stores={campaign.stores} to={`${path}/stores`} />
       </Stack>
     </Card>
   );

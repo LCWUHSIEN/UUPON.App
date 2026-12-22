@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { evidence } from "./evidence";
 
-/* 會員端回饋：任務清單隱藏已完成任務、已完成頁、任務標題不是連結、商城卡片直接兌換、門市導航。 */
+/* 會員端回饋：任務清單隱藏已完成任務、已完成頁、任務卡片可點、商城卡片直接兌換、門市導航。 */
 
 function resetDemoDatabase() {
   execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
@@ -27,11 +27,12 @@ async function completeTasks(page: Page) {
   await expect(page.getByRole("status").filter({ hasText: "已取得 30 點" })).toBeVisible();
 }
 
-test("任務卡片的標題不是連結；完成的任務移到「已完成」頁，最近完成的在前", async ({ page }) => {
+test("點任務卡片會進入任務；完成的任務移到「已完成」頁，最近完成的在前", async ({ page }) => {
   await page.goto("/tasks");
   const card = page.getByTestId(`campaign-${purchase}`);
-  await expect(card.getByRole("heading", { name: "好食堂午餐消費任務" })).toBeVisible();
-  await expect(card.getByRole("link", { name: "好食堂午餐消費任務" })).toHaveCount(0);
+  await expect(card.getByRole("heading", { name: "好食堂午餐" })).toBeVisible();
+  await card.getByText("好食堂午餐").click({ force: true });
+  await expect(page.getByRole("heading", { level: 1, name: "好食堂午餐" })).toBeVisible();
 
   await completeTasks(page);
   await page.goto("/tasks");
@@ -43,7 +44,7 @@ test("任務卡片的標題不是連結；完成的任務移到「已完成」�
   await expect(page.getByTestId(`recommendation-${survey}`)).toHaveCount(0);
   await page.screenshot({ path: evidence("member-feedback/1-task-center.png"), fullPage: true });
 
-  await page.getByRole("link", { name: "我的", exact: true }).click();
+  await page.getByRole("link", { name: "個人", exact: true }).click();
   await page.getByRole("link", { name: "已完成的任務" }).click();
   await expect(page).toHaveURL(/\/tasks\/completed$/);
   await expect(page.getByRole("heading", { level: 1, name: "已完成的任務" })).toBeVisible();

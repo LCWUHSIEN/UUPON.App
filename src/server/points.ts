@@ -13,7 +13,7 @@ export function pointBalance(db: Db, memberId: string): number {
 export function memberPoints(db: Db, memberId: string): PointSummary {
   return db.transaction(() => {
     const transactions = db.prepare(
-      `SELECT p.id, p.campaign_id AS campaignId, c.name AS campaignName, p.source_kind AS sourceKind,
+      `SELECT p.id, p.campaign_id AS campaignId, c.name AS campaignName, c.template_id AS templateId, p.source_kind AS sourceKind,
               p.source_id AS sourceId, r.item_name AS sourceLabel, p.delta, p.at
        FROM point_transactions p LEFT JOIN campaigns c ON c.id = p.campaign_id
        LEFT JOIN redemptions r ON p.source_kind = ? AND r.id = p.source_id AND r.member_id = p.member_id
@@ -34,7 +34,7 @@ export function grantUsage(db: Db, memberId: string, campaignId: string): GrantU
   return { ...row, claimed: row.claimed === 1 };
 }
 
-interface PointEntry extends Omit<PointTransaction, "id" | "campaignName" | "sourceLabel"> {
+interface PointEntry extends Omit<PointTransaction, "id" | "campaignName" | "templateId" | "sourceLabel"> {
   memberId: string;
   verificationId?: number;
 }

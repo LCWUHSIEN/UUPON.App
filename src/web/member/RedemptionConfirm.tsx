@@ -1,7 +1,7 @@
 import { useParams } from "react-router-dom";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Button, ButtonLink, Card, Heading, Muted, Row, Stack, Text, TextLink } from "../ui";
+import { Alert, Button, ButtonLink, Card, Heading, Loading, Muted, Points, Row, Stack, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { RedemptionLocations } from "./RedemptionCatalog";
 import { useRedemption } from "./useRedemption";
@@ -18,7 +18,7 @@ function ConfirmItem({ id }: { id: string }) {
       <TextLink to="/rewards">返回兌點商城</TextLink>
       <Heading level={1}>{item?.title ?? "兌換確認"}</Heading>
       {quote.error && !pending && !receipt && <Alert tone="danger">{quote.error}</Alert>}
-      {!quote.data && !quote.error && !pending && <Muted>載入中…</Muted>}
+      {!quote.data && !quote.error && !pending && <Loading />}
       {!storageAvailable && <Alert tone="danger">此分頁無法保存兌換請求。</Alert>}
       {error && <Alert tone="danger">{error}</Alert>}
       {receipt ? (
@@ -32,7 +32,7 @@ function ConfirmItem({ id }: { id: string }) {
       ) : (item || pending) && (
         <Card>
           <Stack>
-            <Text>所需點數 {pending?.expectedPoints ?? item?.pointCost} 點</Text>
+            <Text>所需點數 <Points size="lg">{pending?.expectedPoints ?? item?.pointCost} 點</Points></Text>
             {quote.data && <Text>點數餘額 {quote.data.balance} 點</Text>}
             {item && <RedemptionLocations brand={item.brand} stores={item.stores} />}
             {item?.expiresOn && <Text>票券有效至 {item.expiresOn}（含當日）</Text>}

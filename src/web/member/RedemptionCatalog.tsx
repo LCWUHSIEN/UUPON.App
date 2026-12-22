@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { redemptionKindLabels, type RedemptionItem } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Badge, Button, ButtonLink, Card, Heading, Muted, Row, Stack, TextLink } from "../ui";
+import { Alert, Badge, Button, ButtonLink, Card, Grid, Heading, Loading, Muted, Points, Row, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { PointsBalance } from "./PointsBalance";
+import { StoreLine } from "./StoreLine";
 import { useRedemption } from "./useRedemption";
 
 type LocationLinks = Pick<RedemptionItem, "brand" | "stores">;
@@ -20,22 +21,29 @@ export function RedemptionLocations({ brand, stores }: LocationLinks) {
   );
 }
 
-function RedemptionSummary({ item }: { item: RedemptionItem }) {
+/** 兌換項目的共同內容：先看種類與所需點數，再看名稱、品牌與適用門市 */
+function RedemptionSummary({ item, title }: { item: RedemptionItem; title: ReactNode }) {
   return (
     <>
-      <TextLink to={`/rewards/${encodeURIComponent(item.id)}`}>{item.title}</TextLink>
-      <Row><Badge>{redemptionKindLabels[item.kind]}</Badge><strong>{item.pointCost} 點</strong></Row>
-      <RedemptionLocations brand={item.brand} stores={item.stores} />
+      <Stack gap={4}>
+        <Row align="between">
+          <Badge>{redemptionKindLabels[item.kind]}</Badge>
+          <Points>{item.pointCost} 點</Points>
+        </Row>
+        {title}
+      </Stack>
+      <Row><TextLink to={`/brands/${encodeURIComponent(item.brand.id)}`}>{item.brand.name}</TextLink></Row>
+      <StoreLine stores={item.stores} to={`/rewards/${encodeURIComponent(item.id)}/stores`} />
     </>
   );
 }
 
-/** 首頁精選兌換項目：只顯示資訊，點標題到兌換確認頁 */
+/** 首頁精選兌換項目：點卡片到兌換確認頁 */
 export function RedemptionInfoCard({ item }: { item: RedemptionItem }) {
   return (
-    <Card>
+    <Card to={`/rewards/${encodeURIComponent(item.id)}`} label={item.title}>
       <Stack gap={8}>
-        <RedemptionSummary item={item} />
+        <RedemptionSummary item={item} title={<Heading level={3}>{item.title}</Heading>} />
       </Stack>
     </Card>
   );
@@ -57,7 +65,7 @@ export function RedemptionCard({ item, balance, quote }: {
   return (
     <Card testId={`redemption-${item.id}`}>
       <Stack gap={8}>
-        <RedemptionSummary item={item} />
+        <RedemptionSummary item={item} title={<Heading level={2}><TextLink to={`/rewards/${encodeURIComponent(item.id)}`}>{item.title}</TextLink></Heading>} />
         {!storageAvailable && <Alert tone="danger">此分頁無法保存兌換請求，請確認瀏覽器允許此分頁儲存資料。</Alert>}
         {error && <Alert tone="danger">{error}</Alert>}
         {receipt ? (
@@ -103,14 +111,18 @@ export function RedemptionCatalog() {
   return (
     <Stack gap={16}>
       <Heading level={1}>兌點商城</Heading>
-      {points.data && <PointsBalance balance={points.data.balance} />}
+      {!points.error && <PointsBalance balance={points.data?.balance} />}
       {points.error && <Alert tone="danger">{points.error}</Alert>}
       {catalog.error && <Alert tone="danger">{catalog.error}</Alert>}
-      {!catalog.data && !catalog.error && <Muted>載入中…</Muted>}
+      {!catalog.data && !catalog.error && <Loading />}
       {catalog.data?.items.length === 0 && <Muted>目前沒有可兌換的項目。</Muted>}
-      {catalog.data?.items.map((item) => (
-        <RedemptionCard key={item.id} item={item} balance={points.data?.balance} quote={quote} />
-      ))}
+      {catalog.data && catalog.data.items.length > 0 && (
+        <Grid>
+          {catalog.data.items.map((item) => (
+            <RedemptionCard key={item.id} item={item} balance={points.data?.balance} quote={quote} />
+          ))}
+        </Grid>
+      )}
     </Stack>
   );
 }

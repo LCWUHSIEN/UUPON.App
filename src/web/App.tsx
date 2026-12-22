@@ -16,6 +16,7 @@ import { RedemptionConfirm } from "./member/RedemptionConfirm";
 import { StorePage } from "./member/StorePage";
 import { StoreRedeem } from "./member/StoreRedeem";
 import { CompletedTasks } from "./member/CompletedTasks";
+import { RedemptionStoresPage, TaskStoresPage } from "./member/StoreListPage";
 import { TaskList } from "./member/TaskList";
 import { TaskDetail } from "./member/TaskDetail";
 import { TicketDetail, TicketsPage } from "./member/TicketsPage";
@@ -38,9 +39,11 @@ export function App() {
         <Route path="surveys" element={<TaskList key="survey" kind="survey" />} />
         <Route path="me" element={<MyPage />} />
         <Route path="tasks/completed" element={<CompletedTasks />} />
+        <Route path="tasks/:id/stores" element={<TaskStoresPage />} />
         <Route path="tasks/:id" element={<TaskDetail />} />
         <Route path="points" element={<PointsPage />} />
         <Route path="rewards" element={<RedemptionCatalog />} />
+        <Route path="rewards/:id/stores" element={<RedemptionStoresPage />} />
         <Route path="rewards/:id" element={<RedemptionConfirm />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="tickets" element={<TicketsPage />} />

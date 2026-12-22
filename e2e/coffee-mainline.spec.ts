@@ -47,10 +47,10 @@ const expectBalance = (page: Page, points: number) => expect(page.getByText(`點
 test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、兌券、從票券找門市、核銷、指定消費、摘要與管理端紀錄", async ({ page }) => {
   // 1. 草稿：示範資料的雲豆咖啡活動都還是草稿，會員端看不到（首頁只有其他品牌已發布的活動）
   await page.goto("/");
-  await expect(page.getByText("晴茶飲冬季新口味投票")).toBeVisible();
-  await expect(page.getByText("雲豆咖啡新品問卷")).toHaveCount(0);
+  await expect(page.getByText("晴茶飲冬季新口味")).toBeVisible();
+  await expect(page.getByText("雲豆咖啡新品")).toHaveCount(0);
   await page.goto("/admin");
-  await expect(page.getByRole("link", { name: "雲豆咖啡新品問卷" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "雲豆咖啡新品" })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-12/01-admin-drafts.png"), fullPage: true });
 
   // 點鑽人員在草稿加一題開放式題目，之後摘要才有文字可歸納
@@ -72,18 +72,19 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
 
   await page.goto("/");
   const featured = page.locator("section", { has: page.getByRole("heading", { name: "首頁精選" }) });
-  await expect(featured.getByText("雲豆咖啡新品問卷")).toBeVisible();
+  await expect(featured.getByText("雲豆咖啡新品")).toBeVisible();
   await expectBalance(page, 0);
   await page.screenshot({ path: evidence("mvp-12/03-member-home.png"), fullPage: true });
 
-  // 3. 任務推薦：選咖啡興趣後，咖啡問卷排在烘焙問卷前面
+  // 3. 任務推薦：選咖啡興趣後，推薦只列咖啡問卷
   await memberTab(page, "U 問卷").click();
   await page.getByRole("checkbox", { name: "咖啡", exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
   const recommended = page.getByTestId(/^recommendation-/);
-  await expect(recommended.first()).toContainText("符合你的興趣");
-  const order = await recommended.evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
-  expect(order.indexOf(`recommendation-${bakery}`)).toBeGreaterThan(order.indexOf(`recommendation-${survey}`));
+  // 推薦只列符合興趣的咖啡問卷，烘焙問卷改列在下方
+  await expect(page.getByTestId(`recommendation-${bakery}`)).toHaveCount(0);
+  await expect(recommended).toHaveCount(1);
+  await expect(page.getByTestId(`campaign-${bakery}`)).toBeVisible();
   const surveyCard = page.getByTestId(`recommendation-${survey}`);
   await expect(surveyCard).toContainText("資格：可參與");
   await expect(surveyCard).toContainText("條件：");
@@ -91,7 +92,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await page.screenshot({ path: evidence("mvp-12/04-recommendations.png"), fullPage: true });
 
   // 4. 問卷累點：完成問卷取得 50 點
-  await surveyCard.getByRole("link", { name: "查看任務" }).click();
+  await surveyCard.getByRole("link", { name: "品牌問卷：雲豆咖啡新品" }).click();
   await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
   await page.getByLabel(openQuestion).fill("楓糖口味有點太甜，希望可以選半糖。");
   await page.getByRole("button", { name: "提交問卷" }).click();
@@ -107,10 +108,11 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await expectBalance(page, 10);
   await page.screenshot({ path: evidence("mvp-12/06-redeemed.png"), fullPage: true });
 
-  // 6. 找門市：我的票券 → 適用門市 → 門市頁，看到營業狀態、地址與地圖導航
-  await memberTab(page, "我的").click();
+  // 6. 找門市：我的票券 → 票券 → 適用門市，看到營業狀態、地址與地圖導航
+  await memberTab(page, "個人").click();
   await page.getByRole("link", { name: "我的票券" }).click();
   await page.screenshot({ path: evidence("mvp-12/07-my-tickets.png"), fullPage: true });
+  await page.getByRole("link", { name: voucher }).click();
   await page.getByRole("link", { name: "雲豆咖啡 信義店" }).click();
   await expect(page.getByRole("heading", { name: "雲豆咖啡 信義店" })).toBeVisible();
   await expect(page.getByText("營業中")).toBeVisible();
@@ -119,7 +121,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await page.screenshot({ path: evidence("mvp-12/08-store-page.png"), fullPage: true });
 
   // 7. 模擬核銷：從票券前往門市核銷，在適用門市完成一次核銷
-  await memberTab(page, "我的").click();
+  await memberTab(page, "個人").click();
   await page.getByRole("link", { name: "我的票券" }).click();
   await page.getByRole("link", { name: voucher }).click();
   await expect(page.getByText("未使用", { exact: true })).toBeVisible();
@@ -133,7 +135,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
 
   // 8. 指定消費：模擬 POS 交易未達門檻不發點，合格交易發 30 點
   await memberTab(page, "活動").click();
-  await page.getByTestId(`recommendation-${purchase}`).getByRole("link", { name: "查看任務" }).click();
+  await page.getByTestId(`recommendation-${purchase}`).getByRole("link", { name: "指定消費：雲豆咖啡門市消費" }).click();
   const transactions = page.getByLabel("選擇交易");
   await transactions.selectOption(posUnderMinSpend);
   await page.getByRole("button", { name: "驗證消費" }).click();
