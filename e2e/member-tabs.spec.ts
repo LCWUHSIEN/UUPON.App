@@ -94,8 +94,10 @@ test("我的：可以到票券、點數紀錄、已完成的任務，並設定�
   await page.goto("/me");
   await page.getByRole("checkbox", { name: "飲料", exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
-  await expect(page.getByRole("button", { name: "儲存興趣" })).toBeEnabled();
+  const interests = page.getByRole("button", { name: "感興趣的類別：飲料" });
+  await expect(interests).toBeVisible();
   await page.reload();
+  await interests.click();
   await expect(page.getByRole("checkbox", { name: "飲料", exact: true })).toBeChecked();
   await page.goto("/surveys");
   await expect(page.getByTestId(/^recommendation-/).first()).toHaveAttribute("data-testid", `recommendation-${survey}`);

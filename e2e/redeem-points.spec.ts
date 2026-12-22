@@ -66,7 +66,7 @@ test("從 50 點問卷到兌換咖啡券、扣除紀錄與品牌門市", async (
   await expect(page.getByRole("link", { name: voucher })).toHaveCount(1);
   await page.goto("/points");
   await expect(page.getByText("點數餘額 10 點")).toBeVisible();
-  await expect(page.getByRole("row", { name: /燕麥拿鐵兌換券.*-40 點/ })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: /燕麥拿鐵兌換券.*-40 點/ })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-03/3-points-record.png"), fullPage: true });
   await page.goto("/admin/redemptions");
   await expect(page.getByRole("columnheader", { name: "票券編號" })).toBeVisible();

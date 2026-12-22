@@ -69,9 +69,9 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
 
   await page.getByRole("link", { name: "查看點數取得紀錄" }).click();
   await expect(page.getByText("點數餘額 40 點")).toBeVisible();
-  await expect(page.getByRole("row", { name: /咖啡新品.*\+50 點/ })).toHaveCount(1);
-  await expect(page.getByRole("row", { name: /拿鐵兌換券.*-40 點/ })).toHaveCount(1);
-  await expect(page.getByRole("row", { name: /門市消費.*\+30 點/ })).toHaveCount(1);
+  await expect(page.getByRole("listitem").filter({ hasText: /品牌問卷.*咖啡新品.*\+50 點/ })).toHaveCount(1);
+  await expect(page.getByRole("listitem").filter({ hasText: /拿鐵兌換券.*-40 點/ })).toHaveCount(1);
+  await expect(page.getByRole("listitem").filter({ hasText: /指定消費.*門市消費.*\+30 點/ })).toHaveCount(1);
   await page.screenshot({ path: evidence("mvp-11/3-member-points.png"), fullPage: true });
 
   const balanceResponse = await request.get("/api/member/points");
