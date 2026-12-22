@@ -49,6 +49,8 @@ import "@astryxdesign/core/astryx.css";
 import "./theme/uupon.css";
 import "./ui.css";
 import { uuponTheme } from "./theme/uupon";
+import logoUrl from "./brand/uupon-logo.png";
+import pointsIconUrl from "./brand/points-icon.png";
 
 /* 介面元件。頁面只使用這裡的元件；只有這個資料夾可以引用 @astryxdesign/*（ADR 0009）。 */
 
@@ -98,9 +100,14 @@ export function Text({ children, strong }: { children: ReactNode; strong?: boole
   return <AstryxText as="p" display="block" weight={strong ? "semibold" : undefined} className="ui-block-text">{children}</AstryxText>;
 }
 
-/** 點數數字，全站同一種寫法。紅字只放在白底或頁面底色上，放在頁首淡黃上對比不足。 */
+/** UUPON 商標。放在標題裡時，報讀器唸「UUPON」。 */
+export function Logo() {
+  return <img src={logoUrl} alt="UUPON" width={380} height={111} className="ui-logo" />;
+}
+
+/** 點數數字，全站同一種寫法，前面是點數圖示。紅字只放在白底或頁面底色上。 */
 export function Points({ children, size = "md" }: { children: ReactNode; size?: "md" | "lg" }) {
-  return <AstryxText size={size === "lg" ? "3xl" : "xl"} weight="bold" hasTabularNumbers className="ui-points">{children}</AstryxText>;
+  return <AstryxText size={size === "lg" ? "3xl" : "xl"} weight="bold" hasTabularNumbers className="ui-points"><img src={pointsIconUrl} alt="" className="ui-points-icon" />{children}</AstryxText>;
 }
 
 /** 一行放得下就顯示 children；放不下（會換行）時改顯示 fallback。寬度改變時重新判斷。 */
@@ -184,15 +191,43 @@ export function Muted({ children }: { children: ReactNode }) {
 }
 
 /** 卡片。有 to 時整張可點，label 是卡片標題，也是報讀器唸出的連結名稱；卡片裡的其他連結仍可單獨點。 */
-export function Card({ children, featured, subdued, testId, ...link }: {
+export function Card({ children, featured, balance, subdued, testId, ...link }: {
   children: ReactNode;
   featured?: boolean;
+  /** 點數餘額：淡金底，點數改用深色字 */
+  balance?: boolean;
   /** 弱化，用在已經結束、只供查閱的內容 */
   subdued?: boolean;
   testId?: string;
 } & ({ to: string; label: string } | { to?: undefined; label?: undefined })) {
-  const props = { className: featured ? "ui-card--featured" : undefined, "data-testid": testId, padding: 4, variant: subdued ? "muted" : "default", children } as const;
+  const props = { className: featured ? "ui-card--featured" : balance ? "ui-card--balance" : undefined, "data-testid": testId, padding: 4, variant: subdued ? "muted" : "default", children } as const;
   return link.to === undefined ? <AstryxCard {...props} /> : <ClickableCard href={link.to} label={link.label} {...props} />;
+}
+
+/**
+ * 有商品圖的可點卡片。直版（639px 以下）圖片在右側往左淡出，文字留在左邊的白底上；寬版圖片在上、文字在下。
+ * 圖片只是裝飾，報讀器不唸；沒有圖片時就是一般卡片。
+ */
+export function PhotoCard({ image, badge, corner, children, featured, testId, to, label }: {
+  image?: string;
+  /** 卡片左上角 */
+  badge: ReactNode;
+  /** 卡片右上角，直版時疊在圖片上，有白底 */
+  corner: ReactNode;
+  children: ReactNode;
+  featured?: boolean;
+  testId?: string;
+  to: string;
+  label: string;
+}) {
+  return (
+    <ClickableCard href={to} label={label} data-testid={testId} padding={4}
+      className={["ui-photo-card", image && "ui-photo-card--image", featured && "ui-card--featured"].filter(Boolean).join(" ")}>
+      {image && <img src={image} alt="" loading="lazy" width={960} height={600} className="ui-photo" />}
+      <div className="ui-photo-head">{badge}<div className="ui-photo-corner">{corner}</div></div>
+      <div className="ui-photo-body">{children}</div>
+    </ClickableCard>
+  );
 }
 
 /* 按鈕與連結 */
@@ -336,8 +371,8 @@ export function Checkbox({ label, checked, onChange }: { label: string; checked:
 
 /* 標籤與訊息 */
 
-export type Tone = "neutral" | "ok" | "warn" | "danger" | "primary" | "info";
-const badgeVariants = { neutral: "neutral", ok: "success", warn: "warning", danger: "error", primary: "orange", info: "blue" } as const;
+export type Tone = "neutral" | "ok" | "warn" | "danger" | "primary" | "gold" | "info";
+const badgeVariants = { neutral: "neutral", ok: "success", warn: "warning", danger: "error", primary: "red", gold: "yellow", info: "blue" } as const;
 
 /** 標籤維持內容寬度、不折行；一整句的說明（例如模擬 AI 標示）才允許換行，窄螢幕不會被切掉。 */
 export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
@@ -462,7 +497,7 @@ export function AdminFrame({ brand, navLabel, links, exit, controlsLabel, contro
   const [menuId, controlsId] = [useId(), useId()];
   const closeMenu = () => setOpen((o) => ({ ...o, menu: false }));
   return (
-    <>
+    <div className="ui-admin">
       <header className="ui-admin-bar">
         <strong>{brand}</strong>
         <CollapseToggle label="選單" controls={menuId} isOpen={open.menu} onToggle={() => setOpen((o) => ({ ...o, menu: !o.menu }))} />
@@ -480,7 +515,7 @@ export function AdminFrame({ brand, navLabel, links, exit, controlsLabel, contro
         <div id={controlsId} className="ui-controls-items ui-collapsible" data-open={open.controls}>{controls}</div>
       </section>
       <main className="ui-wide">{children}</main>
-    </>
+    </div>
   );
 }
 
