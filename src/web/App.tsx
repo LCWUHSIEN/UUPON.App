@@ -1,10 +1,5 @@
+import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
-import { AdminLayout } from "./admin/AdminLayout";
-import { CampaignEditor } from "./admin/CampaignEditor";
-import { CampaignGenerator } from "./admin/CampaignGenerator";
-import { CampaignList } from "./admin/CampaignList";
-import { CatalogPage } from "./admin/CatalogPage";
-import { RedemptionsPage } from "./admin/RedemptionsPage";
 import { BrandDirectory } from "./member/BrandDirectory";
 import { BrandPage } from "./member/BrandPage";
 import { MemberHome } from "./member/MemberHome";
@@ -21,18 +16,14 @@ import { TaskList } from "./member/TaskList";
 import { TaskDetail } from "./member/TaskDetail";
 import { TicketDetail, TicketsPage } from "./member/TicketsPage";
 import { SearchPage } from "./member/SearchPage";
+import { Loading } from "./ui";
+
+const AdminApp = lazy(() => import("./admin/AdminApp"));
 
 export function App() {
   return (
     <Routes>
-      <Route path="/admin" element={<AdminLayout />}>
-        <Route index element={<CampaignList />} />
-        <Route path="campaigns/generate" element={<CampaignGenerator />} />
-        <Route path="campaigns/new" element={<CampaignEditor />} />
-        <Route path="campaigns/:id" element={<CampaignEditor />} />
-        <Route path="catalog" element={<CatalogPage />} />
-        <Route path="redemptions" element={<RedemptionsPage />} />
-      </Route>
+      <Route path="/admin/*" element={<Suspense fallback={<Loading />}><AdminApp /></Suspense>} />
       <Route element={<MemberLayout />}>
         <Route index element={<MemberHome />} />
         <Route path="tasks" element={<TaskList key="activity" kind="activity" />} />

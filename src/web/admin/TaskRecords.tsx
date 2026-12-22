@@ -18,7 +18,7 @@ export function TaskRecords({ campaignId, isPurchase }: { campaignId: string; is
             {verifications.map(({ id, at, memberId, result, reason }) => (
               <TableRow key={id}>
                 <TableCell>{id}</TableCell>
-                <TableCell>{at.replace("T", " ")}</TableCell>
+                <TableCell nowrap>{at.replace("T", " ")}</TableCell>
                 <TableCell>{memberId}</TableCell>
                 <TableCell>{result === "passed" ? "通過" : "未通過"}</TableCell>
                 <TableCell>{reason ? taskDecisionLabels[reason] : "—"}</TableCell>
@@ -33,7 +33,7 @@ export function TaskRecords({ campaignId, isPurchase }: { campaignId: string; is
           <Table head={["時間", "模擬會員", "點數", "驗證編號"]}>
             {grants.map(({ id, at, memberId, delta, verificationId }) => (
               <TableRow key={id}>
-                <TableCell>{at.replace("T", " ")}</TableCell>
+                <TableCell nowrap>{at.replace("T", " ")}</TableCell>
                 <TableCell>{memberId}</TableCell>
                 <TableCell>+{delta} 點</TableCell>
                 <TableCell>{verificationId ?? "—"}</TableCell>

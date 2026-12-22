@@ -74,6 +74,11 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 
 /* 每欄保留最小寬度：窄螢幕時由表格左右捲動，不把內容擠成一字一行 */
 .ui-table :is(th, td) { min-width: 6rem; }
+.ui-table th { white-space: normal; }
+.ui-table .ui-cell-wide { min-width: 9rem; }
+.ui-table--numbered :is(th, td):first-child { min-width: 3.5rem; }
+.ui-table--pin-last :is(th, td):last-child { position: sticky; inset-inline-end: 0; min-width: 0; background: var(--color-background-body); }
+.ui-nowrap { white-space: nowrap; }
 
 /* 上下相鄰的勾選框要留間隔 */
 .ui-checkbox { padding-block: var(--spacing-1); }
@@ -171,7 +176,7 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bo
 @media (width >= 768px) { .ui-field-row { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); } }
 
 /* 儲存列固定在畫面底部；用鍵盤移到欄位時，欄位不會被它遮住 */
-.ui-save-bar { position: sticky; z-index: 5; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-3);
+.ui-save-bar { position: sticky; z-index: 5; bottom: 0; max-height: 60dvh; overflow-y: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-3);
   padding-block: var(--spacing-3) calc(var(--spacing-3) + env(safe-area-inset-bottom));
   background: var(--color-background-body); border-top: var(--border-width) solid var(--color-border); }
 html:has(.ui-save-bar) { scroll-padding-block-end: calc(6rem + env(safe-area-inset-bottom)); }
