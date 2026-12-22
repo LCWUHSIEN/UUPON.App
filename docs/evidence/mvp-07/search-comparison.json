@@ -1,7 +1,7 @@
 {
   "ai": {
-    "provider": "mock",
-    "simulated": true
+    "provider": "gemini:gemini-3.1-flash-lite",
+    "simulated": false
   },
   "names": {
     "items": {
@@ -143,7 +143,7 @@
         },
         "score": "pass",
         "intent": {
-          "category": null,
+          "category": "咖啡",
           "keywords": [
             "拿鐵"
           ]
@@ -191,7 +191,7 @@
         },
         "score": "pass",
         "intent": {
-          "category": null,
+          "category": "咖啡",
           "keywords": [
             "拿鐵"
           ]
@@ -245,7 +245,7 @@
         },
         "score": "fail",
         "intent": {
-          "category": null,
+          "category": "咖啡",
           "keywords": [
             "拿鐵"
           ]
@@ -299,7 +299,7 @@
         },
         "score": "pass",
         "intent": {
-          "category": null,
+          "category": "咖啡",
           "keywords": [
             "拿鐵"
           ]
@@ -371,10 +371,9 @@
         },
         "score": "pass",
         "intent": {
-          "category": null,
+          "category": "咖啡",
           "keywords": [
-            "拿鐵",
-            "燕麥"
+            "燕麥拿鐵"
           ]
         }
       }
@@ -696,12 +695,28 @@
       },
       "ai": {
         "outcome": {
-          "kind": "not-understood"
+          "kind": "results",
+          "results": [
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-xinyi",
+              "status": "now-available",
+              "pointsShort": 0
+            },
+            {
+              "itemId": "redemption-cloudbean-latte",
+              "storeId": "store-cloudbean-daan",
+              "status": "now-available",
+              "pointsShort": 0
+            }
+          ]
         },
-        "score": "not-understood",
+        "score": "pass",
         "intent": {
-          "category": null,
-          "keywords": []
+          "category": "咖啡",
+          "keywords": [
+            "拿鐵"
+          ]
         }
       }
     },
@@ -733,7 +748,9 @@
         "score": "pass",
         "intent": {
           "category": "烘焙甜點",
-          "keywords": []
+          "keywords": [
+            "麵包"
+          ]
         }
       }
     },
@@ -766,7 +783,7 @@
         "intent": {
           "category": "烘焙甜點",
           "keywords": [
-            "酸種"
+            "酸種麵包"
           ]
         }
       }
@@ -793,12 +810,15 @@
       },
       "ai": {
         "outcome": {
-          "kind": "not-understood"
+          "kind": "results",
+          "results": []
         },
-        "score": "not-understood",
+        "score": "pass",
         "intent": {
-          "category": null,
-          "keywords": []
+          "category": "餐飲",
+          "keywords": [
+            "壽司"
+          ]
         }
       }
     },
@@ -829,7 +849,7 @@
         },
         "score": "pass",
         "intent": {
-          "category": null,
+          "category": "咖啡",
           "keywords": [
             "拿鐵"
           ]
@@ -864,7 +884,9 @@
         "score": "pass",
         "intent": {
           "category": "飲料",
-          "keywords": []
+          "keywords": [
+            "珍珠奶茶"
+          ]
         }
       }
     },
@@ -895,7 +917,7 @@
         },
         "score": "pass",
         "intent": {
-          "category": null,
+          "category": "咖啡",
           "keywords": [
             "拿鐵"
           ]
@@ -936,7 +958,7 @@
         },
         "score": "pass",
         "intent": {
-          "category": null,
+          "category": "咖啡",
           "keywords": [
             "拿鐵"
           ]
@@ -977,7 +999,7 @@
         },
         "score": "pass",
         "intent": {
-          "category": null,
+          "category": "咖啡",
           "keywords": [
             "單品豆"
           ]
@@ -1001,13 +1023,13 @@
     "ai": {
       "answer": {
         "total": 12,
-        "pass": 10
+        "pass": 11
       },
       "none": {
         "total": 8,
-        "pass": 7
+        "pass": 8
       },
-      "notUnderstood": 2,
+      "notUnderstood": 0,
       "aiFailed": 0
     }
   }

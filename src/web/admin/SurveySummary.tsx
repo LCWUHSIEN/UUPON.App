@@ -43,9 +43,11 @@ export function SurveySummary({ campaignId }: { campaignId: string }) {
           {!summary.data && !summary.error && <Muted>產生摘要中…</Muted>}
           {summary.data && (
             <>
-              {summary.data.ai.simulated && (
-                <Alert tone="warn">目前為模擬 AI（關鍵字對照），只驗證操作流程，不代表真實模型的成效。請逐項開啟原文覆核。</Alert>
-              )}
+              <Alert tone="warn">
+                {summary.data.ai.simulated
+                  ? "目前為模擬 AI（關鍵字對照），只驗證操作流程，不代表真實模型的成效。請逐項開啟原文覆核。"
+                  : "由 AI 產生，請確認內容。請逐項開啟原文覆核。"}
+              </Alert>
               <Muted>共 {summary.data.responseCount} 則去識別化回覆。選擇題的統計由平台計算，重點由 AI 歸納。</Muted>
               {summary.data.choices.map(({ question, counts }) => (
                 <Table key={question} head={[question, "回答數"]}>

@@ -11,7 +11,8 @@ export default defineConfig({
     {
       // 環境變數用 env 傳，不寫在指令前面（那種寫法 Windows 不支援）
       command: "npx tsx src/server/seed-cli.ts && npx tsx src/server/main.ts",
-      env: { UUPON_DB: "data/e2e.db", PORT: String(API_PORT) },
+      // UUPON_AI 固定為模擬 AI：.env 不會覆寫已設定的變數，所以本機設了 Gemini 也不會在測試中呼叫真實模型（ADR 0008）
+      env: { UUPON_DB: "data/e2e.db", PORT: String(API_PORT), UUPON_AI: "mock" },
       url: `http://localhost:${API_PORT}/api/settings`,
       reuseExistingServer: false,
     },

@@ -118,8 +118,12 @@ export function SearchPage() {
         onChange={switchMode}
         items={[{ value: "ai", label: "AI 搜尋" }, { value: "keyword", label: "關鍵字" }]}
       />
-      {mode === "ai" && options.data?.ai.simulated && (
-        <Alert tone="warn">目前為模擬 AI（規則對照），只驗證操作流程，不代表真實模型的成效。</Alert>
+      {mode === "ai" && options.data && (
+        <Alert tone="warn">
+          {options.data.ai.simulated
+            ? "目前為模擬 AI（規則對照），只驗證操作流程，不代表真實模型的成效。"
+            : "由 AI 產生，請確認內容。AI 只負責理解問句，能不能折抵由平台規則判定。"}
+        </Alert>
       )}
       <form onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <Stack>

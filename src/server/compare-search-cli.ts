@@ -1,8 +1,12 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { aiProvidersFromEnv, comparisonDelayMs, loadLocalEnv } from "./ai/select";
 import { renderComparisonReport, runSearchComparison } from "./comparison";
 
+loadLocalEnv();
 const dir = "docs/evidence/mvp-07";
-const report = await runSearchComparison();
+const { searchIntent } = aiProvidersFromEnv(process.env);
+const delayMs = searchIntent ? comparisonDelayMs(process.env.UUPON_AI_DELAY_MS) : 0;
+const report = await runSearchComparison({ searchIntent, delayMs });
 mkdirSync(dir, { recursive: true });
 writeFileSync(`${dir}/search-comparison.md`, renderComparisonReport(report));
 writeFileSync(`${dir}/search-comparison.json`, `${JSON.stringify(report, null, 2)}\n`);

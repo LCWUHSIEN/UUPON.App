@@ -6,7 +6,11 @@ import { join } from "node:path";
 const migrationFiles = readdirSync(new URL("./migrations", import.meta.url)).filter((f) => f.endsWith(".sql")).sort();
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { createApp } from "./app";
+import { geminiJsonModel, geminiProviders, isQuotaExceeded, jsonSchemaFor, type JsonModel } from "./ai/gemini";
+import { aiProvidersFromEnv, comparisonDelayMs } from "./ai/select";
+import { searchIntentSchema, surveySummarySchema, taskRankingSchema } from "../shared/schemas";
 import { migrateDatabase, openDatabase, type Db } from "./db";
 import { comparisonQuestions, renderComparisonReport, runSearchComparison } from "./comparison";
 import { seedDemo } from "./seed";
@@ -1830,5 +1834,124 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
 
   it("選項 API 標明模擬 AI", async () => {
     expect((await call("GET", "/api/admin/campaign-draft/options")).body).toEqual({ ai: { provider: "mock", simulated: true } });
+  });
+});
+
+describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", () => {
+  type Request = Parameters<JsonModel["generate"]>[0];
+  const fakeModel = (reply: (request: Request) => unknown) => {
+    const requests: Request[] = [];
+    const model: JsonModel = { async generate(request) { requests.push(request); return reply(request); } };
+    return { model, requests };
+  };
+  const models = { fast: "fast-model", smart: "smart-model" };
+  const askAi = () => call("GET", `/api/member/search/ai?question=${encodeURIComponent("附近哪裡可以折抵咖啡？")}&location=xinyi&radius=3`);
+
+  it("AI 搜尋把問句與類別交給快速模型，回傳的條件照樣由規則判定，並標明不是模擬 AI", async () => {
+    const { model, requests } = fakeModel(() => ({ category: "咖啡", keywords: [] }));
+    app = createApp(db, undefined, geminiProviders(model, models));
+    const res = await askAi();
+    expect(res.status).toBe(200);
+    expect(res.body.ai).toMatchObject({ provider: "gemini:fast-model", simulated: false, intent: { category: "咖啡", keywords: [] } });
+    expect(requests[0]).toMatchObject({ model: "fast-model", input: { question: "附近哪裡可以折抵咖啡？" } });
+    expect((requests[0].input as { categories: string[] }).categories).toContain("咖啡");
+  });
+
+  it("模型丟出錯誤（例如額度用完的 429）時視為 AI 失敗，回 503", async () => {
+    const { model } = fakeModel(() => { throw Object.assign(new Error("RESOURCE_EXHAUSTED"), { status: 429 }); });
+    app = createApp(db, undefined, geminiProviders(model, models));
+    const res = await askAi();
+    expect(res.status).toBe(503);
+    expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
+  });
+
+  it("活動草稿交給較強的模型；模板欄位由模板決定，不由模型產生", async () => {
+    const { model, requests } = fakeModel(() => ({
+      name: "雲豆冬季新品問卷", copy: "填問卷送 50 點", storeIds: ["store-cloudbean-xinyi"], reward: 50, quota: 100, placement: "home-featured",
+    }));
+    app = createApp(db, undefined, geminiProviders(model, models));
+    const res = await call("POST", "/api/admin/campaign-draft", {
+      actor: "小美", brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品",
+      startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false, role: "reviewer",
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.ai).toEqual({ provider: "gemini:smart-model", simulated: false });
+    expect(res.body.campaign).toMatchObject({ name: "雲豆冬季新品問卷", storeIds: ["store-cloudbean-xinyi"], placement: "home-featured" });
+    expect(requests[0].model).toBe("smart-model");
+    expect(Object.keys(z.toJSONSchema(requests[0].schema).properties as object)).not.toContain("templateFields");
+  });
+
+  it("任務推薦與問卷摘要也接 Gemini：排序用快速模型，摘要用較強的模型，輸出照樣由規則檢查", async () => {
+    const { model, requests } = fakeModel(({ schema }) => (schema === taskRankingSchema ? ["not-a-task"] : { points: [] }));
+    const providers = geminiProviders(model, models);
+    expect(providers.taskRanking).toMatchObject({ name: "gemini:fast-model", simulated: false });
+    expect(providers.surveySummary).toMatchObject({ name: "gemini:smart-model", simulated: false });
+    await providers.taskRanking.rank({ interests: [], tasks: [] });
+    await providers.surveySummary.summarize({ questions: [] });
+    expect(requests.map((r) => r.model)).toEqual(["fast-model", "smart-model"]);
+  });
+
+  it("環境變數選擇供應商：沒設定用模擬 AI；gemini 需要金鑰與兩個模型名稱", () => {
+    expect(aiProvidersFromEnv({})).toEqual({});
+    expect(aiProvidersFromEnv({ UUPON_AI: "mock" })).toEqual({});
+    const gemini = { UUPON_AI: "gemini", GEMINI_API_KEY: "test-key", UUPON_AI_MODEL_FAST: "lite", UUPON_AI_MODEL_SMART: "flash" };
+    expect(() => aiProvidersFromEnv({ ...gemini, GEMINI_API_KEY: "" })).toThrow("GEMINI_API_KEY");
+    expect(() => aiProvidersFromEnv({ ...gemini, UUPON_AI_MODEL_SMART: undefined })).toThrow("UUPON_AI_MODEL_SMART");
+    expect(() => aiProvidersFromEnv({ ...gemini, UUPON_AI: "openai" })).toThrow("mock 或 gemini");
+    const keys: string[] = [];
+    const options = aiProvidersFromEnv(gemini, (key) => { keys.push(key); return fakeModel(() => null).model; });
+    expect(keys).toEqual(["test-key"]);
+    expect(options.searchIntent).toMatchObject({ name: "gemini:lite", simulated: false });
+    expect(options.surveySummary).toMatchObject({ name: "gemini:flash", simulated: false });
+  });
+
+  it("交給 Gemini 的輸出格式不含長度與數量上限（太複雜會被拒絕），上限仍由 Zod 檢查", () => {
+    const sent = JSON.stringify(jsonSchemaFor(surveySummarySchema));
+    for (const key of ["maxLength", "minLength", "maxItems", "minItems", "$schema"]) expect(sent).not.toContain(key);
+    expect(sent).toContain('"responseIds"');
+    expect(surveySummarySchema.safeParse({ points: [{ title: "x".repeat(61), responseIds: [] }] }).success).toBe(false);
+  });
+
+  it("搜尋比較的間隔：沒設定用 5 秒，不是正整數時不接受", () => {
+    expect(comparisonDelayMs(undefined)).toBe(5000);
+    expect(comparisonDelayMs("2000")).toBe(2000);
+    expect(() => comparisonDelayMs("abc")).toThrow("UUPON_AI_DELAY_MS");
+    expect(() => comparisonDelayMs("-1")).toThrow("UUPON_AI_DELAY_MS");
+  });
+});
+
+describe("Gemini 連線設定（ADR 0008，以假的 fetch 走過官方 SDK，不連網）", () => {
+  const reply = (status: number, body: unknown) =>
+    Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+  const answer = (text: string) => ({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }] });
+  const hang = (init?: RequestInit) => new Promise<Response>((_, reject) =>
+    init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+  const run = async (behavior: (init?: RequestInit) => Promise<Response>) => {
+    let calls = 0;
+    const model = geminiJsonModel("test-key", { timeoutMs: 50, fetch: (_url, init) => { calls++; return behavior(init); } });
+    const result: { value?: unknown; error?: unknown } = await model.generate({ model: "m", instruction: "i", input: {}, schema: searchIntentSchema })
+      .then((value) => ({ value }), (error: unknown) => ({ error }));
+    return { calls, ...result };
+  };
+
+  it("回傳的 JSON 文字解析後交給呼叫端", async () => {
+    expect(await run(() => reply(200, answer('{"category":null,"keywords":[]}')))).toEqual({ calls: 1, value: { category: null, keywords: [] } });
+  });
+
+  it("逾時重試 1 次後放棄", async () => {
+    const { calls, error } = await run(hang);
+    expect(calls).toBe(2);
+    expect(error).toBeDefined();
+  }, 10_000);
+
+  it("額度用完（429）不重試，判斷為額度用完", async () => {
+    const { calls, error } = await run(() => reply(429, { error: { code: 429, message: "quota", status: "RESOURCE_EXHAUSTED" } }));
+    expect(calls).toBe(1);
+    expect(isQuotaExceeded(error)).toBe(true);
+  });
+
+  it("模型沒有回傳內容（例如拒絕回答）或回傳不是 JSON 時視為失敗", async () => {
+    expect((await run(() => reply(200, { candidates: [{ finishReason: "SAFETY" }] }))).error).toBeDefined();
+    expect((await run(() => reply(200, answer("抱歉，我無法回答")))).error).toBeDefined();
   });
 });
