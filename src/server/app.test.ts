@@ -1392,6 +1392,20 @@ describe("搜尋比較（#7）", () => {
     expect(report.summary.keyword.answer.total + report.summary.keyword.none.total).toBe(20);
   });
 
+  it("示範資料與已提交的驗收報告一致：關鍵字搜尋逐題結果相同，模擬 AI 成績不變", async () => {
+    // 改示範資料（例如新增門市或兌換項目）可能讓題庫的人工標註失效，這裡讓 CI 直接擋下
+    const committed = JSON.parse(readFileSync(new URL("../../docs/evidence/mvp-07/search-comparison.json", import.meta.url), "utf8")) as {
+      rows: { question: { id: string }; keyword: { score: string } }[];
+    };
+    const report = await runSearchComparison();
+    const keywordScores = (rows: { question: { id: string }; keyword: { score: string } }[]) =>
+      Object.fromEntries(rows.map((r) => [r.question.id, r.keyword.score]));
+    expect(keywordScores(report.rows)).toEqual(keywordScores(committed.rows));
+    // 模擬 AI 的成績寫在 docs/delivery.md；改了就要一併更新文件
+    expect(report.summary.ai.answer).toEqual({ total: 12, pass: 10 });
+    expect(report.summary.ai.none).toEqual({ total: 8, pass: 7 });
+  });
+
   it("報告標明模擬 AI 的驗證範圍，列出兩組的題數與逐題結果", async () => {
     const markdown = renderComparisonReport(await runSearchComparison());
     expect(markdown).toContain("本次 AI 搜尋使用模擬 AI");

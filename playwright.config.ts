@@ -17,7 +17,8 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: `npx vite --port ${WEB_PORT} --strictPort`,
+      // --bypass-lock：開發伺服器（npm run dev）開著時，Vite 預設拒絕同一專案再啟動一個；測試用不同的埠，不會互相影響
+      command: `npx vite --port ${WEB_PORT} --strictPort --bypass-lock`,
       env: { API_PORT: String(API_PORT) },
       url: `http://127.0.0.1:${WEB_PORT}`,
       reuseExistingServer: false,
