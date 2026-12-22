@@ -36,20 +36,20 @@ for (const [width, tall] of [[320, 700], [390, 844], [640, 900], [767, 900], [76
     const collapsed = width < 768;
     const menu = page.getByRole("button", { name: "選單" });
     const toggle = page.getByRole("button", { name: /^展示控制/ });
-    const role = controls(page).getByLabel("角色", { exact: true });
+    const operator = controls(page).getByLabel("操作者", { exact: true });
     const catalog = nav(page).getByRole("link", { name: "品牌與門市" });
     if (collapsed) {
       await expect(catalog).toBeHidden();
-      await expect(role).toBeHidden();
-      await expect(toggle).toContainText("點鑽人員");
+      await expect(operator).toBeHidden();
+      await expect(toggle).toContainText("小美");
       await toggle.press("Enter");
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
     } else {
       await expect(menu).toBeHidden();
       await expect(toggle).toBeHidden();
     }
-    await role.selectOption({ label: "審核者" });
-    for (const name of ["操作者", "展示時間"]) await expect(controls(page).getByLabel(name, { exact: true })).toBeVisible();
+    await operator.fill("阿明");
+    await expect(controls(page).getByLabel("展示時間", { exact: true })).toBeVisible();
     await expect(controls(page).getByRole("checkbox", { name: "模擬 AI 失敗" })).toBeVisible();
     if (collapsed) await menu.click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);

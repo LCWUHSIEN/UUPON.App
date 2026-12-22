@@ -5,11 +5,9 @@ import {
   actionLabels,
   actionsRequiringReason,
   availableActions,
-  canEditAs,
+  canEdit,
   hasBeenPublished,
-  statusLabels,
   type CampaignAction,
-  type Role,
 } from "../../shared/lifecycle";
 import { getTaskTemplate, type TemplateField } from "../../shared/templates";
 import { api, ApiError, type Brand, type CampaignDetail, type Store, type TemplateInfo } from "../api";
@@ -99,29 +97,22 @@ function TemplateFieldInput({ field, fields, onChange }: {
   );
 }
 
-/** 側欄的一句話：現在該由誰做什麼。可做的動作只看 availableActions。 */
-function nextStep({ campaign, violations }: CampaignDetail, actions: CampaignAction[]): string {
+/** 側欄的一句話：現在該做什麼。可做的動作只看 availableActions。 */
+function nextStep({ campaign, violations, log }: CampaignDetail, actions: CampaignAction[]): string {
   const passed = violations.length === 0;
-  if (actions.includes("approve-and-publish")) {
-    return passed ? "可以核准並發布，或退回給點鑽人員修改。" : "未通過審核規則時不能核准並發布。請修改內容，或退回給點鑽人員。";
+  if (campaign.status === "pending") {
+    const source = log.some((l) => l.action === "ai-draft") ? "這是 AI 產生的活動，" : "";
+    return source + (passed ? "請審核內容，再核准並發布或退回。" : "還有規則未通過。請修改內容，或退回成草稿。");
   }
-  if (actions.includes("submit")) {
-    return passed ? "可以送審，由審核者核准並發布。" : "請先修正未通過的規則。規則全部通過，審核者才能核准並發布。";
+  if (actions.includes("approve-and-publish")) {
+    return passed ? "已通過所有檢查，可以核准並發布。" : "請先修正未通過的規則，規則全部通過才能核准並發布。";
   }
   switch (campaign.displayStatus) {
-    case "draft": return "等待點鑽人員送審。";
-    case "pending": return "等待審核者核准並發布，或退回修改。";
     case "published": return "會員看得到這個活動。";
     case "published-not-started": return `會員從 ${campaign.startDate} 起看得到這個活動。`;
     default: return `活動${statusLabel(campaign.displayStatus)}，會員看不到。`;
   }
 }
-
-/** 為什麼不能修改：換成審核者就能改，或這個狀態誰都不能改。 */
-const readOnlyReason = ({ status, displayStatus }: CampaignDetail["campaign"], role: Role) =>
-  canEditAs(status, "reviewer") && !canEditAs(status, role)
-    ? `${statusLabels[status]}的活動只有審核者能修改。`
-    : `${statusLabel(displayStatus)}的活動不能修改。`;
 
 const none = "未填寫";
 const templateValue = (value: unknown): ReactNode => {
@@ -227,9 +218,7 @@ export function CampaignEditor() {
   }, [id]);
 
   const status = detail?.campaign.status ?? "draft";
-  const editable = canEditAs(status, op.role);
-  /** 換成不能修改的角色時，畫面顯示已儲存的內容，沒儲存的修改不擋操作 */
-  const unsaved = dirty && editable;
+  const editable = canEdit(status);
   const update = (patch: Partial<CampaignDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
     setDirty(true);
@@ -285,8 +274,8 @@ export function CampaignEditor() {
   const { brands, stores, templates, placements } = refs.data;
   const brandStores = stores.filter((s) => s.brandId === draft.brandId);
   const template = templates.find((t) => t.id === draft.templateId);
-  const actions = detail ? availableActions(status, op.role) : [];
-  // 切換角色後若已不能做這個動作，就收起原因欄位
+  const actions = detail ? availableActions(status) : [];
+  // 狀態改變後若已不能做這個動作，就收起原因欄位
   const reasonAction = pendingReasonAction && actions.includes(pendingReasonAction) ? pendingReasonAction : null;
   const savedTemplate = detail ? getTaskTemplate(detail.campaign.templateId) : undefined;
   const showParticipation = detail !== null && hasBeenPublished(detail.campaign.status);
@@ -321,14 +310,14 @@ export function CampaignEditor() {
         {actions.length > 0 && (
           <>
             <Heading level={2}>操作（{op.name}）</Heading>
-            {unsaved && <Muted>請先儲存修改，再進行操作。</Muted>}
+            {dirty && <Muted>請先儲存修改，再進行操作。</Muted>}
             {reasonAction ? (
               <Stack>
                 <Field label={`${actionLabels[reasonAction]}原因`}>
                   <Input value={reason} autoFocus onChange={(e) => setReason(e.target.value)} />
                 </Field>
                 <Row>
-                  <Button variant={actionVariant[reasonAction]} disabled={unsaved || reason.trim() === ""}
+                  <Button variant={actionVariant[reasonAction]} disabled={dirty || reason.trim() === ""}
                     onClick={() => run(reasonAction)}>
                     確認{actionLabels[reasonAction]}
                   </Button>
@@ -338,7 +327,7 @@ export function CampaignEditor() {
             ) : (
               <Row>
                 {actions.map((a) => (
-                  <Button key={a} variant={actionVariant[a]} disabled={unsaved}
+                  <Button key={a} variant={actionVariant[a]} disabled={dirty}
                     onClick={() => (actionsRequiringReason.includes(a) ? setPendingReasonAction(a) : run(a))}>
                     {actionLabels[a]}
                   </Button>
@@ -358,7 +347,7 @@ export function CampaignEditor() {
         <Stack gap={16}>
           {detail && !editable ? (
             <>
-              <Alert tone="info">{readOnlyReason(detail.campaign, op.role)}</Alert>
+              <Alert tone="info">{`${statusLabel(detail.campaign.displayStatus)}的活動不能修改。`}</Alert>
               <CampaignFacts draft={toDraft(detail.campaign)} refs={refs.data} />
             </>
           ) : (

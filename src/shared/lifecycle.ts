@@ -4,11 +4,6 @@ export type DisplayStatus = StoredStatus | "published-not-started" | "ended";
 export const campaignActions = ["submit", "approve-and-publish", "return", "cancel", "take-down"] as const;
 export type CampaignAction = (typeof campaignActions)[number];
 
-/** 點鑽管理端的角色。首版不做登入，角色只決定畫面上可做的事。 */
-export type Role = "staff" | "reviewer";
-export const roleLabels: Record<Role, string> = { staff: "點鑽人員", reviewer: "審核者" };
-export const isRole = (v: unknown): v is Role => v === "staff" || v === "reviewer";
-
 export const statusLabels: Record<DisplayStatus, string> = {
   draft: "草稿",
   pending: "待審核",
@@ -29,7 +24,7 @@ export const actionLabels: Record<CampaignAction, string> = {
 
 const transitions: Record<CampaignAction, Partial<Record<StoredStatus, StoredStatus>>> = {
   submit: { draft: "pending" },
-  "approve-and-publish": { pending: "published" },
+  "approve-and-publish": { draft: "published", pending: "published" },
   return: { pending: "draft" },
   cancel: { draft: "cancelled", pending: "cancelled" },
   "take-down": { published: "taken-down" },
@@ -55,24 +50,12 @@ export function canEdit(status: StoredStatus): boolean {
   return status === "draft" || status === "pending";
 }
 
-/** 草稿由點鑽人員或審核者修改；待審核只有審核者能修改。 */
-export function canEditAs(status: StoredStatus, role: Role): boolean {
-  return status === "draft" || (status === "pending" && role === "reviewer");
-}
+/** 點鑽人員按得到的動作。送審由系統執行：AI 產生的活動直接交給點鑽人員審核，手動建立的不必送審（ADR 0011）。 */
+const operatorActions: CampaignAction[] = ["approve-and-publish", "return", "cancel", "take-down"];
 
-const roleActions: Record<Role, CampaignAction[]> = {
-  staff: ["submit", "cancel", "take-down"],
-  reviewer: ["approve-and-publish", "return", "cancel", "take-down"],
-};
-
-/** 自動發布等同由系統代為核准並發布，只有能核准並發布的角色可以要求。 */
-export function canRequestAutoPublish(role: Role): boolean {
-  return roleActions[role].includes("approve-and-publish");
-}
-
-/** 角色在目前狀態可以執行的動作 */
-export function availableActions(status: StoredStatus, role: Role): CampaignAction[] {
-  return roleActions[role].filter((a) => applyAction(status, a).ok);
+/** 點鑽人員在目前狀態可以執行的動作 */
+export function availableActions(status: StoredStatus): CampaignAction[] {
+  return operatorActions.filter((a) => applyAction(status, a).ok);
 }
 
 interface Timed {

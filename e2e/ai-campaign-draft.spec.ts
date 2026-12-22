@@ -11,9 +11,8 @@ function resetDemoDatabase() {
 test.beforeEach(resetDemoDatabase);
 test.afterAll(resetDemoDatabase);
 
-async function fillBrief(page: Page, overrides: { endDate?: string; role?: "點鑽人員" | "審核者" } = {}) {
+async function fillBrief(page: Page, overrides: { endDate?: string } = {}) {
   await page.goto("/admin/campaigns/generate");
-  await page.getByLabel("角色", { exact: true }).selectOption({ label: overrides.role ?? "點鑽人員" });
   await expect(page.getByText("模擬 AI：只驗證操作流程")).toBeVisible();
   await page.getByLabel("品牌", { exact: true }).selectOption({ label: "雲豆咖啡" });
   await page.getByLabel("目標客群").selectOption({ label: "上班族咖啡愛好者" });
@@ -24,7 +23,7 @@ async function fillBrief(page: Page, overrides: { endDate?: string; role?: "點�
   await page.getByLabel("預算（點）").fill("5000");
 }
 
-test("AI 產生草稿後可編修，人工送審與核准並發布才會出現在會員端", async ({ page }) => {
+test("AI 產生的活動直接進入待審核，點鑽人員核准並發布後才會出現在會員端", async ({ page }) => {
   await fillBrief(page);
   await page.screenshot({ path: evidence("mvp-10/1-brief.png"), fullPage: true });
   await page.getByRole("button", { name: "產生草稿" }).click();
@@ -34,21 +33,21 @@ test("AI 產生草稿後可編修，人工送審與核准並發布才會出現�
   await expect(page.getByLabel("名額", { exact: true })).toHaveValue("100");
   await page.screenshot({ path: evidence("mvp-10/2-generated-draft.png"), fullPage: true });
 
-  await page.getByRole("button", { name: "送審" }).click();
-  await page.getByLabel("角色").selectOption({ label: "審核者" });
+  await expect(page.getByText("這是 AI 產生的活動，請審核內容，再核准並發布或退回。")).toBeVisible();
+  await expect(page.getByRole("row", { name: /AI 送審/ })).toBeVisible();
   await page.getByRole("button", { name: "核准並發布" }).click();
   await page.goto("/surveys");
   await expect(page.getByText(/推廣冬季新品/).first()).toBeVisible();
 });
 
-test("點鑽人員看不到自動發布選項", async ({ page }) => {
+test("說明沒有勾選自動發布時，由點鑽人員審核", async ({ page }) => {
   await fillBrief(page);
-  await expect(page.getByText("自動發布只有審核者可以選擇")).toBeVisible();
-  await expect(page.getByLabel(/通過審核規則後由系統自動核准並發布/)).toHaveCount(0);
+  await expect(page.getByLabel(/通過審核規則後由系統自動核准並發布/)).not.toBeChecked();
+  await expect(page.getByText("AI 產生的活動會進入待審核")).toBeVisible();
 });
 
-test("自動發布：審核者勾選後，通過審核規則由系統發布，活動紀錄標明系統自動發布", async ({ page }) => {
-  await fillBrief(page, { role: "審核者" });
+test("自動發布：勾選後，通過審核規則由系統發布，活動紀錄標明系統自動發布", async ({ page }) => {
+  await fillBrief(page);
   await page.getByLabel(/通過審核規則後由系統自動核准並發布/).check();
   await page.getByRole("button", { name: "產生草稿" }).click();
   await expect(page.getByText("系統（自動發布）").first()).toBeVisible();
@@ -57,13 +56,13 @@ test("自動發布：審核者勾選後，通過審核規則由系統發布，�
 });
 
 test("規則不符時提示修正，不會自動發布", async ({ page }) => {
-  await fillBrief(page, { endDate: "2027-12-31", role: "審核者" });
+  await fillBrief(page, { endDate: "2027-12-31" });
   await page.getByLabel(/通過審核規則後由系統自動核准並發布/).check();
   await page.getByRole("button", { name: "產生草稿" }).click();
   await expect(page.getByText(/品牌問卷活動最長 90 天/)).toBeVisible();
-  // 仍是草稿：切回點鑽人員可以修正後送審
-  await page.getByLabel("角色", { exact: true }).selectOption({ label: "點鑽人員" });
-  await expect(page.getByRole("button", { name: "送審" })).toBeVisible();
+  // 停在待審核，可以修正或退回
+  await expect(page.getByText("待審核", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "退回", exact: true })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-10/4-needs-fix.png"), fullPage: true });
 });
 

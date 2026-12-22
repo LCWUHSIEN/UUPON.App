@@ -1,5 +1,4 @@
 import { estimateBudget } from "../shared/campaign-draft";
-import { canRequestAutoPublish } from "../shared/lifecycle";
 import { aiDraftProposalSchema } from "../shared/schemas";
 import { getTaskTemplate } from "../shared/templates";
 import type { z } from "zod";
@@ -11,6 +10,7 @@ import { HttpError } from "./errors";
 import { getAiFailure } from "./settings";
 
 export const SYSTEM_ACTOR = "系統（自動發布）";
+export const AI_ACTOR = "AI";
 
 type Brief = z.infer<typeof campaignBriefSchema>;
 
@@ -21,13 +21,11 @@ function aiUnavailable(): never {
 
 /**
  * AI 產生活動草稿：AI 只提出名稱、文案、門市、獎勵、名額與版位；
- * 品牌、期間、預算與模板以需求為準。審核規則決定可否發布，違規時仍建立草稿並回報供修正。
+ * 品牌、期間、預算與模板以需求為準。審核規則決定可否發布，違規時仍建立並回報供修正。
+ * 產生後由 AI 送審，直接進入待審核，由點鑽人員核准並發布或退回（ADR 0011）。
  * 要求自動發布時，必須通過與人工核准相同的審核規則，並在活動紀錄標明為系統自動發布。
  */
 export async function generateCampaignDraft(db: Db, brief: Brief, provider: CampaignDraftProvider) {
-  if (brief.autoPublish && !canRequestAutoPublish(brief.role)) {
-    throw new HttpError(403, "只有審核者可以要求自動發布");
-  }
   const brand = db.prepare("SELECT id, name FROM brands WHERE id = ?").get(brief.brandId) as { id: string; name: string } | undefined;
   if (!brand) throw new HttpError(422, "找不到品牌");
   const audience = brief.audienceId
@@ -68,9 +66,9 @@ export async function generateCampaignDraft(db: Db, brief: Brief, provider: Camp
 
     const violations = reviewStored(db, created);
     const autoPublished = brief.autoPublish && violations.length === 0;
+    performAction(db, created.id, autoPublished ? SYSTEM_ACTOR : AI_ACTOR, "submit");
     if (autoPublished) {
-      performAction(db, created.id, SYSTEM_ACTOR, "submit");
-      performAction(db, created.id, SYSTEM_ACTOR, "approve-and-publish", `系統自動發布（審核者${brief.actor}要求）：已通過審核規則，未經人工核准`);
+      performAction(db, created.id, SYSTEM_ACTOR, "approve-and-publish", `系統自動發布（點鑽人員${brief.actor}要求）：已通過審核規則，未經人工核准`);
     }
     return { campaign: withDisplayStatus(db, findCampaign(db, created.id)), violations, autoPublished };
   }).immediate();

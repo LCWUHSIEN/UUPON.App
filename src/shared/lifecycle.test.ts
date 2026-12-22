@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, availableActions, canEdit, canEditAs, canRequestAutoPublish, displayStatus, hasBeenPublished, isVisibleToMembers, type StoredStatus } from "./lifecycle";
+import { applyAction, availableActions, canEdit, displayStatus, hasBeenPublished, isVisibleToMembers, type StoredStatus } from "./lifecycle";
 
 describe("活動狀態轉換", () => {
   it.each([
     ["draft", "submit", "pending"],
+    ["draft", "approve-and-publish", "published"],
     ["pending", "approve-and-publish", "published"],
     ["pending", "return", "draft"],
     ["draft", "cancel", "cancelled"],
@@ -14,7 +15,6 @@ describe("活動狀態轉換", () => {
   });
 
   it.each([
-    ["draft", "approve-and-publish"],
     ["draft", "take-down"],
     ["published", "approve-and-publish"],
     ["published", "cancel"],
@@ -50,27 +50,15 @@ describe("會員端可見性與顯示狀態", () => {
   });
 });
 
-describe("角色可以做的事", () => {
-  it("點鑽人員可以修改草稿，但不能修改待審核的活動；審核者兩者都可以", () => {
-    expect(canEditAs("draft", "staff")).toBe(true);
-    expect(canEditAs("pending", "staff")).toBe(false);
-    expect(canEditAs("pending", "reviewer")).toBe(true);
-    expect(canEditAs("published", "reviewer")).toBe(false);
-  });
-
-  it("各角色在各狀態可以執行的動作", () => {
-    expect(availableActions("draft", "staff")).toEqual(["submit", "cancel"]);
-    expect(availableActions("pending", "staff")).toEqual(["cancel"]);
-    expect(availableActions("pending", "reviewer")).toEqual(["approve-and-publish", "return", "cancel"]);
-    expect(availableActions("published", "staff")).toEqual(["take-down"]);
-    expect(availableActions("taken-down", "reviewer")).toEqual([]);
-  });
-});
-
-describe("自動發布的權限", () => {
-  it("只有審核者可以要求自動發布，點鑽人員不行", () => {
-    expect(canRequestAutoPublish("reviewer")).toBe(true);
-    expect(canRequestAutoPublish("staff")).toBe(false);
+describe("點鑽人員可以做的事", () => {
+  it.each([
+    ["draft", ["approve-and-publish", "cancel"]],
+    ["pending", ["approve-and-publish", "return", "cancel"]],
+    ["published", ["take-down"]],
+    ["cancelled", []],
+    ["taken-down", []],
+  ] as const)("%s 可以執行 %j；送審由系統執行，不列入", (status, actions) => {
+    expect(availableActions(status)).toEqual(actions);
   });
 });
 

@@ -177,10 +177,10 @@ export function performAction(db: Db, id: string, actor: string, action: Campaig
   return findCampaign(db, id);
 }
 
-/** 退回時記下原因，重新送審時清除，其他動作保留 */
+/** 退回時記下原因，重新送審或發布時清除，其他動作保留 */
 function nextReturnReason(action: CampaignAction, reason: string, current: string | null): string | null {
   if (action === "return") return reason;
-  if (action === "submit") return null;
+  if (action === "submit" || action === "approve-and-publish") return null;
   return current;
 }
 

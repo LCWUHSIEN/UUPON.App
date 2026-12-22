@@ -23,17 +23,13 @@ function resetDemoDatabase() {
 test.beforeEach(resetDemoDatabase);
 test.afterAll(resetDemoDatabase);
 
-async function setOperator(page: Page, name: string, role: "點鑽人員" | "審核者") {
+async function setOperator(page: Page, name: string) {
   await page.getByLabel("操作者", { exact: true }).fill(name);
-  await page.getByLabel("角色", { exact: true }).selectOption({ label: role });
 }
 
-async function submitAndPublish(page: Page, id: string) {
+async function publish(page: Page, id: string) {
   await page.goto(`/admin/campaigns/${id}`);
-  await setOperator(page, "小美", "點鑽人員");
-  await page.getByRole("button", { name: "送審" }).click();
-  await expect(page.getByText("待審核", { exact: true }).first()).toBeVisible();
-  await setOperator(page, "阿明", "審核者");
+  await setOperator(page, "阿明");
   await page.getByRole("button", { name: "核准並發布" }).click();
   await expect(page.getByText(/^已發布/).first()).toBeVisible();
 }
@@ -55,20 +51,20 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
 
   // 點鑽人員在草稿加一題開放式題目，之後摘要才有文字可歸納
   await page.goto(`/admin/campaigns/${survey}`);
-  await setOperator(page, "小美", "點鑽人員");
+  await setOperator(page, "小美");
   await page.getByLabel("開放式題目（一行一題，會員自由填寫，每題最多 200 字，可留空）", { exact: true }).fill(openQuestion);
   await page.getByRole("button", { name: "儲存修改" }).click();
   await expect(page.getByText("已儲存")).toBeVisible();
 
-  // 2. 送審、核准並發布：點鑽人員送審，審核者核准並發布
-  await submitAndPublish(page, survey);
-  // 活動紀錄依序記下修改、送審、核准並發布
+  // 2. 核准並發布：手動建立的草稿通過審核規則就能發布，不必送審
+  await publish(page, survey);
+  // 活動紀錄依序記下修改、核准並發布
   await expect(page.getByRole("heading", { name: "活動紀錄" })).toBeVisible();
-  for (const [actor, action] of [["小美", "修改"], ["小美", "送審"], ["阿明", "核准並發布"]]) {
+  for (const [actor, action] of [["小美", "修改"], ["阿明", "核准並發布"]]) {
     await expect(page.getByRole("row", { name: new RegExp(`${actor} ${action}`) })).toBeVisible();
   }
   await page.screenshot({ path: evidence("mvp-12/02-admin-published.png"), fullPage: true });
-  await submitAndPublish(page, purchase);
+  await publish(page, purchase);
 
   await page.goto("/");
   const featured = page.locator("section", { has: page.getByRole("heading", { name: "首頁精選" }) });

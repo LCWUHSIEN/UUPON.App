@@ -1,8 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Outlet, useLocation } from "react-router-dom";
-import { isRole, roleLabels } from "../../shared/lifecycle";
 import { api } from "../api";
-import { AdminFrame, Button, Checkbox, InlineField, Input, Select } from "../ui";
+import { AdminFrame, Button, Checkbox, InlineField, Input } from "../ui";
 import { OperatorProvider, useOperator } from "./operator";
 
 function AdminShell({ onDisplayTimeChange, children }: { onDisplayTimeChange: () => void; children: ReactNode }) {
@@ -35,18 +34,11 @@ function AdminShell({ onDisplayTimeChange, children }: { onDisplayTimeChange: ()
       ]}
       exit={{ to: "/", text: "前往會員端" }}
       controlsLabel="展示控制"
-      controlsSummary={`${op.name}・${roleLabels[op.role]}`}
+      controlsSummary={op.name}
       controls={
         <>
           <InlineField label="操作者">
             <Input size="sm" value={op.name} onChange={(e) => op.setName(e.target.value)} />
-          </InlineField>
-          <InlineField label="角色">
-            <Select
-              value={op.role}
-              onChange={(e) => isRole(e.target.value) && op.setRole(e.target.value)}
-              options={Object.entries(roleLabels).map(([value, label]) => ({ value, label }))}
-            />
           </InlineField>
           <InlineField label="展示時間">
             <Input type="datetime-local" value={displayTime} onChange={(e) => setDisplayTime(e.target.value)} />
