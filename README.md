@@ -15,6 +15,8 @@ UUPON 新一代點數平台 MVP。規格見 [docs/mvp-spec.md](docs/mvp-spec.md)
 
 需要 Node.js 22 或 24（專案用 22 測試；更新的版本裝不起資料庫套件 `better-sqlite3`，`npm install` 會直接擋下）。Windows、macOS、Linux 都可以跑 `npm run check`。
 
+Windows 也可以不打指令：雙擊專案資料夾裡的 `demo-start.cmd`，會自動安裝套件、第一次建立示範資料並開啟會員端。要清空資料從頭來，雙擊 `demo-reset.cmd`。PowerShell 不允許執行指令碼的電腦也能用。
+
 ```bash
 npm install
 npm run seed   # 重建示範資料（data/uupon.db）
