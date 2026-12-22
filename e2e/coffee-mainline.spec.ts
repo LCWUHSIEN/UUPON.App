@@ -81,7 +81,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
 
   // 3. 任務推薦：選咖啡興趣後，咖啡任務排在烘焙任務前面
   await memberTab(page, "任務中心").click();
-  await page.getByLabel("咖啡", { exact: true }).check();
+  await page.getByRole("checkbox", { name: "咖啡", exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
   const recommended = page.getByTestId(/^recommendation-/);
   await expect(recommended.first()).toContainText("符合你的興趣");
