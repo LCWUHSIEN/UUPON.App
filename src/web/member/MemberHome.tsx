@@ -2,7 +2,7 @@ import { useState } from "react";
 import { placements } from "../../shared/campaign";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api, type Category, type MemberCampaign } from "../api";
-import { Alert, Button, ButtonLink, Card, Chips, Empty, Grid, Heading, Loading, Muted, Stack, TextLink } from "../ui";
+import { Alert, Button, ButtonLink, Card, Chips, Empty, Grid, Heading, Loading, Logo, Muted, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
 import { PointsBalance } from "./PointsBalance";
@@ -19,7 +19,7 @@ export function MemberHome() {
 
   return (
     <Stack gap={16}>
-      <Heading level={1}>UUPON</Heading>
+      <Heading level={1}><Logo /></Heading>
       {!home.error && <PointsBalance balance={home.data?.balance} />}
       <Chips
         label="品牌類別"

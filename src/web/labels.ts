@@ -10,7 +10,7 @@ export const statusTone: Record<DisplayStatus, Tone> = {
   draft: "neutral",
   pending: "warn",
   published: "ok",
-  "published-not-started": "primary",
+  "published-not-started": "info",
   ended: "neutral",
   cancelled: "danger",
   "taken-down": "danger",

@@ -10,13 +10,35 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .astryx-clickable-card { isolation: isolate; }
 .astryx-clickable-card > :not(a:first-child) a { position: relative; z-index: 2; }
 
-/* 首頁精選與置頂的活動卡：橘框。底色維持白色，紅色點數才夠清楚 */
-.ui-card--featured { border: 2px solid var(--color-accent); }
+/* 首頁精選與置頂的活動卡：金框 */
+.ui-card--featured { border: 2px solid var(--uupon-color-gold); }
+
+/* 點數餘額：淡金漸層。紅字在淡金底上不夠清楚，改用深色字 */
+.ui-card--balance { background: linear-gradient(180deg, var(--uupon-color-balance-start), var(--uupon-color-balance-end)); border-color: var(--uupon-color-balance-border); }
+.ui-card--balance .ui-points { color: inherit; }
+
+/* 有商品圖的卡片。圖片疊在最底層，連結（z-index 1）仍蓋住整張卡片。
+   直版的文字寬度與淡出位置一起決定對比：調整任一個，或換成新的圖片，都要重新確認文字對比至少 4.5:1 */
+.ui-photo-card { overflow: hidden; }
+.ui-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 58%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center;
+  mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.14) 26%, #000 62%); }
+.ui-photo-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-2); margin-block-end: var(--spacing-1); }
+.ui-photo-card--image .ui-photo-corner { padding: var(--spacing-0-5) var(--spacing-2); border-radius: var(--radius-full); background: var(--color-background-surface); }
+.ui-photo-card--image .ui-photo-body { max-width: 58%; }
+@media (width >= 640px) {
+  .ui-photo { position: static; display: block; width: calc(100% + 2 * var(--spacing-4)); height: 9rem; margin: calc(-1 * var(--spacing-4)) calc(-1 * var(--spacing-4)) var(--spacing-3); object-position: center 62%; mask-image: none; }
+  .ui-photo-card--image .ui-photo-corner { padding: 0; background: none; }
+  .ui-photo-card--image .ui-photo-body { max-width: none; }
+}
+
+.ui-logo { display: block; width: auto; height: 2.75rem; max-width: 100%; }
+/* 圖示跟著點數字級縮放 */
+.ui-points-icon { display: inline-block; width: 1em; height: 1em; margin-inline-end: 0.28em; vertical-align: -0.14em; }
 
 /* 卡片上的大按鈕（例如「兌換」）文字很短，保留好按的寬度 */
 .ui-button--lg { min-width: 7rem; }
 
-/* 文字欄位的焦點：Astryx 用主色橘畫邊線，在白底上看不清楚，改用和其他元件一樣的深色焦點框 */
+/* 文字欄位的焦點：Astryx 用主色畫邊線，容易和錯誤的紅框混淆，改用和其他元件一樣的深色焦點框 */
 :is(.astryx-text-input, .astryx-text-area):focus-within { border-color: var(--focus-outline-color); outline: var(--focus-outline-width) solid var(--focus-outline-color); }
 
 /* 原生選單、日期與數字欄位，外觀比照 Astryx TextInput */
@@ -26,7 +48,7 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-native:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 0; }
 .ui-native:disabled { opacity: 0.5; cursor: not-allowed; }
 
-/* 勾選後加深色邊線：橘底和白色背景的對比只有 2.16:1，單靠底色不夠清楚 */
+/* 勾選後加深色邊線：管理端的金底和白色背景對比不足，單靠底色不夠清楚 */
 .astryx-checkbox-indicator[data-checked="true"] { border-color: var(--color-text-primary); }
 
 /* 放進直向排列時不被拉寬 */
@@ -34,7 +56,7 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-badge--sentence { white-space: normal; height: auto; }
 
 /* 篩選標籤一律換行顯示，不會被切掉，也不必猜要不要往右滑。
-   選中用橘底深色字：Astryx 預設的選中底色太淡，看不出選了哪個。 */
+   選中用主色底：Astryx 預設的選中底色太淡，看不出選了哪個。 */
 .ui-chips { flex-wrap: wrap; gap: var(--spacing-2); }
 .ui-chips button { border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-full); }
 .ui-chips [aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
@@ -70,19 +92,22 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bo
   .ui-member:has(.ui-grid) { max-width: 720px; }
 }
 .ui-wide { max-width: 1200px; margin: 0 auto; padding: var(--spacing-4); }
-/* 會員端最上方的展示列。淡黃底上的字用深色：次要灰字在這個底色上只有約 4.5:1 */
+/* 會員端最上方的展示列。淡金底上的字用深色 */
 .ui-topbar { display: flex; flex-wrap: wrap; gap: var(--spacing-3); align-items: center; justify-content: space-between;
   padding: var(--spacing-2) var(--spacing-4); background: var(--uupon-color-header); color: var(--color-text-primary); font-size: var(--font-size-sm); }
 .ui-topbar a { color: inherit; text-decoration: underline; }
-/* 點鑽管理端：第一列是選單，第二列是展示控制 */
+/* 點鑽管理端的配色較精簡：白底、金色操作，上緣一條商標五色 */
+.ui-admin { --color-accent: var(--uupon-color-gold); --color-on-accent: var(--color-text-primary); --color-accent-muted: var(--uupon-color-gold-muted); }
+.ui-admin::before { content: ""; display: block; height: 5px; background: linear-gradient(90deg, var(--uupon-brand-red) 20%, var(--uupon-color-gold) 0 40%, var(--uupon-brand-blue) 0 60%, var(--uupon-brand-green) 0 80%, var(--uupon-brand-pink) 0); }
+/* 第一列是選單，第二列是展示控制 */
 .ui-admin-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-4);
-  padding: var(--spacing-2) max(var(--spacing-4), env(safe-area-inset-left)); background: var(--uupon-color-header); color: var(--color-text-primary); }
+  padding: var(--spacing-2) max(var(--spacing-4), env(safe-area-inset-left)); background: var(--color-background-surface); color: var(--color-text-primary); }
 .ui-admin-menu { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1); }
 .ui-admin-menu a { display: flex; align-items: center; min-height: var(--size-element-md); padding-inline: var(--spacing-3);
   border-radius: var(--radius-element); color: inherit; font-size: var(--font-size-base); }
 .ui-admin-menu-item { text-decoration: none; }
 /* 游標停留與選取中都不改變字重，選單不會左右跳動 */
-@media (hover: hover) { .ui-admin-menu-item:hover { background: var(--color-background-surface); } }
+@media (hover: hover) { .ui-admin-menu-item:hover { background: var(--uupon-color-gold-muted); } }
 .ui-admin-menu-item[aria-current="page"] { background: var(--color-accent); color: var(--color-on-accent); }
 .ui-admin-exit { text-decoration: underline; }
 :is(.ui-admin-menu a, .ui-collapse-toggle):focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 2px; }
@@ -115,9 +140,9 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bo
   gap: 2px; text-align: center; text-decoration: none; color: var(--color-text-secondary); font-size: clamp(0.75rem, 3.4vw, 0.875rem); }
 .ui-tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
   box-sizing: content-box; padding: 2px var(--spacing-4); border-radius: var(--radius-full); }
-/* 選取中：圖示加橘色底、文字用深色粗體，不用橘色文字（對比不足） */
+/* 選取中：圖示加主色底，文字用深色粗體 */
 .ui-tabbar a[aria-current="page"] { color: var(--color-text-primary); font-weight: 600; }
-.ui-tabbar a[aria-current="page"] svg { background: var(--color-accent); }
+.ui-tabbar a[aria-current="page"] svg { background: var(--color-accent); color: var(--color-on-accent); }
 .ui-tabbar a:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: -2px; border-radius: var(--radius-element); }
 @media (width >= 1024px) {
   .ui-tabbar { position: sticky; top: 0; bottom: auto; border-top: 0; border-bottom: var(--border-width) solid var(--color-border); padding: var(--spacing-1); }

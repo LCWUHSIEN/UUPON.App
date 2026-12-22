@@ -111,6 +111,7 @@ AI 產生 ──送審──▶ 待審核 ──核准並發布──▶ 已發�
 | 新增活動狀態或動作 | `src/shared/lifecycle.ts`，並更新 GLOSSARY 和 ADR 0002 | 這是大改動，先討論 |
 | 新增一個畫面 | `src/web/admin/` 或 `src/web/member/`，並在 `src/web/App.tsx` 加路由 | 只用 `ui/` 的積木 |
 | 新增一個按鈕或輸入框的樣式 | `src/web/ui/` | 不要在畫面裡直接寫樣式 |
+| 更換任務圖卡的商品圖 | `src/web/member/images/` 與 `brandImage.ts` | 商品放在畫面右側，並確認文字對比（ADR 0012） |
 | 新增一個 API | `src/server/app.ts` 加路由，輸入 schema 放 `src/shared/schemas.ts`，邏輯放 `src/server/` 的對應檔案 | 補 `app.test.ts` |
 | 新增一個資料表或欄位 | `src/server/migrations/` 新增下一個編號的 `.sql` | 同時更新 `seed.ts` 的示範資料 |
 | 新增示範資料 | `src/server/seed.ts` | 跑 `npm run seed` 確認 |
