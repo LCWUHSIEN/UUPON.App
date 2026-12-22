@@ -20,11 +20,11 @@ async function completeTasks(page: Page) {
   await page.goto(`/tasks/${purchase}`);
   await page.getByLabel("選擇交易").selectOption("demo-pos-haoshi");
   await page.getByRole("button", { name: "驗證消費" }).click();
-  await expect(page.getByRole("status")).toContainText("已取得 40 點");
+  await expect(page.getByRole("status").filter({ hasText: "已取得 40 點" })).toBeVisible();
   await page.goto(`/tasks/${survey}`);
   await page.getByLabel("你想喝到冬季限定的桂圓紅棗茶嗎？").selectOption({ label: "我會想試試看" });
   await page.getByRole("button", { name: "提交問卷" }).click();
-  await expect(page.getByRole("status")).toContainText("已取得 30 點");
+  await expect(page.getByRole("status").filter({ hasText: "已取得 30 點" })).toBeVisible();
 }
 
 test("任務卡片的標題不是連結；完成的任務移到「已完成」頁，最近完成的在前", async ({ page }) => {
@@ -44,6 +44,8 @@ test("任務卡片的標題不是連結；完成的任務移到「已完成」�
   await page.getByRole("link", { name: "已完成的任務" }).click();
   await expect(page).toHaveURL(/\/tasks\/completed$/);
   await expect(page.getByRole("heading", { level: 1, name: "已完成的任務" })).toBeVisible();
+  // 等清單載入完再讀順序
+  await expect(page.getByTestId(/^completed-/)).toHaveCount(2);
   const order = await page.getByTestId(/^completed-/).evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
   expect(order).toEqual([`completed-${survey}`, `completed-${purchase}`]);
   await expect(page.getByTestId(`completed-${survey}`)).toContainText("+30 點");
@@ -63,7 +65,7 @@ test("兌點商城的卡片可以直接兌換：點數不足時停用，確認�
   await card.getByRole("button", { name: "兌換" }).click();
   await expect(card).toContainText("確定用 30 點兌換？");
   await card.getByRole("button", { name: "確認兌換" }).click();
-  await expect(card.getByRole("status")).toContainText("兌換成功，已扣除 30 點");
+  await expect(card.getByRole("status").filter({ hasText: "兌換成功，已扣除 30 點" })).toBeVisible();
   await expect(page.getByText("點數餘額 40 點")).toBeVisible();
   await page.screenshot({ path: evidence("member-feedback/3-catalog-redeemed.png"), fullPage: true });
   await card.getByRole("link", { name: "查看票券" }).click();
@@ -104,6 +106,6 @@ test("商城卡片兌換時所需點數已變更：顯示原因與新點數，�
   await card.getByRole("button", { name: "兌換" }).click();
   await expect(card).toContainText("確定用 35 點兌換？");
   await card.getByRole("button", { name: "確認兌換" }).click();
-  await expect(card.getByRole("status")).toContainText("兌換成功，已扣除 35 點");
+  await expect(card.getByRole("status").filter({ hasText: "兌換成功，已扣除 35 點" })).toBeVisible();
   await expect(page.getByText("點數餘額 35 點")).toBeVisible();
 });

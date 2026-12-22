@@ -60,7 +60,7 @@ test("未使用的票券在我的票券清單就能前往門市核銷", async ({
   await page.goto(`/tasks/${coffeeSurvey}`);
   await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
   await page.getByRole("button", { name: "提交問卷" }).click();
-  await expect(page.getByRole("status")).toContainText("已取得 50 點");
+  await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();
   await page.goto(`/rewards/${latte}`);
   await page.getByRole("button", { name: "確認兌換" }).click();
   await expect(page.getByText("兌換成功")).toBeVisible();

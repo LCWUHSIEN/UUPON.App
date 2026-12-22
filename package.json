@@ -18,9 +18,11 @@
     "e2e": "playwright test --trace off",
     "e2e:evidence": "node scripts/e2e-evidence.mjs",
     "compare:search": "tsx src/server/compare-search-cli.ts",
-    "check": "npm run typecheck && npm run check:architecture && npm run check:migrations && npm test && npm run build && npm run e2e"
+    "check": "npm run typecheck && npm run check:architecture && npm run check:migrations && npm test && npm run build && npm run e2e",
+    "theme:build": "astryx theme build src/web/ui/theme/uuponTheme.ts"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "0.7.32",
     "@playwright/test": "^1.63.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.12",
@@ -34,8 +36,11 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@astryxdesign/core": "0.7.32",
+    "@astryxdesign/theme-neutral": "0.7.32",
     "@google/genai": "^3.12.0",
     "@hono/node-server": "^2.1.13",
+    "@stylexjs/stylex": "0.19.2",
     "better-sqlite3": "^13.2.0",
     "hono": "^5.0.3",
     "react": "^19.3.1",

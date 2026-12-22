@@ -1,6 +1,6 @@
 import { useParams } from "react-router-dom";
 import { api, type MemberBrand, type MemberCampaign, type MemberStore } from "../api";
-import { Alert, Badge, Card, Muted, Row, Stack } from "../ui";
+import { Alert, Badge, Card, Heading, Muted, Row, Stack, Text } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
 
@@ -16,22 +16,22 @@ export function BrandPage() {
   return (
     <Stack gap={16}>
       <Stack gap={6}>
-        <h1>{brand.name}</h1>
+        <Heading level={1}>{brand.name}</Heading>
         <div><Badge tone="primary">{brand.category.name}</Badge></div>
-        <p>{brand.description}</p>
+        <Text>{brand.description}</Text>
       </Stack>
       <section aria-labelledby="brand-campaigns">
         <Stack>
-          <h2 id="brand-campaigns">進行中的活動</h2>
+          <Heading level={2} id="brand-campaigns">進行中的活動</Heading>
           {campaigns.length === 0 && <Muted>目前沒有進行中的活動。</Muted>}
           {campaigns.map((c) => <CampaignCard key={c.id} campaign={c} />)}
         </Stack>
       </section>
       <section aria-labelledby="brand-stores">
         <Stack>
-          <h2 id="brand-stores">門市</h2>
+          <Heading level={2} id="brand-stores">門市</Heading>
           {stores.map((s) => (
-            <Card key={s.id} to={`/stores/${s.id}`}>
+            <Card key={s.id} to={`/stores/${s.id}`} label={s.name}>
               <Row>
                 <strong>{s.name}</strong>
                 <Badge tone={s.openNow ? "ok" : "neutral"}>{s.openNow ? "營業中" : "已打烊"}</Badge>

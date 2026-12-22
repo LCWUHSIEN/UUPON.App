@@ -1,8 +1,7 @@
-import { Link } from "react-router-dom";
 import { getTaskTemplate } from "../../shared/templates";
 import type { MemberCampaign } from "../api";
 import { taskTemplateName } from "../labels";
-import { Badge, Card, Muted, Row, Stack } from "../ui";
+import { Badge, Card, Heading, Muted, Row, Stack, Text, TextLink } from "../ui";
 
 /** 會員端活動卡：可前往品牌頁與適用門市頁 */
 export function CampaignCard({ campaign, featured, inTaskCenter }: {
@@ -16,22 +15,22 @@ export function CampaignCard({ campaign, featured, inTaskCenter }: {
       <Stack gap={6}>
         <Row>
           <Badge tone="primary">{campaign.brand.category.name}</Badge>
-          <Link to={`/brands/${campaign.brand.id}`}>{campaign.brand.name}</Link>
+          <TextLink to={`/brands/${campaign.brand.id}`}>{campaign.brand.name}</TextLink>
         </Row>
-        <h3>{campaign.name}</h3>
-        <p>{campaign.copy}</p>
+        <Heading level={3}>{campaign.name}</Heading>
+        <Text>{campaign.copy}</Text>
         <Row>
           <Badge tone="ok">+{campaign.reward} 點</Badge>
           <Muted>{taskTemplateName(campaign.templateId)} · 至 {campaign.endDate}</Muted>
         </Row>
         {(template?.survey || template?.purchase) && (
           inTaskCenter
-            ? <Link to={`/tasks/${campaign.id}`}>查看任務</Link>
-            : <Link to="/tasks">前往任務中心</Link>
+            ? <TextLink to={`/tasks/${campaign.id}`}>查看任務</TextLink>
+            : <TextLink to="/tasks">前往任務中心</TextLink>
         )}
         <Row>
           <Muted>適用門市：</Muted>
-          {campaign.stores.map((s) => <Link key={s.id} to={`/stores/${s.id}`}>{s.name}</Link>)}
+          {campaign.stores.map((s) => <TextLink key={s.id} to={`/stores/${s.id}`}>{s.name}</TextLink>)}
         </Row>
       </Stack>
     </Card>

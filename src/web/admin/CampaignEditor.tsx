@@ -16,18 +16,21 @@ import {
   Alert,
   Badge,
   Button,
+  type ButtonVariant,
   Card,
   Checkbox,
   Field,
   Fieldset,
+  Heading,
   Input,
   Muted,
   Row,
   Select,
   Stack,
   Table,
+  TableCell,
+  TableRow,
   TextArea,
-  type ButtonVariant,
 } from "../ui";
 import { useLoad } from "../useLoad";
 import { useOperator } from "./operator";
@@ -185,7 +188,7 @@ export function CampaignEditor() {
   return (
     <Stack gap={16}>
       <Row>
-        <h1>{detail ? detail.campaign.name || "（未命名）" : "新增活動"}</h1>
+        <Heading level={1}>{detail ? detail.campaign.name || "（未命名）" : "新增活動"}</Heading>
         {detail && (
           <Badge tone={statusTone[detail.campaign.displayStatus]}>{statusLabel(detail.campaign.displayStatus)}</Badge>
         )}
@@ -199,7 +202,7 @@ export function CampaignEditor() {
       <Card>
         <Fieldset disabled={!editable}>
           <Stack>
-            <h2>活動內容</h2>
+            <Heading level={2}>活動內容</Heading>
             {!editable && <Muted>此狀態或角色不能修改活動內容。</Muted>}
             <Field label="活動名稱">
               <Input value={draft.name} onChange={(e) => update({ name: e.target.value })} />
@@ -293,7 +296,7 @@ export function CampaignEditor() {
       {detail && (
         <Card>
           <Stack>
-            <h2>審核規則檢查</h2>
+            <Heading level={2}>審核規則檢查</Heading>
             {detail.violations.length === 0 ? (
               <Alert tone="ok">已通過所有審核規則。</Alert>
             ) : (
@@ -301,7 +304,7 @@ export function CampaignEditor() {
             )}
             {actions.length > 0 && (
               <>
-                <h2>操作（{op.name}）</h2>
+                <Heading level={2}>操作（{op.name}）</Heading>
                 {dirty && <Muted>請先儲存修改，再進行操作。</Muted>}
                 {reasonAction ? (
                   <Stack>
@@ -334,16 +337,16 @@ export function CampaignEditor() {
 
       {detail && (
         <Card>
-          <h2>活動紀錄</h2>
+          <Heading level={2}>活動紀錄</Heading>
           <Muted>紀錄的是操作當下的實際時間，不是展示時間。</Muted>
           <Table head={["時間（實際時間）", "操作者", "動作", "說明"]}>
             {detail.log.map((l, i) => (
-              <tr key={i}>
-                <td>{l.at.replace("T", " ")}</td>
-                <td>{l.actor}</td>
-                <td>{logActionLabel(l.action)}</td>
-                <td>{l.detail}</td>
-              </tr>
+              <TableRow key={i}>
+                <TableCell>{l.at.replace("T", " ")}</TableCell>
+                <TableCell>{l.actor}</TableCell>
+                <TableCell>{logActionLabel(l.action)}</TableCell>
+                <TableCell>{l.detail}</TableCell>
+              </TableRow>
             ))}
           </Table>
         </Card>

@@ -81,7 +81,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
 
   // 3. 任務推薦：選咖啡興趣後，咖啡任務排在烘焙任務前面
   await memberTab(page, "任務中心").click();
-  await page.getByLabel("咖啡", { exact: true }).check();
+  await page.getByRole("checkbox", { name: "咖啡", exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
   const recommended = page.getByTestId(/^recommendation-/);
   await expect(recommended.first()).toContainText("符合你的興趣");
@@ -98,7 +98,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
   await page.getByLabel(openQuestion).fill("楓糖口味有點太甜，希望可以選半糖。");
   await page.getByRole("button", { name: "提交問卷" }).click();
-  await expect(page.getByRole("status")).toContainText("已取得 50 點");
+  await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();
   await expectBalance(page, 50);
   await page.screenshot({ path: evidence("mvp-12/05-survey-points.png"), fullPage: true });
 
@@ -115,7 +115,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await memberTab(page, "兌點商城").click();
   await page.getByRole("link", { name: voucher }).click();
   await page.getByRole("button", { name: "確認兌換" }).click();
-  await expect(page.getByRole("status")).toContainText("兌換成功");
+  await expect(page.getByRole("status").filter({ hasText: "兌換成功" })).toBeVisible();
   await expectBalance(page, 10);
 
   // 兌券後同一個搜尋變成「現在可用」，並可前往適用門市
@@ -136,7 +136,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await page.getByRole("link", { name: "前往門市核銷（展示）" }).click();
   await page.getByLabel("本門市").selectOption({ label: "雲豆咖啡 信義店" });
   await page.getByRole("button", { name: "確認核銷" }).click();
-  await expect(page.getByRole("status")).toContainText("核銷成功");
+  await expect(page.getByRole("status").filter({ hasText: "核銷成功" })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-12/09-store-redeemed.png"), fullPage: true });
   await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByRole("alert")).toContainText("已使用");
@@ -151,7 +151,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await expectBalance(page, 10);
   await transactions.selectOption(posQualified);
   await page.getByRole("button", { name: "驗證消費" }).click();
-  await expect(page.getByRole("status")).toContainText("已取得 30 點");
+  await expect(page.getByRole("status").filter({ hasText: "已取得 30 點" })).toBeVisible();
   await expectBalance(page, 40);
   await page.screenshot({ path: evidence("mvp-12/10-purchase-points.png"), fullPage: true });
 

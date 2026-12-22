@@ -1,6 +1,6 @@
-import { Link, Outlet } from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import { api } from "../api";
-import { PhoneLayout, TopBar } from "../ui";
+import { PhoneLayout, TextLink, TopBar } from "../ui";
 import { useLoad } from "../useLoad";
 
 export function MemberLayout() {
@@ -9,7 +9,7 @@ export function MemberLayout() {
     <>
       <TopBar>
         <span>會員端（展示）· 展示時間 {data?.displayTime.replace("T", " ") ?? "…"}</span>
-        <Link to="/admin">前往點鑽管理端</Link>
+        <TextLink to="/admin">前往點鑽管理端</TextLink>
       </TopBar>
       <PhoneLayout
         tabs={[

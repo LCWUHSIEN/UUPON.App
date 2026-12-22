@@ -1,7 +1,6 @@
-import { Link } from "react-router-dom";
 import type { PointSummary } from "../../shared/points";
 import { api } from "../api";
-import { Alert, Card, Muted, Stack, Table } from "../ui";
+import { Alert, Card, Heading, Muted, Stack, Table, TableCell, TableRow, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 
 export function PointsPage() {
@@ -14,33 +13,33 @@ export function PointsPage() {
   const spent = transactions.filter(({ delta }) => delta < 0);
   return (
     <Stack gap={16}>
-      <Link to="/">返回首頁</Link>
-      <h1>點數</h1>
-      <Card><p>點數餘額 {balance} 點</p></Card>
+      <TextLink to="/">返回首頁</TextLink>
+      <Heading level={1}>點數</Heading>
+      <Card><Text>點數餘額 {balance} 點</Text></Card>
       <Card>
-        <h2>點數取得紀錄</h2>
+        <Heading level={2}>點數取得紀錄</Heading>
         {earned.length === 0 ? <Muted>目前沒有點數取得紀錄。</Muted> : (
           <Table head={["時間", "活動", "點數"]}>
             {earned.map(({ id, campaignName, delta, at }) => (
-              <tr key={id}>
-                <td>{at.replace("T", " ")}</td>
-                <td>{campaignName ?? "—"}</td>
-                <td>+{delta} 點</td>
-              </tr>
+              <TableRow key={id}>
+                <TableCell>{at.replace("T", " ")}</TableCell>
+                <TableCell>{campaignName ?? "—"}</TableCell>
+                <TableCell>+{delta} 點</TableCell>
+              </TableRow>
             ))}
           </Table>
         )}
       </Card>
       <Card>
-        <h2>點數扣除紀錄</h2>
+        <Heading level={2}>點數扣除紀錄</Heading>
         {spent.length === 0 ? <Muted>目前沒有點數扣除紀錄。</Muted> : (
           <Table head={["時間", "項目", "點數"]}>
             {spent.map(({ id, sourceLabel, delta, at }) => (
-              <tr key={id}>
-                <td>{at.replace("T", " ")}</td>
-                <td>{sourceLabel ?? "—"}</td>
-                <td>{delta} 點</td>
-              </tr>
+              <TableRow key={id}>
+                <TableCell>{at.replace("T", " ")}</TableCell>
+                <TableCell>{sourceLabel ?? "—"}</TableCell>
+                <TableCell>{delta} 點</TableCell>
+              </TableRow>
             ))}
           </Table>
         )}

@@ -44,7 +44,7 @@ test("票券在適用門市核銷一次，之後無法重複核銷，會員與�
   await page.getByLabel("本門市").selectOption({ label: "雲豆咖啡 大安店" });
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "確認核銷" }).click();
-  await expect(page.getByRole("status")).toContainText("核銷成功");
+  await expect(page.getByRole("status").filter({ hasText: "核銷成功" })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-04/2-redeemed.png"), fullPage: true });
 
   await page.getByRole("button", { name: "確認核銷" }).click();

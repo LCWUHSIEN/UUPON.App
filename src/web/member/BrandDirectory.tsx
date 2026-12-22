@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, type Category, type MemberBrand } from "../api";
-import { Badge, Card, Chips, Muted, Stack } from "../ui";
+import { Badge, Card, Chips, Heading, Muted, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 
 export function BrandDirectory() {
@@ -12,7 +12,7 @@ export function BrandDirectory() {
   );
   return (
     <Stack gap={16}>
-      <h1>品牌目錄</h1>
+      <Heading level={1}>品牌目錄</Heading>
       <Chips
         label="品牌類別"
         value={category}
@@ -21,9 +21,9 @@ export function BrandDirectory() {
       />
       {brands.data?.brands.length === 0 && <Muted>這個類別目前沒有品牌。</Muted>}
       {brands.data?.brands.map((b) => (
-        <Card key={b.id} to={`/brands/${b.id}`}>
+        <Card key={b.id} to={`/brands/${b.id}`} label={b.name}>
           <Stack gap={6}>
-            <h3>{b.name}</h3>
+            <Heading level={3}>{b.name}</Heading>
             <div><Badge tone="primary">{b.category.name}</Badge></div>
             <Muted>{b.description}</Muted>
           </Stack>

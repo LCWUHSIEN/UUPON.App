@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { redemptionKindLabels, type RedemptionItem } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Badge, Button, ButtonLink, Card, Muted, Row, Stack } from "../ui";
+import { Alert, Badge, Button, ButtonLink, Card, Heading, Muted, Row, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { PointsBalance } from "./PointsBalance";
 import { useRedemption } from "./useRedemption";
@@ -12,10 +11,10 @@ type LocationLinks = Pick<RedemptionItem, "brand" | "stores">;
 export function RedemptionLocations({ brand, stores }: LocationLinks) {
   return (
     <Stack gap={6}>
-      <Link to={`/brands/${encodeURIComponent(brand.id)}`}>{brand.name}</Link>
+      <TextLink to={`/brands/${encodeURIComponent(brand.id)}`}>{brand.name}</TextLink>
       <Row>
         <span>適用門市</span>
-        {stores.map((store) => <Link key={store.id} to={`/stores/${encodeURIComponent(store.id)}`}>{store.name}</Link>)}
+        {stores.map((store) => <TextLink key={store.id} to={`/stores/${encodeURIComponent(store.id)}`}>{store.name}</TextLink>)}
       </Row>
     </Stack>
   );
@@ -24,7 +23,7 @@ export function RedemptionLocations({ brand, stores }: LocationLinks) {
 function RedemptionSummary({ item }: { item: RedemptionItem }) {
   return (
     <>
-      <Link to={`/rewards/${encodeURIComponent(item.id)}`}>{item.title}</Link>
+      <TextLink to={`/rewards/${encodeURIComponent(item.id)}`}>{item.title}</TextLink>
       <Row><Badge>{redemptionKindLabels[item.kind]}</Badge><strong>{item.pointCost} 點</strong></Row>
       <RedemptionLocations brand={item.brand} stores={item.stores} />
     </>
@@ -80,7 +79,7 @@ export function RedemptionCard({ item, balance, quote }: {
           </Stack>
         ) : (
           <Row align="end">
-            {shortfall > 0 && <><Muted>還差 {shortfall} 點</Muted><Link to="/tasks">去做任務賺點數</Link></>}
+            {shortfall > 0 && <><Muted>還差 {shortfall} 點</Muted><TextLink to="/tasks">去做任務賺點數</TextLink></>}
             <Button variant="primary" size="lg" disabled={blocked} onClick={() => setConfirming(true)}>兌換</Button>
           </Row>
         )}
@@ -103,7 +102,7 @@ export function RedemptionCatalog() {
   };
   return (
     <Stack gap={16}>
-      <h1>兌點商城</h1>
+      <Heading level={1}>兌點商城</Heading>
       {points.data && <PointsBalance balance={points.data.balance} />}
       {points.error && <Alert tone="danger">{points.error}</Alert>}
       {catalog.error && <Alert tone="danger">{catalog.error}</Alert>}

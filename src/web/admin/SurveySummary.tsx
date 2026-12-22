@@ -1,20 +1,20 @@
 import { useState } from "react";
 import type { SurveyResponses, SurveyResponseView, SurveySummary as Summary } from "../../shared/survey-summary";
 import { api } from "../api";
-import { Alert, Badge, Button, Card, Muted, Row, Stack, Table } from "../ui";
+import { Alert, Badge, Button, Card, Heading, Muted, Row, Stack, Table, TableCell, TableRow } from "../ui";
 import { useLoad } from "../useLoad";
 
 function ResponseCard({ response }: { response: SurveyResponseView }) {
   return (
     <Card testId={`survey-response-${response.number}`}>
       <Stack gap={8}>
-        <h3>回覆 #{response.number}</h3>
+        <Heading level={3}>回覆 #{response.number}</Heading>
         <Table head={["題目", "答案"]}>
           {response.answers.map(({ question, answer }, i) => (
-            <tr key={i}>
-              <td>{question}</td>
-              <td>{answer}</td>
-            </tr>
+            <TableRow key={i}>
+              <TableCell>{question}</TableCell>
+              <TableCell>{answer}</TableCell>
+            </TableRow>
           ))}
         </Table>
       </Stack>
@@ -38,7 +38,7 @@ export function SurveySummary({ campaignId }: { campaignId: string }) {
     <Stack>
       <Card testId="survey-summary">
         <Stack>
-          <h2>問卷摘要</h2>
+          <Heading level={2}>問卷摘要</Heading>
           {summary.error && <Alert tone="warn">{summary.error}</Alert>}
           {!summary.data && !summary.error && <Muted>產生摘要中…</Muted>}
           {summary.data && (
@@ -52,16 +52,16 @@ export function SurveySummary({ campaignId }: { campaignId: string }) {
               {summary.data.choices.map(({ question, counts }) => (
                 <Table key={question} head={[question, "回答數"]}>
                   {counts.map(({ label, count }) => (
-                    <tr key={label}>
-                      <td>{label}</td>
-                      <td>{count}</td>
-                    </tr>
+                    <TableRow key={label}>
+                      <TableCell>{label}</TableCell>
+                      <TableCell>{count}</TableCell>
+                    </TableRow>
                   ))}
                 </Table>
               ))}
               {summary.data.points.length === 0 ? <Muted>目前沒有可摘要的文字回覆。</Muted> : (
                 <Stack gap={8}>
-                  <h3>摘要重點</h3>
+                  <Heading level={3}>摘要重點</Heading>
                   {summary.data.points.map(({ title, responseIds }, i) => (
                     <Card key={i} testId={`summary-point-${i + 1}`}>
                       <Stack gap={8}>
@@ -87,7 +87,7 @@ export function SurveySummary({ campaignId }: { campaignId: string }) {
       </Card>
       <Card testId="survey-responses">
         <Stack>
-          <h2>問卷原文（去識別化）</h2>
+          <Heading level={2}>問卷原文（去識別化）</Heading>
           <Muted>不顯示會員、驗證編號與填寫時間；像電話、Email 的內容已遮蔽。</Muted>
           {all.length === 0 ? <Muted>目前沒有問卷回覆。</Muted> : all.map((r) => <ResponseCard key={r.id} response={r} />)}
         </Stack>

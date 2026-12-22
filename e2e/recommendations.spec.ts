@@ -39,7 +39,7 @@ test("選擇咖啡興趣後，合格的咖啡任務排在烘焙任務前面，�
   expect(await watchedOrder(page)).toEqual([bakery, coffeePurchase, coffeeSurvey]);
   await page.screenshot({ path: evidence("mvp-08/1-before-interests.png"), fullPage: true });
 
-  await page.getByLabel("咖啡", { exact: true }).check();
+  await page.getByRole("checkbox", { name: "咖啡", exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
   await expect(page.getByTestId(`recommendation-${coffeePurchase}`)).toContainText("符合你的興趣");
   expect(await watchedOrder(page)).toEqual([coffeePurchase, coffeeSurvey, bakery]);

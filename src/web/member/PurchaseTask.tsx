@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { posStateLabels } from "../../shared/purchase";
 import { taskDecisionLabels, type PurchaseTaskDetail, type TaskCompletion } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
-import { Alert, Button, Card, Field, Fieldset, Muted, Select, Stack } from "../ui";
+import { Alert, Button, Card, Field, Fieldset, Heading, Muted, Select, Stack, Text, TextLink } from "../ui";
 
 export function PurchaseTask({ path, data, reload }: {
   path: string;
@@ -37,17 +36,17 @@ export function PurchaseTask({ path, data, reload }: {
 
   return (
     <Stack gap={16}>
-      <Link to="/tasks">返回任務中心</Link>
-      <h1>{data.name}</h1>
-      <p>{data.copy}</p>
+      <TextLink to="/tasks">返回任務中心</TextLink>
+      <Heading level={1}>{data.name}</Heading>
+      <Text>{data.copy}</Text>
       <Card>
         <Stack>
-          <h2>模擬 POS</h2>
-          <p>資格：{taskDecisionLabels[eligibility]}</p>
-          <p>活動期間：{data.startDate} 至 {data.endDate}</p>
-          <p>最低消費：NT${data.minSpend ?? "—"}</p>
-          <p>獎勵：{data.reward ?? "—"} 點</p>
-          <p>點數餘額 {completion?.balance ?? data.balance} 點</p>
+          <Heading level={2}>模擬 POS</Heading>
+          <Text>資格：{taskDecisionLabels[eligibility]}</Text>
+          <Text>活動期間：{data.startDate} 至 {data.endDate}</Text>
+          <Text>最低消費：NT${data.minSpend ?? "—"}</Text>
+          <Text>獎勵：{data.reward ?? "—"} 點</Text>
+          <Text>點數餘額 {completion?.balance ?? data.balance} 點</Text>
           {completion && <Alert tone="ok">已取得 {completion.transaction.delta} 點。</Alert>}
           {error && <Alert tone="danger">{error}</Alert>}
           {data.transactions.filter(({ used }) => used).map(({ id }) =>
@@ -68,7 +67,7 @@ export function PurchaseTask({ path, data, reload }: {
               </Fieldset>
             </form>
           )}
-          <Link to="/points">查看點數取得紀錄</Link>
+          <TextLink to="/points">查看點數取得紀錄</TextLink>
         </Stack>
       </Card>
     </Stack>

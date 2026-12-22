@@ -30,13 +30,13 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
   await page.goto(`/tasks/${survey}`);
   await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
   await page.getByRole("button", { name: "提交問卷" }).click();
-  await expect(page.getByRole("status")).toContainText("已取得 50 點");
+  await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();
 
   await page.goto("/");
   await expect(page.getByText("點數餘額 50 點")).toBeVisible();
   await page.getByRole("link", { name: voucher }).click();
   await page.getByRole("button", { name: "確認兌換" }).click();
-  await expect(page.getByRole("status")).toContainText("兌換成功");
+  await expect(page.getByRole("status").filter({ hasText: "兌換成功" })).toBeVisible();
   await expect(page.getByText("點數餘額 10 點")).toBeVisible();
   await page.getByRole("link", { name: "查看票券" }).click();
   await expect(page.getByText("未使用", { exact: true })).toBeVisible();
@@ -55,7 +55,7 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
 
   await transactions.selectOption("demo-pos-180");
   await page.getByRole("button", { name: "驗證消費" }).click();
-  await expect(page.getByRole("status")).toContainText("已取得 30 點");
+  await expect(page.getByRole("status").filter({ hasText: "已取得 30 點" })).toBeVisible();
   await expect(page.getByText("點數餘額 40 點")).toBeVisible();
   await page.screenshot({ path: evidence("mvp-11/2-pos-granted.png"), fullPage: true });
   await page.reload();

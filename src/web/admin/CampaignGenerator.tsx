@@ -3,7 +3,22 @@ import { useNavigate } from "react-router-dom";
 import type { BudgetEstimate } from "../../shared/campaign-draft";
 import { canRequestAutoPublish } from "../../shared/lifecycle";
 import { api, ApiError, type Brand, type TemplateInfo } from "../api";
-import { Alert, Badge, Button, ButtonLink, Card, Checkbox, Field, Input, Row, Select, Stack, TextArea } from "../ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  Checkbox,
+  Field,
+  Heading,
+  Input,
+  Row,
+  Select,
+  Stack,
+  Text,
+  TextArea,
+} from "../ui";
 import { useLoad } from "../useLoad";
 import { useOperator } from "./operator";
 
@@ -61,7 +76,7 @@ export function CampaignGenerator() {
 
   return (
     <Stack gap={16}>
-      <h1>AI 產生活動草稿</h1>
+      <Heading level={1}>AI 產生活動草稿</Heading>
       {refs.data && (
         <Badge tone="warn">{refs.data.simulated ? "模擬 AI：只驗證操作流程，草稿內容由規則產生" : "由 AI 產生，請確認內容"}</Badge>
       )}
@@ -117,7 +132,7 @@ export function CampaignGenerator() {
               onChange={(autoPublish) => set({ autoPublish })}
             />
           ) : (
-            <p>自動發布只有審核者可以選擇。產生的草稿請送審，由審核者核准並發布。</p>
+            <Text>自動發布只有審核者可以選擇。產生的草稿請送審，由審核者核准並發布。</Text>
           )}
           <Row>
             <Button variant="primary" disabled={pending} onClick={() => void submit()}>

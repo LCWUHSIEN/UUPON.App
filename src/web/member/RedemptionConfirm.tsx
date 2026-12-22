@@ -1,7 +1,7 @@
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Button, ButtonLink, Card, Muted, Row, Stack } from "../ui";
+import { Alert, Button, ButtonLink, Card, Heading, Muted, Row, Stack, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { RedemptionLocations } from "./RedemptionCatalog";
 import { useRedemption } from "./useRedemption";
@@ -15,8 +15,8 @@ function ConfirmItem({ id }: { id: string }) {
 
   return (
     <Stack gap={16}>
-      <Link to="/rewards">返回兌點商城</Link>
-      <h1>{item?.title ?? "兌換確認"}</h1>
+      <TextLink to="/rewards">返回兌點商城</TextLink>
+      <Heading level={1}>{item?.title ?? "兌換確認"}</Heading>
       {quote.error && !pending && !receipt && <Alert tone="danger">{quote.error}</Alert>}
       {!quote.data && !quote.error && !pending && <Muted>載入中…</Muted>}
       {!storageAvailable && <Alert tone="danger">此分頁無法保存兌換請求。</Alert>}
@@ -25,22 +25,22 @@ function ConfirmItem({ id }: { id: string }) {
         <Card>
           <Stack>
             <Alert tone="ok">兌換成功，已扣除 {receipt.pointsSpent} 點。</Alert>
-            <p>點數餘額 {receipt.balance} 點</p>
+            <Text>點數餘額 {receipt.balance} 點</Text>
             <ButtonLink to={`/tickets/${encodeURIComponent(receipt.ticketId)}`}>查看票券</ButtonLink>
           </Stack>
         </Card>
       ) : (item || pending) && (
         <Card>
           <Stack>
-            <p>所需點數 {pending?.expectedPoints ?? item?.pointCost} 點</p>
-            {quote.data && <p>點數餘額 {quote.data.balance} 點</p>}
+            <Text>所需點數 {pending?.expectedPoints ?? item?.pointCost} 點</Text>
+            {quote.data && <Text>點數餘額 {quote.data.balance} 點</Text>}
             {item && <RedemptionLocations brand={item.brand} stores={item.stores} />}
-            {item?.expiresOn && <p>票券有效至 {item.expiresOn}（含當日）</p>}
+            {item?.expiresOn && <Text>票券有效至 {item.expiresOn}（含當日）</Text>}
             {pending && <Muted>原兌換請求已保存於此分頁。</Muted>}
             {shortfall > 0 && (
               <Row>
                 <strong>還差 {shortfall} 點</strong>
-                <Link to="/tasks">去做任務賺點數</Link>
+                <TextLink to="/tasks">去做任務賺點數</TextLink>
               </Row>
             )}
             <Button variant="primary" disabled={blocked} onClick={confirm}>

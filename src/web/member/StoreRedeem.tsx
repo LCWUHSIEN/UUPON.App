@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import type { TicketUseResult } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Button, Card, Field, Input, Muted, Select, Stack } from "../ui";
+import { Alert, Button, Card, Field, Heading, Input, Muted, Select, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 
 interface StoreOption { id: string; name: string; brandName: string }
@@ -38,7 +38,7 @@ export function StoreRedeem() {
 
   return (
     <Stack gap={16}>
-      <h1>門市核銷（展示）</h1>
+      <Heading level={1}>門市核銷（展示）</Heading>
       <Muted>模擬門市核銷人員的操作，只驗證流程，不連接真實 POS。</Muted>
       {stores.error && <Alert tone="danger">{stores.error}</Alert>}
       <Card>
@@ -62,7 +62,7 @@ export function StoreRedeem() {
       {result && (
         <Alert tone="ok">核銷成功：{result.store.name} 於 {result.usedAt.replace("T", " ")} 完成核銷。</Alert>
       )}
-      <Link to="/tickets">返回我的票券</Link>
+      <TextLink to="/tickets">返回我的票券</TextLink>
     </Stack>
   );
 }

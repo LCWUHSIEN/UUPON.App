@@ -1,7 +1,6 @@
 import { placements } from "../../shared/campaign";
-import { Link } from "react-router-dom";
 import { api, type CompletedTask, type MemberCampaign } from "../api";
-import { Alert, Muted, Stack } from "../ui";
+import { Alert, Heading, Muted, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
 import { Recommendations, useRecommendations } from "./Recommendations";
@@ -22,18 +21,18 @@ export function TaskCenter() {
   const rest = all.filter((c) => c.placement !== "task-center-top" && !recommended.has(c.id));
   return (
     <Stack gap={16}>
-      <h1>任務中心</h1>
-      <Link to="/tasks/completed">已完成的任務</Link>
+      <Heading level={1}>任務中心</Heading>
+      <TextLink to="/tasks/completed">已完成的任務</TextLink>
       <Recommendations recommendations={recommendations} />
       <section aria-labelledby="general-title">
         <Stack>
-          <h2 id="general-title">一般任務清單</h2>
+          <Heading level={2} id="general-title">一般任務清單</Heading>
           {home.error && <Alert tone="danger">{home.error}</Alert>}
           {completed.error && <Alert tone="warn">無法確認哪些任務已完成，清單可能包含已完成的任務。</Alert>}
-          <h3>{placements["task-center-top"]}</h3>
+          <Heading level={3}>{placements["task-center-top"]}</Heading>
           {home.data && loaded && pinned.length === 0 && <Muted>目前沒有置頂活動。</Muted>}
           {pinned.map((c) => <CampaignCard key={c.id} campaign={c} featured inTaskCenter />)}
-          <h3>其他活動</h3>
+          <Heading level={3}>其他活動</Heading>
           {!settled && <Muted>載入中…</Muted>}
           {settled && home.data && rest.length === 0 && (
             <Muted>{recommended.size > 0 ? "其他活動都已列在上方的推薦中。" : "目前沒有其他活動。"}</Muted>
