@@ -66,22 +66,24 @@ export function RedemptionCard({ item, balance, quote, reload }: {
         {receipt ? (
           <Stack gap={8}>
             <Alert tone="ok">兌換成功，已扣除 {receipt.pointsSpent} 點。</Alert>
-            <Row><ButtonLink to={`/tickets/${encodeURIComponent(receipt.ticketId)}`}>查看票券</ButtonLink></Row>
+            <Row align="end"><ButtonLink to={`/tickets/${encodeURIComponent(receipt.ticketId)}`}>查看票券</ButtonLink></Row>
           </Stack>
         ) : pending ? (
-          <Button variant="primary" disabled={blocked} onClick={confirm}>{working ? "兌換處理中…" : "重試原兌換請求"}</Button>
+          <Row align="end">
+            <Button variant="primary" size="lg" disabled={blocked} onClick={confirm}>{working ? "兌換處理中…" : "重試原兌換請求"}</Button>
+          </Row>
         ) : confirming ? (
           <Stack gap={8}>
-            <strong>確定用 {item.pointCost} 點兌換？</strong>
-            <Row>
-              <Button variant="primary" disabled={blocked} onClick={confirm}>{working ? "兌換處理中…" : "確認兌換"}</Button>
+            <Row align="end"><strong>確定用 {item.pointCost} 點兌換？</strong></Row>
+            <Row align="end">
               <Button disabled={working} onClick={() => setConfirming(false)}>取消</Button>
+              <Button variant="primary" size="lg" disabled={blocked} onClick={confirm}>{working ? "兌換處理中…" : "確認兌換"}</Button>
             </Row>
           </Stack>
         ) : (
-          <Row>
-            <Button variant="primary" disabled={blocked} onClick={() => setConfirming(true)}>兌換</Button>
+          <Row align="end">
             {shortfall > 0 && <><Muted>還差 {shortfall} 點</Muted><Link to="/tasks">去做任務賺點數</Link></>}
+            <Button variant="primary" size="lg" disabled={blocked} onClick={() => setConfirming(true)}>兌換</Button>
           </Row>
         )}
       </Stack>
