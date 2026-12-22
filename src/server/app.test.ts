@@ -1474,6 +1474,13 @@ describe("任務推薦（#8）", () => {
     expect(purchase.requirement).toContain("150");
   });
 
+  it("推薦的任務標明是不是問卷，讓會員端分到 U 問卷或活動", async () => {
+    await publishCoffeeTasks();
+    const tasks = (await recommend()).body.tasks as { id: string; isSurvey: boolean }[];
+    expect(tasks.find((t) => t.id === coffeeSurvey)?.isSurvey).toBe(true);
+    expect(tasks.find((t) => t.id === coffeePurchase)?.isSurvey).toBe(false);
+  });
+
   it("推薦卡上的完成條件和任務頁完全相同（由任務模板提供）", async () => {
     await publishCoffeeTasks();
     const tasks = (await recommend()).body.tasks as { id: string; requirement: string }[];

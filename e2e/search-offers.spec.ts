@@ -29,8 +29,8 @@ async function earnAndRedeem(request: APIRequestContext) {
 }
 
 test("關鍵字搜尋：兌券前需先兌券，兌券後現在可用，週一大安店打烊", async ({ page, request }) => {
-  await page.goto("/");
-  await page.getByRole("link", { name: "折抵搜尋", exact: true }).click();
+  // 折抵搜尋已退出導覽（ADR 0010），直接開網址
+  await page.goto("/search");
   await page.getByRole("button", { name: "關鍵字", exact: true }).click();
   await page.getByRole("textbox", { name: "關鍵字", exact: true }).fill("拿鐵");
   await page.getByLabel("測試位置", { exact: true }).selectOption({ label: "信義區（松仁路附近）" });

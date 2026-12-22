@@ -44,7 +44,8 @@ html { color: var(--color-text-primary); background: var(--color-background-body
   padding: var(--spacing-1-5) var(--spacing-3); cursor: pointer; white-space: nowrap; }
 .ui-check-chip { position: relative; display: inline-flex; align-items: center; }
 .ui-check-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.ui-check-chip:has(input:checked)::before { content: "✓"; margin-inline-end: var(--spacing-1); }
+/* 斜線後的空字串：打勾符號只是裝飾，報讀器不要唸進標籤名稱 */
+.ui-check-chip:has(input:checked)::before { content: "✓"; content: "✓" / ""; margin-inline-end: var(--spacing-1); }
 .ui-check-chip:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
 .ui-check-chip:has(input:focus-visible) { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 2px; }
 .ui-check-chip:has(input:checked) { background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); }
@@ -79,4 +80,4 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 /* 項目平分寬度，窄螢幕時字縮小，不會被切掉 */
 .ui-tabbar a { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; text-decoration: none; color: var(--color-text-secondary); }
 /* 選取中：深色字加橘色上緣線，不用橘色文字（對比不足） */
-.ui-tabbar a.active { color: var(--color-text-primary); font-weight: 600; box-shadow: 0 -3px 0 var(--color-accent); }
+.ui-tabbar a[aria-current="page"] { color: var(--color-text-primary); font-weight: 600; box-shadow: 0 -3px 0 var(--color-accent); }

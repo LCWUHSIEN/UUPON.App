@@ -7,12 +7,9 @@ import { evidence } from "./evidence";
 
 const survey = "campaign-cloudbean-survey";
 const purchase = "campaign-cloudbean-purchase";
-const latte = "redemption-cloudbean-latte";
 const voucher = "雲豆咖啡燕麥拿鐵兌換券";
 const openQuestion = "你對季節新品有什麼建議？";
 const bakery = "campaign-wheatfield-demo";
-const question = "我現在附近哪裡可以用點數折抵咖啡？";
-const xinyiStore = "store-cloudbean-xinyi";
 const posUnderMinSpend = "demo-pos-100";
 const posQualified = "demo-pos-180";
 
@@ -47,7 +44,7 @@ const memberTab = (page: Page, name: string) =>
 
 const expectBalance = (page: Page, points: number) => expect(page.getByText(`點數餘額 ${points} 點`).first()).toBeVisible();
 
-test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、折抵搜尋、兌券、核銷、指定消費、摘要與管理端紀錄", async ({ page }) => {
+test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、兌券、從票券找門市、核銷、指定消費、摘要與管理端紀錄", async ({ page }) => {
   // 1. 草稿：示範資料的雲豆咖啡活動都還是草稿，會員端看不到（首頁只有其他品牌已發布的活動）
   await page.goto("/");
   await expect(page.getByText("晴茶飲冬季新口味投票")).toBeVisible();
@@ -79,8 +76,8 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await expectBalance(page, 0);
   await page.screenshot({ path: evidence("mvp-12/03-member-home.png"), fullPage: true });
 
-  // 3. 任務推薦：選咖啡興趣後，咖啡任務排在烘焙任務前面
-  await memberTab(page, "任務中心").click();
+  // 3. 任務推薦：選咖啡興趣後，咖啡問卷排在烘焙問卷前面
+  await memberTab(page, "U 問卷").click();
   await page.getByRole("checkbox", { name: "咖啡", exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
   const recommended = page.getByTestId(/^recommendation-/);
@@ -102,35 +99,28 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await expectBalance(page, 50);
   await page.screenshot({ path: evidence("mvp-12/05-survey-points.png"), fullPage: true });
 
-  // 5. 折抵搜尋：AI 理解問句；還沒兌券時標示「需先兌券」
-  await memberTab(page, "折抵搜尋").click();
-  await expect(page.getByText("目前為模擬 AI（規則對照），只驗證操作流程")).toBeVisible();
-  await page.getByLabel("想找什麼？", { exact: true }).fill(question);
-  await page.getByRole("button", { name: "搜尋", exact: true }).click();
-  const xinyi = page.getByTestId(`result-${latte}-${xinyiStore}`);
-  await expect(xinyi).toContainText("需先兌券");
-  await page.screenshot({ path: evidence("mvp-12/06-search-needs-ticket.png"), fullPage: true });
-
-  // 6. 兌券：扣 40 點並建立票券
-  await memberTab(page, "兌點商城").click();
+  // 5. 兌券：扣 40 點並建立票券
+  await memberTab(page, "商城").click();
   await page.getByRole("link", { name: voucher }).click();
   await page.getByRole("button", { name: "確認兌換" }).click();
   await expect(page.getByRole("status").filter({ hasText: "兌換成功" })).toBeVisible();
   await expectBalance(page, 10);
+  await page.screenshot({ path: evidence("mvp-12/06-redeemed.png"), fullPage: true });
 
-  // 兌券後同一個搜尋變成「現在可用」，並可前往適用門市
-  await memberTab(page, "折抵搜尋").click();
-  await page.getByLabel("想找什麼？", { exact: true }).fill(question);
-  await page.getByRole("button", { name: "搜尋", exact: true }).click();
-  await expect(xinyi).toContainText("現在可用");
-  await page.screenshot({ path: evidence("mvp-12/07-search-now-available.png"), fullPage: true });
-  await xinyi.getByRole("link", { name: "雲豆咖啡 信義店" }).click();
+  // 6. 找門市：我的票券 → 適用門市 → 門市頁，看到營業狀態、地址與地圖導航
+  await memberTab(page, "我的").click();
+  await page.getByRole("link", { name: "我的票券" }).click();
+  await page.screenshot({ path: evidence("mvp-12/07-my-tickets.png"), fullPage: true });
+  await page.getByRole("link", { name: "雲豆咖啡 信義店" }).click();
   await expect(page.getByRole("heading", { name: "雲豆咖啡 信義店" })).toBeVisible();
   await expect(page.getByText("營業中")).toBeVisible();
+  await expect(page.getByText("台北市信義區松仁路 100 號")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Google 地圖導航" })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-12/08-store-page.png"), fullPage: true });
 
   // 7. 模擬核銷：從票券前往門市核銷，在適用門市完成一次核銷
-  await memberTab(page, "我的票券").click();
+  await memberTab(page, "我的").click();
+  await page.getByRole("link", { name: "我的票券" }).click();
   await page.getByRole("link", { name: voucher }).click();
   await expect(page.getByText("未使用", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "前往門市核銷（展示）" }).click();
@@ -142,7 +132,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await expect(page.getByRole("alert")).toContainText("已使用");
 
   // 8. 指定消費：模擬 POS 交易未達門檻不發點，合格交易發 30 點
-  await memberTab(page, "任務中心").click();
+  await memberTab(page, "活動").click();
   await page.getByTestId(`recommendation-${purchase}`).getByRole("link", { name: "查看任務" }).click();
   const transactions = page.getByLabel("選擇交易");
   await transactions.selectOption(posUnderMinSpend);

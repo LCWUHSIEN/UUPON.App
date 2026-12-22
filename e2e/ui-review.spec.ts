@@ -39,7 +39,7 @@ test("點數不夠時不能按確認兌換，並顯示還差幾點與賺點數�
   await expect(page.getByRole("button", { name: "確認兌換" })).toBeDisabled();
   await expect(page.getByText("還差 40 點")).toBeVisible();
   await page.getByRole("link", { name: "去做任務賺點數" }).click();
-  await expect(page.getByRole("heading", { name: "任務中心", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "U 問卷", exact: true })).toBeVisible();
 });
 
 test("首頁可以找到品牌目錄與點數紀錄，票券頁也看得到點數", async ({ page }) => {
@@ -86,16 +86,18 @@ test("首頁沒有精選活動時說明原因並指向點鑽管理端；篩選�
   await expect(page.getByText("這個類別目前沒有精選活動。")).toBeVisible();
 });
 
-test("推薦區已出現的任務，不在其他活動重複列出；置頂版位照常顯示", async ({ page, request }) => {
+test("推薦區已出現的任務，不在下方清單重複列出；置頂版位照常顯示", async ({ page, request }) => {
   await act(request, coffeeSurvey, ["submit", "approve-and-publish"]);
   await act(request, coffeePurchase, ["submit", "approve-and-publish"]);
-  await page.goto("/tasks");
+  await page.goto("/surveys");
   await expect(page.getByTestId(`recommendation-${coffeeSurvey}`)).toBeVisible();
-  // 咖啡問卷的版位是首頁精選，屬於「其他活動」：推薦過就不再列出
+  // 咖啡問卷的版位是首頁精選，屬於「其他問卷」：推薦過就不再列出
   await expect(page.getByTestId(`campaign-${coffeeSurvey}`)).toHaveCount(0);
-  // 指定消費與烘焙問卷的版位是任務中心置頂，照常顯示
-  await expect(page.getByTestId(`campaign-${coffeePurchase}`)).toBeVisible();
+  // 烘焙問卷與指定消費的版位是列表置頂，照常顯示
   await expect(page.getByTestId(`campaign-${bakery}`)).toBeVisible();
+  await page.goto("/tasks");
+  await expect(page.getByTestId(`recommendation-${coffeePurchase}`)).toBeVisible();
+  await expect(page.getByTestId(`campaign-${coffeePurchase}`)).toBeVisible();
 });
 
 test("手機寬度下，首頁類別標籤與興趣選項都完整顯示", async ({ page }) => {

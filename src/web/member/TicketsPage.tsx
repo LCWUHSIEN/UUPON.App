@@ -20,6 +20,7 @@ export function TicketsPage() {
   const points = useLoad(() => api<PointSummary>("/member/points"), []);
   return (
     <Stack gap={16}>
+      <TextLink to="/me">← 我的</TextLink>
       <Heading level={1}>我的票券</Heading>
       {points.data && <PointsBalance balance={points.data.balance} />}
       {tickets.error && <Alert tone="danger">{tickets.error}</Alert>}

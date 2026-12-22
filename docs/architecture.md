@@ -126,7 +126,7 @@ npm run check
 | 步驟 | 單獨執行 | 檢查什麼 |
 | --- | --- | --- |
 | 型別檢查 | `npm run typecheck` | 型別有沒有對 |
-| 骨架規則 | `npm run check:architecture` | 引用方向（骨架 2）、畫面有沒有偷寫 `style=`、`className=` 或原生表單元素（骨架 3）、有沒有比對 `templateId`（骨架 4）、規則裡有沒有用 `new Date()` 或 `Date.now()`（骨架 6） |
+| 骨架規則 | `npm run check:architecture` | 引用方向（骨架 2）、畫面有沒有偷寫 `style=`、`className=`、原生表單元素，或直接引用 Astryx（骨架 3）、有沒有比對 `templateId`（骨架 4）、規則裡有沒有用 `new Date()` 或 `Date.now()`（骨架 6） |
 | Migration | `npm run check:migrations` | 有沒有修改或刪除已經合併的 migration、編號有沒有重複（骨架 5）。會和 `origin/main` 比較，請先 `git fetch` |
 | 規則和 API 測試 | `npm test` | |
 | 建置 | `npm run build` | 畫面能不能打包 |

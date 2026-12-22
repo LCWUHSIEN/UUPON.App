@@ -13,7 +13,7 @@ export function PointsPage() {
   const spent = transactions.filter(({ delta }) => delta < 0);
   return (
     <Stack gap={16}>
-      <TextLink to="/">返回首頁</TextLink>
+      <TextLink to="/me">返回我的</TextLink>
       <Heading level={1}>點數</Heading>
       <Card><Text>點數餘額 {balance} 點</Text></Card>
       <Card>

@@ -54,7 +54,7 @@ export function MemberHome() {
           <Muted>依類別找商家、門市與營業時間。</Muted>
         </Stack>
       </Card>
-      <Muted>更多活動請到 <TextLink to="/tasks">任務中心</TextLink>。</Muted>
+      <Muted>更多任務請到 <TextLink to="/tasks">活動</TextLink> 或 <TextLink to="/surveys">U 問卷</TextLink>。</Muted>
     </Stack>
   );
 }

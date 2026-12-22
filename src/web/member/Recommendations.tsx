@@ -1,14 +1,10 @@
-import { useEffect, useState } from "react";
 import type { RecommendedTask } from "../../shared/recommendation";
 import { taskDecisionLabels } from "../../shared/task-verification";
 import { api } from "../api";
-import { Alert, Badge, Button, Card, CheckChip, Fieldset, Heading, Muted, Row, Stack, TextLink } from "../ui";
+import { Alert, Badge, Card, Heading, Muted, Row, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
-
-interface InterestsResponse {
-  categories: { id: string; name: string }[];
-  selected: string[];
-}
+import { Interests } from "./Interests";
+import { kindOf, type TaskKind } from "./taskKind";
 
 interface RecommendationsResponse {
   ai: { provider: string; simulated: boolean };
@@ -37,38 +33,16 @@ function RecommendedCard({ task }: { task: RecommendedTask }) {
   );
 }
 
-/** 推薦結果由任務中心讀取，讓一般任務清單知道哪些任務已經推薦過。 */
+/** 推薦結果由任務清單讀取，讓一般任務清單知道哪些任務已經推薦過。 */
 export const useRecommendations = () => useLoad(() => api<RecommendationsResponse>("/member/recommendations"), []);
 
-/** 任務推薦：會員選擇興趣，看到依興趣排序、且可以參與的任務。推薦失敗時提示改看一般任務清單。 */
-export function Recommendations({ recommendations }: { recommendations: ReturnType<typeof useRecommendations> }) {
-  const interests = useLoad(() => api<InterestsResponse>("/member/interests"), []);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
-  useEffect(() => {
-    if (interests.data) setSelected(interests.data.selected);
-  }, [interests.data]);
-
-  const toggle = (id: string, checked: boolean) =>
-    setSelected((current) => (checked ? [...current, id] : current.filter((x) => x !== id)));
-  const save = async () => {
-    setSaving(true);
-    setSaveError("");
-    try {
-      await api("/member/interests", { method: "PUT", body: { categoryIds: selected } });
-      interests.reload();
-      recommendations.reload();
-    } catch (error) {
-      // 沒存成功時還原成已儲存的興趣，避免畫面看起來像存好了
-      setSelected(interests.data?.selected ?? []);
-      setSaveError(`興趣沒有儲存成功：${error instanceof Error ? error.message : "請稍後再試"}`);
-    } finally {
-      setSaving(false);
-    }
-  };
-
+/** 任務推薦：會員選擇興趣，看到依興趣排序、且可以參與的任務。活動與 U 問卷共用同一份排序，各自只顯示自己那一類。推薦失敗時提示改看一般任務清單。 */
+export function Recommendations({ recommendations, kind }: {
+  recommendations: ReturnType<typeof useRecommendations>;
+  kind: TaskKind;
+}) {
   const data = recommendations.data;
+  const tasks = data?.tasks.filter((t) => kindOf(t.isSurvey) === kind) ?? [];
   return (
     <section aria-labelledby="recommend-title">
       <Stack>
@@ -80,25 +54,11 @@ export function Recommendations({ recommendations }: { recommendations: ReturnTy
               : "由 AI 產生，請確認內容。AI 只負責排序，能不能參加由平台規則判定。"}
           </Alert>
         )}
-        <Card>
-          <Fieldset legend="選擇你有興趣的類別" disabled={saving}>
-            <Stack>
-              <Row>
-                {(interests.data?.categories ?? []).map((c) => (
-                  <CheckChip key={c.id} label={c.name} checked={selected.includes(c.id)} onChange={(checked) => toggle(c.id, checked)} />
-                ))}
-              </Row>
-              <Row>
-                <Button variant="primary" onClick={save}>{saving ? "儲存中…" : "儲存興趣"}</Button>
-              </Row>
-            </Stack>
-          </Fieldset>
-        </Card>
-        {saveError && <Alert tone="danger">{saveError}</Alert>}
+        <Interests onSaved={recommendations.reload} />
         {recommendations.error && <Alert tone="warn">{recommendations.error}</Alert>}
         {data && data.interests.length === 0 && <Muted>選擇興趣後，符合興趣的任務會排在前面。</Muted>}
-        {data && data.tasks.length === 0 && <Muted>目前沒有可以參與的任務。</Muted>}
-        {data?.tasks.map((t) => <RecommendedCard key={t.id} task={t} />)}
+        {data && tasks.length === 0 && <Muted>目前沒有可以參與的任務。</Muted>}
+        {tasks.map((t) => <RecommendedCard key={t.id} task={t} />)}
       </Stack>
     </section>
   );

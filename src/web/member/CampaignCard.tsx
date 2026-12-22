@@ -2,14 +2,16 @@ import { getTaskTemplate } from "../../shared/templates";
 import type { MemberCampaign } from "../api";
 import { taskTemplateName } from "../labels";
 import { Badge, Card, Heading, Muted, Row, Stack, Text, TextLink } from "../ui";
+import { taskKindOf, taskKinds, withVerb } from "./taskKind";
 
 /** 會員端活動卡：可前往品牌頁與適用門市頁 */
-export function CampaignCard({ campaign, featured, inTaskCenter }: {
+export function CampaignCard({ campaign, featured, inTaskList }: {
   campaign: MemberCampaign;
   featured?: boolean;
-  inTaskCenter?: boolean;
+  inTaskList?: boolean;
 }) {
   const template = getTaskTemplate(campaign.templateId);
+  const kind = taskKindOf(campaign.templateId);
   return (
     <Card featured={featured} testId={`campaign-${campaign.id}`}>
       <Stack gap={6}>
@@ -24,9 +26,9 @@ export function CampaignCard({ campaign, featured, inTaskCenter }: {
           <Muted>{taskTemplateName(campaign.templateId)} · 至 {campaign.endDate}</Muted>
         </Row>
         {(template?.survey || template?.purchase) && (
-          inTaskCenter
+          inTaskList
             ? <TextLink to={`/tasks/${campaign.id}`}>查看任務</TextLink>
-            : <TextLink to="/tasks">前往任務中心</TextLink>
+            : <TextLink to={taskKinds[kind].path}>{withVerb("前往", kind)}</TextLink>
         )}
         <Row>
           <Muted>適用門市：</Muted>

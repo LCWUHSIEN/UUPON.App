@@ -58,7 +58,7 @@ function eligibleTasks(db: Db, memberId: string) {
       if (!template || !brand) return [];
       return [{
         id: c.id, name: c.name, copy: c.copy, brand, reward: c.reward, startDate: c.startDate ?? "",
-        requirement: template.requirement(c.templateFields),
+        requirement: template.requirement(c.templateFields), isSurvey: Boolean(template.survey),
       }];
     })
     .sort(compareCandidates);

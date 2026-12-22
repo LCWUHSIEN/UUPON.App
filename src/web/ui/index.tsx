@@ -339,12 +339,13 @@ export function NavLinks({ label, links }: { label: string; links: { to: string;
   );
 }
 
-export function PhoneLayout({ children, tabs }: { children: ReactNode; tabs: { to: string; text: string; end?: boolean }[] }) {
+/** 會員端外框。目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。 */
+export function PhoneLayout({ children, tabs }: { children: ReactNode; tabs: { to: string; text: string; current: boolean }[] }) {
   return (
     <>
       <main className="ui-phone">{children}</main>
       <nav className="ui-tabbar" aria-label="會員端導覽">
-        {tabs.map((t) => <NavLink key={t.to} to={t.to} end={t.end}>{t.text}</NavLink>)}
+        {tabs.map((t) => <Link key={t.to} to={t.to} aria-current={t.current ? "page" : undefined}>{t.text}</Link>)}
       </nav>
     </>
   );

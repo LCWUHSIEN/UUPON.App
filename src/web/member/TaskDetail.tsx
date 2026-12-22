@@ -5,6 +5,7 @@ import { api, ApiError } from "../api";
 import { SURVEY_TEXT_MAX } from "../../shared/templates";
 import { Alert, Button, Card, Field, Fieldset, Heading, Muted, Select, Stack, Text, TextArea, TextLink } from "../ui";
 import { PurchaseTask } from "./PurchaseTask";
+import { taskKinds, useTaskTab, withVerb } from "./taskKind";
 import { useLoad } from "../useLoad";
 
 function MemberTask({ id }: { id: string }) {
@@ -15,6 +16,7 @@ function MemberTask({ id }: { id: string }) {
   const [completion, setCompletion] = useState<SurveyCompletion>();
   const [error, setError] = useState("");
   const data = task.data;
+  useTaskTab(data && ("kind" in data ? "activity" : "survey"));
 
   if (task.error) return <Alert tone="danger">{task.error}</Alert>;
   if (!data) return <Muted>載入中…</Muted>;
@@ -42,7 +44,7 @@ function MemberTask({ id }: { id: string }) {
 
   return (
     <Stack gap={16}>
-      <TextLink to="/tasks">返回任務中心</TextLink>
+      <TextLink to={taskKinds.survey.path}>{withVerb("返回", "survey")}</TextLink>
       <Heading level={1}>{data.name}</Heading>
       <Text>{data.copy}</Text>
       <Card>
