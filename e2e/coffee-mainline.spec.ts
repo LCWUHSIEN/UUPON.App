@@ -79,7 +79,8 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await expect(page.getByRole("button", { name: "感興趣的類別：咖啡" })).toBeVisible();
   await memberTab(page, "U 問卷").click();
   await expect(page.getByTestId(/^recommendation-/).first()).toHaveAttribute("data-testid", `recommendation-${survey}`);
-  await expect(page.getByTestId(`campaign-${bakery}`)).toBeVisible();
+  // 推薦是隨機的，烘焙問卷在推薦或下方清單，不會漏掉
+  await expect(page.getByTestId(new RegExp(`^(campaign|recommendation)-${bakery}$`))).toBeVisible();
   const surveyCard = page.getByTestId(`recommendation-${survey}`);
   await expect(surveyCard).toContainText("資格：可參與");
   await expect(surveyCard).toContainText("條件：");

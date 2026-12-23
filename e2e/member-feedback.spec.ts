@@ -37,11 +37,11 @@ test("點任務卡片會進入任務；完成的任務移到「已完成」頁�
 
   await completeTasks(page);
   await page.goto("/tasks");
-  await expect(page.getByTestId(`campaign-campaign-sunnytea-purchase`)).toBeVisible();
+  await expect(page.getByTestId(/^(campaign|recommendation)-campaign-sunnytea-purchase$/)).toBeVisible();
   await expect(page.getByTestId(`campaign-${purchase}`)).toHaveCount(0);
   await expect(page.getByTestId(`recommendation-${purchase}`)).toHaveCount(0);
   await page.goto("/surveys");
-  await expect(page.getByTestId("campaign-campaign-wheatfield-demo")).toBeVisible();
+  await expect(page.getByTestId(/^(campaign|recommendation)-campaign-wheatfield-demo$/)).toBeVisible();
   await expect(page.getByTestId(`campaign-${survey}`)).toHaveCount(0);
   await expect(page.getByTestId(`recommendation-${survey}`)).toHaveCount(0);
   await page.screenshot({ path: evidence("member-feedback/1-task-center.png"), fullPage: true });

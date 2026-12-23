@@ -45,7 +45,7 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
   const ticketPath = new URL(page.url()).pathname;
 
   await page.goto("/tasks");
-  await page.getByTestId(`campaign-${purchase}`).getByRole("link", { name: "指定消費：雲豆咖啡門市消費" }).click();
+  await page.getByRole("link", { name: "指定消費：雲豆咖啡門市消費" }).click();
   await expect(page.getByRole("heading", { name: "模擬 POS", exact: true })).toBeVisible();
   const transactions = page.getByLabel("選擇交易");
   await expect(transactions.locator("option", { hasText: "demo-pos-other" })).toHaveCount(0);

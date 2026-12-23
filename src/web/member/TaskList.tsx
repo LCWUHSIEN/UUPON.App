@@ -15,12 +15,13 @@ export function TaskList({ kind }: { kind: TaskKind }) {
   // 已完成的任務移到「已完成的任務」頁；已完成清單還沒載入前先不列，避免任務先出現又消失
   const done = new Set(completed.data?.tasks.map((t) => t.id) ?? []);
   const loaded = completed.data !== null || completed.error !== null;
-  // 推薦區已列出的任務不在「其他活動」（U 問卷是「其他問卷」）重複出現；置頂是版位，照常顯示。推薦失敗時清單完整列出。
+  // 推薦區已列出的任務不在下方的列表置頂與其他活動（U 問卷是「其他問卷」）重複出現。推薦失敗時清單完整列出。
   const recommended = new Set(recommendedFor(kind, recommendations.data).map((t) => t.id));
-  // 推薦還沒有結果前先不列「其他活動」，避免任務先出現又消失
+  // 推薦還沒有結果前先不列下方清單，避免任務先出現又消失
   const settled = loaded && (recommendations.data !== null || recommendations.error !== null);
   const all = loaded ? (home.data?.campaigns ?? []).filter((c) => taskKindOf(c.templateId) === kind && !done.has(c.id)) : [];
   const pinned = all.filter((c) => c.placement === "task-center-top");
+  const pinnedLeft = pinned.filter((c) => !recommended.has(c.id));
   const rest = all.filter((c) => c.placement !== "task-center-top" && !recommended.has(c.id));
   if (settled && home.data && all.length === 0 && !completed.error) {
     const other = kind === "survey" ? "activity" : "survey";
@@ -42,12 +43,14 @@ export function TaskList({ kind }: { kind: TaskKind }) {
           {home.error && <Alert tone="danger">{home.error}</Alert>}
           {completed.error && <Alert tone="warn">無法確認哪些任務已完成，清單可能包含已完成的任務。</Alert>}
           <Heading level={3}>{placements["task-center-top"]}</Heading>
-          {home.data && loaded && pinned.length === 0 && <Muted>目前沒有置頂的項目。</Muted>}
-          {pinned.length > 0 && <Grid>{pinned.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}</Grid>}
+          {settled && home.data && pinnedLeft.length === 0 && (
+            <Muted>{pinned.length > 0 ? "置頂的項目都已列在上方的推薦中。" : "目前沒有置頂的項目。"}</Muted>
+          )}
+          {settled && pinnedLeft.length > 0 && <Grid>{pinnedLeft.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}</Grid>}
           <Heading level={3}>{restTitle}</Heading>
           {!settled && <Loading />}
           {settled && home.data && rest.length === 0 && (
-            <Muted>{all.some((c) => recommended.has(c.id)) ? `${restTitle}都已列在上方的推薦中。` : `目前沒有${restTitle}。`}</Muted>
+            <Muted>{all.some((c) => c.placement !== "task-center-top" && recommended.has(c.id)) ? `${restTitle}都已列在上方的推薦中。` : `目前沒有${restTitle}。`}</Muted>
           )}
           {settled && rest.length > 0 && <Grid>{rest.map((c) => <CampaignCard key={c.id} campaign={c} />)}</Grid>}
         </Stack>
