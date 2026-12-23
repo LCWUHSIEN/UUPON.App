@@ -2,17 +2,18 @@ import { useState } from "react";
 import { placements } from "../../shared/campaign";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api, type Category, type MemberCampaign } from "../api";
-import { Alert, Button, ButtonLink, Card, Chips, Empty, Grid, Heading, Loading, Logo, Muted, Stack, TileGrid, TextLink } from "../ui";
+import { Alert, Button, ButtonLink, Card, Chips, Empty, Grid, Heading, Loading, Logo, Muted, Row, Shelf, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
+import { CampaignBanners } from "./CampaignBanners";
 import { CampaignCard } from "./CampaignCard";
 import { PointsBalance } from "./PointsBalance";
-import { RedemptionInfoCard } from "./RedemptionCard";
+import { PopularItem } from "./RedemptionCard";
 
 export function MemberHome() {
   const [category, setCategory] = useState("");
   const categories = useLoad(() => api<{ categories: Category[] }>("/categories"), []);
   const home = useLoad(
-    () => api<{ balance: number; campaigns: MemberCampaign[]; featuredRedemptionItems: RedemptionItem[] }>(`/member/home${category ? `?category=${category}` : ""}`),
+    () => api<{ balance: number; campaigns: MemberCampaign[]; popularRedemptionItems: RedemptionItem[] }>(`/member/home${category ? `?category=${category}` : ""}`),
     [category],
   );
   const featured = home.data?.campaigns.filter((c) => c.placement === "home-featured") ?? [];
@@ -27,6 +28,20 @@ export function MemberHome() {
         onChange={setCategory}
         items={[{ value: "", label: "全部" }, ...(categories.data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))]}
       />
+      {featured.length > 0 && <CampaignBanners key={category} campaigns={featured} />}
+      {home.data && (
+        <section aria-labelledby="popular-title">
+          <Stack>
+            <Row align="between">
+              <Heading level={2} id="popular-title">熱門兌換商品</Heading>
+              <TextLink to="/rewards">查看全部</TextLink>
+            </Row>
+            {home.data.popularRedemptionItems.length === 0
+              ? <Muted>{category ? "這個類別目前沒有可兌換的商品。" : "目前沒有可兌換的商品。"}</Muted>
+              : <Shelf>{home.data.popularRedemptionItems.map((item) => <PopularItem key={item.id} item={item} />)}</Shelf>}
+          </Stack>
+        </section>
+      )}
       <section aria-labelledby="featured-title">
         <Stack>
           <Heading level={2} id="featured-title">{placements["home-featured"]}</Heading>
@@ -41,13 +56,6 @@ export function MemberHome() {
             )
           )}
           {featured.length > 0 && <Grid>{featured.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}</Grid>}
-        </Stack>
-      </section>
-      <section aria-labelledby="featured-redemptions-title">
-        <Stack>
-          <Heading level={2} id="featured-redemptions-title">精選兌換項目</Heading>
-          {home.data?.featuredRedemptionItems.length === 0 && <Muted>目前沒有精選兌換項目。</Muted>}
-          <TileGrid>{home.data?.featuredRedemptionItems.map((item) => <RedemptionInfoCard key={item.id} item={item} />)}</TileGrid>
         </Stack>
       </section>
       <Card to="/brands" label="品牌目錄">

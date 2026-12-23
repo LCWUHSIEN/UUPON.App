@@ -213,7 +213,7 @@ describe("會員端的類別、品牌與門市", () => {
 
   it("品牌目錄依類別列出品牌", async () => {
     const all = await call("GET", "/api/member/brands");
-    expect(all.body.brands.map((b: { name: string }) => b.name)).toEqual(["雲豆咖啡", "好食堂", "麥穗烘焙所", "晴茶飲", "日日選物"]);
+    expect(all.body.brands.map((b: { name: string }) => b.name)).toEqual(["雲豆咖啡", "好食堂", "晴茶飲", "麥穗烘焙所", "日日選物"]);
     const bakery = await call("GET", "/api/member/brands?category=bakery");
     expect(bakery.body.brands.map((b: { name: string }) => b.name)).toEqual(["麥穗烘焙所"]);
   });
@@ -280,7 +280,7 @@ describe("審查後補充", () => {
   it("未建立示範資料的資料庫也有品牌類別清單，可以新增品牌", async () => {
     app = createApp(openDatabase(":memory:"));
     const categories = await call("GET", "/api/categories");
-    expect(categories.body.categories.map((c: { name: string }) => c.name)).toEqual(["咖啡", "餐飲", "烘焙甜點", "飲料", "生活零售"]);
+    expect(categories.body.categories.map((c: { name: string }) => c.name)).toEqual(["咖啡", "餐飲", "飲料", "烘焙甜點", "生活零售"]);
     expect((await call("POST", "/api/admin/brands", { name: "新品牌", categoryId: "coffee" })).status).toBe(201);
   });
 
@@ -637,10 +637,13 @@ function credit(points: number, memberId = "demo-member") {
 }
 
 describe("商城、兌換與票券", () => {
-  it("首頁只精選咖啡券，商城提供兩種品項、價格及門市連結資料", async () => {
+  it("首頁依類別列出熱門兌換商品，商城提供兩種品項、價格及門市連結資料", async () => {
     const home = await call("GET", "/api/member/home?category=coffee");
-    expect(home.body.featuredRedemptionItems).toEqual([expect.objectContaining({ id: latte, pointCost: 40 })]);
-    expect((await call("GET", "/api/member/home?category=bakery")).body.featuredRedemptionItems).toEqual([]);
+    expect(home.body.popularRedemptionItems).toEqual([
+      expect.objectContaining({ id: latte, pointCost: 40 }),
+      expect.objectContaining({ id: beans, pointCost: 60 }),
+    ]);
+    expect((await call("GET", "/api/member/home?category=bakery")).body.popularRedemptionItems).toEqual([]);
     const items = (await call("GET", "/api/member/redemption-items")).body.items as { brand: { id: string } }[];
     expect(items.filter((item) => item.brand.id === "brand-cloudbean")).toEqual([
       expect.objectContaining({ id: latte, kind: "coupon", pointCost: 40 }),
@@ -653,6 +656,16 @@ describe("商城、兌換與票券", () => {
     } } });
     expect((await call("GET", "/api/member/brands/brand-cloudbean")).status).toBe(200);
     expect((await call("GET", "/api/member/stores/store-cloudbean-xinyi")).status).toBe(200);
+  });
+
+  it("首頁熱門兌換商品依兌換次數排序，兌換後順序跟著改變", async () => {
+    const popular = async () => (await call("GET", "/api/member/home")).body.popularRedemptionItems.map((i: { id: string }) => i.id);
+    const before = await popular();
+    expect(before).toHaveLength(4);
+    expect(before[0]).toBe(latte);
+    credit(100);
+    expect((await redeem({ itemId: beans, expectedPoints: 60 })).status).toBe(201);
+    expect((await popular())[0]).toBe(beans);
   });
 
   it("成功兌券原子化扣點、建票並留下對應的管理端及台帳紀錄", async () => {
@@ -1462,7 +1475,7 @@ describe("任務推薦（#8）", () => {
 
   it("會員可以讀取類別清單並儲存興趣；不存在的類別會被拒絕", async () => {
     const initial = await call("GET", "/api/member/interests");
-    expect(initial.body.categories.map((c: { name: string }) => c.name)).toEqual(["咖啡", "餐飲", "烘焙甜點", "飲料", "生活零售"]);
+    expect(initial.body.categories.map((c: { name: string }) => c.name)).toEqual(["咖啡", "餐飲", "飲料", "烘焙甜點", "生活零售"]);
     expect(initial.body.selected).toEqual([]);
     expect((await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] })).status).toBe(200);
     expect((await call("GET", "/api/member/interests")).body.selected).toEqual(["coffee"]);

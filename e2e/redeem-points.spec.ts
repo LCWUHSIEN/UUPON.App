@@ -30,7 +30,7 @@ async function earnSurveyPoints(page: Page, request: APIRequestContext) {
 
 test("從 50 點問卷到兌換咖啡券、扣除紀錄與品牌門市", async ({ page, request }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "精選兌換項目" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "熱門兌換商品" })).toBeVisible();
   await page.getByRole("link", { name: "商城", exact: true }).click();
   await expect(page.getByRole("link", { name: "雲豆咖啡季節單品豆" })).toBeVisible();
   await expect(page.getByText("60 點", { exact: true })).toBeVisible();

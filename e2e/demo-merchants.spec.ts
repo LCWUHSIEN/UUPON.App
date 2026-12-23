@@ -15,8 +15,8 @@ test.afterAll(resetDemoDatabase);
 
 test("首頁有其他品牌的精選活動；完成問卷與指定消費累點，再兌換手搖飲券", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("晴茶飲冬季新口味")).toBeVisible();
-  await expect(page.getByText("日日選物環保習慣")).toBeVisible();
+  await expect(page.getByTestId("campaign-campaign-sunnytea-survey").getByText("晴茶飲冬季新口味")).toBeVisible();
+  await expect(page.getByTestId("campaign-campaign-dailypick-survey").getByText("日日選物環保習慣")).toBeVisible();
   await page.screenshot({ path: evidence("demo-merchants/1-home.png"), fullPage: true });
 
   await page.goto("/tasks/campaign-sunnytea-survey");

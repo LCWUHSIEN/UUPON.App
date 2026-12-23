@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   isRedemptionItemAvailable,
+  popularItems,
   redemptionRejection,
   redemptionRejectionLabels,
   REDEMPTION_SOURCE,
@@ -45,17 +46,25 @@ function catalogItem(db: Db, { brandId, brandName, photoImageId, logoImageId, ac
   } };
 }
 
-export function redemptionItems(db: Db, category: string | undefined, featuredOnly = false): RedemptionItem[] {
+export function redemptionItems(db: Db, category?: string): RedemptionItem[] {
   return db.transaction(() => {
     const today = displayDate(db);
     const rows = db.prepare(
       `${itemQuery} WHERE i.active = 1 AND (? IS NULL OR b.category_id = ?)
-       AND (? = 0 OR i.featured_rank IS NOT NULL)
        ORDER BY i.featured_rank IS NULL, i.featured_rank, i.id`,
-    ).all(category || null, category || null, Number(featuredOnly)) as ItemRow[];
+    ).all(category || null, category || null) as ItemRow[];
     return rows.map((row) => catalogItem(db, row))
       .filter(({ item, active }) => isRedemptionItemAvailable({ ...item, active }, today))
       .map(({ item }) => item);
+  })();
+}
+
+/** 首頁的熱門兌換商品，次數取自全部兌換紀錄 */
+export function popularRedemptionItems(db: Db, category?: string): RedemptionItem[] {
+  return db.transaction(() => {
+    const counts = db.prepare("SELECT item_id AS id, COUNT(*) AS count FROM redemptions GROUP BY item_id")
+      .all() as { id: string; count: number }[];
+    return popularItems(redemptionItems(db, category), new Map(counts.map(({ id, count }) => [id, count])));
   })();
 }
 
