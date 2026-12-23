@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pointsShortfall, redemptionRejection, ticketStatus, ticketUseRejection } from "./redemption";
+import { pointsShortfall, popularItems, redemptionRejection, ticketStatus, ticketUseRejection } from "./redemption";
 
 const item = {
   active: true, pointCost: 40, expiresOn: "2027-01-31",
@@ -68,5 +68,18 @@ describe("兌換還差的點數", () => {
   it("點數剛好或有剩時是 0", () => {
     expect(pointsShortfall(40, 40)).toBe(0);
     expect(pointsShortfall(40, 90)).toBe(0);
+  });
+});
+
+describe("熱門兌換商品", () => {
+  const items = ["a", "b", "c", "d", "e"].map((id) => ({ id }));
+
+  it("兌換次數多的在前，次數相同時維持原本順序，最多列 4 項", () => {
+    const counts = new Map([["c", 2], ["e", 5]]);
+    expect(popularItems(items, counts).map((i) => i.id)).toEqual(["e", "c", "a", "b"]);
+  });
+
+  it("還沒有人兌換時維持原本順序", () => {
+    expect(popularItems(items, new Map()).map((i) => i.id)).toEqual(["a", "b", "c", "d"]);
   });
 });

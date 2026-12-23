@@ -2,6 +2,7 @@ import {
   Children,
   createContext,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -275,6 +276,104 @@ export function ItemCard({ to, label, headingLevel, image, tag, brand, title, po
         <div className="ui-item-action">{action}</div>
       </div>
     </ClickableCard>
+  );
+}
+
+/** 精簡的商品架，children 是 ShelfItem。手機一排兩個，寬版一排四個；手機文字放大時改成一排一個 */
+export function Shelf({ children }: { children: ReactNode }) {
+  return <ul className="ui-shelf">{children}</ul>;
+}
+
+/** 商品架上的商品：商標疊在圖片左上角，名稱一行、超過截斷，整塊可點。label 是完整名稱，給報讀器用。 */
+export function ShelfItem({ to, label, image, logo, title, points }: {
+  to: string;
+  label: string;
+  image?: string;
+  logo?: string;
+  title: string;
+  points: ReactNode;
+}) {
+  return (
+    <li className="ui-shelf-item">
+      <div className="ui-shelf-media">
+        {image && <img src={image} alt="" loading="lazy" width={560} height={560} />}
+        {logo && <img src={logo} alt="" width={40} height={40} className="ui-shelf-logo" />}
+      </div>
+      <Link to={to} aria-label={label} className="ui-shelf-title">{title}</Link>
+      {points}
+    </li>
+  );
+}
+
+const BANNER_INTERVAL_MS = 5_000;
+const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * 輪播圖卡：每 5 秒換下一張，最後一張之後回到第一張；也可以左右滑動或點圓點。
+ * 游標停留、鍵盤移到圖卡上或按下暫停時不切換；系統設定減少動態效果時一開始就暫停。
+ * 目前是第幾張由捲動位置決定，所以滑動、圓點與自動切換的結果一致。
+ */
+export function Banners({ label, items }: {
+  label: string;
+  items: { id: string; to: string; image?: string; eyebrow: string; title: string; extra: ReactNode }[];
+}) {
+  const track = useRef<HTMLUListElement>(null);
+  const [current, setCurrent] = useState(0);
+  const [playing, setPlaying] = useState(() => !prefersReducedMotion());
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const count = items.length;
+  const active = playing && !hovered && !focused && count > 1;
+
+  const show = (index: number) => {
+    const list = track.current!;
+    const slide = list.children[index] as HTMLElement;
+    list.scrollTo({
+      left: slide.offsetLeft - (list.clientWidth - slide.offsetWidth) / 2,
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+  };
+  const syncCurrent = () => {
+    const list = track.current!;
+    const middle = list.scrollLeft + list.clientWidth / 2;
+    const distances = [...list.children].map((el) => Math.abs((el as HTMLElement).offsetLeft + (el as HTMLElement).offsetWidth / 2 - middle));
+    setCurrent(distances.indexOf(Math.min(...distances)));
+  };
+  // 換到新的一張就重新計時，手動滑動後不會馬上又被換掉
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => show((current + 1) % count), BANNER_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [active, current, count]);
+
+  return (
+    <section aria-label={label} className="ui-banners">
+      <ul ref={track} className="ui-banner-track" onScroll={syncCurrent}
+        onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}
+        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+        {items.map((item) => (
+          <li key={item.id} className="ui-banner">
+            {item.image && <img src={item.image} alt="" width={960} height={600} className="ui-banner-photo" />}
+            <div className="ui-banner-body">
+              <span className="ui-banner-eyebrow">{item.eyebrow}</span>
+              <Link to={item.to} className="ui-banner-title">{item.title}</Link>
+              <span className="ui-banner-extra">{item.extra}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {count > 1 && (
+        <div className="ui-banner-controls">
+          {items.map((item, i) => (
+            <button key={item.id} type="button" className="ui-banner-dot" aria-label={`第 ${i + 1} 張：${item.title}`}
+              aria-current={i === current ? "true" : undefined} onClick={() => show(i)} />
+          ))}
+          <button type="button" className="ui-banner-toggle" aria-label={playing ? "暫停自動切換" : "開始自動切換"} onClick={() => setPlaying(!playing)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing ? "M8 5v14M16 5v14" : "M8 5l11 7-11 7z"} /></svg>
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 

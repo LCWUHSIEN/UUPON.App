@@ -53,6 +53,7 @@ test("五個品牌類別的任務圖卡都有商品圖；點圖片也能進入�
   }
   await page.goto("/");
   await expect(card(page)).toBeVisible();
+  await card(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
   const image = await box(page, "img");
   await page.mouse.click(image.x + image.width - 30, image.y + image.height - 30);
   await expect(page).toHaveURL(/\/tasks\/campaign-haoshi-survey$/);

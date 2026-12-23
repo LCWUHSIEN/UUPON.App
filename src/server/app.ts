@@ -46,7 +46,7 @@ import { brandDirectory, brandPage, memberCompletedTasks, memberHome, storePage 
 import { memberPoints, pointBalance } from "./points";
 import { submitPurchase } from "./purchases";
 import {
-  adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, redemptionItems, storeOptions, useTicket,
+  adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, popularRedemptionItems, redemptionItems, storeOptions, useTicket,
 } from "./redemptions";
 import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
 import { ruleBasedCampaignDraft, type CampaignDraftProvider } from "./ai/campaign-draft";
@@ -221,7 +221,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/member/home", (c) => c.json({
     ...memberHome(db, c.req.query("category")),
     balance: pointBalance(db, memberId),
-    featuredRedemptionItems: redemptionItems(db, c.req.query("category"), true),
+    popularRedemptionItems: popularRedemptionItems(db, c.req.query("category")),
   }));
   app.get("/member/points", (c) => c.json(memberPoints(db, memberId)));
   app.get("/member/interests", (c) => c.json(memberInterests(db, memberId)));

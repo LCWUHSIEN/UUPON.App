@@ -114,6 +114,14 @@ export function pointsShortfall(pointCost: number, balance: number): number {
   return Math.max(0, pointCost - balance);
 }
 
+const POPULAR_ITEM_LIMIT = 4;
+
+/** 首頁的熱門兌換商品：兌換次數多的在前，次數相同時維持商城的順序。 */
+export function popularItems<T extends { id: string }>(items: readonly T[], redemptionCounts: ReadonlyMap<string, number>): T[] {
+  const count = (item: T) => redemptionCounts.get(item.id) ?? 0;
+  return [...items].sort((a, b) => count(b) - count(a)).slice(0, POPULAR_ITEM_LIMIT);
+}
+
 export function redemptionRejection(item: Offer, today: string, expectedPoints: number, balance: number):
 keyof typeof redemptionRejectionLabels | null {
   if (!isRedemptionItemAvailable(item, today)) return "item-unavailable";

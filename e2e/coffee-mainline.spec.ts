@@ -43,7 +43,7 @@ const expectBalance = (page: Page, points: number) => expect(page.getByText(`點
 test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、兌券、從票券找門市、核銷、指定消費、摘要與管理端紀錄", async ({ page }) => {
   // 1. 草稿：示範資料的雲豆咖啡活動都還是草稿，會員端看不到（首頁只有其他品牌已發布的活動）
   await page.goto("/");
-  await expect(page.getByText("晴茶飲冬季新口味")).toBeVisible();
+  await expect(page.getByTestId("campaign-campaign-sunnytea-survey").getByText("晴茶飲冬季新口味")).toBeVisible();
   await expect(page.getByText("雲豆咖啡新品")).toHaveCount(0);
   await page.goto("/admin");
   await expect(page.getByRole("link", { name: "雲豆咖啡新品" })).toBeVisible();

@@ -1,29 +1,28 @@
 import { useState, type ReactNode } from "react";
 import type { NearbyOffer } from "../../shared/nearby";
 import { redemptionKindLabels, type RedemptionItem } from "../../shared/redemption";
-import { Alert, BrandMark, Button, ButtonLink, ItemCard, Modal, Points, Row, Text, TextLink, Tile } from "../ui";
+import { Alert, BrandMark, Button, ButtonLink, ItemCard, Modal, Points, Row, ShelfItem, Text, TextLink, Tile } from "../ui";
 import { brandLogo, itemImage, itemName } from "./redemptionImage";
 import { useRedemption } from "./useRedemption";
 
 /** 兌換項目的卡片內容；按鈕由使用的頁面決定 */
-function RedemptionTile({ item, headingLevel, action, store }: {
+function RedemptionTile({ item, action, store }: {
   item: RedemptionItem;
-  headingLevel: 2 | 3;
   action: ReactNode;
   store?: NearbyOffer["store"];
 }) {
   return (
-    <ItemCard to={`/rewards/${encodeURIComponent(item.id)}`} label={item.title} headingLevel={headingLevel}
+    <ItemCard to={`/rewards/${encodeURIComponent(item.id)}`} label={item.title} headingLevel={2}
       image={itemImage(item)} tag={store ? `${store.distanceKm.toFixed(1)} 公里・${store.openNow ? "營業中" : "已打烊"}` : redemptionKindLabels[item.kind]} title={itemName(item)}
       brand={<BrandMark logo={brandLogo(item.brand)} name={store?.name ?? item.brand.name} />}
       points={<Points>{item.pointCost} 點</Points>} action={action} />
   );
 }
 
-/** 首頁精選兌換項目：到商品頁確認後兌換 */
-export function RedemptionInfoCard({ item }: { item: RedemptionItem }) {
-  return <RedemptionTile item={item} headingLevel={3}
-    action={<ButtonLink variant="primary" to={`/rewards/${encodeURIComponent(item.id)}`}>兌換</ButtonLink>} />;
+/** 首頁的熱門兌換商品：點商品到商品頁兌換 */
+export function PopularItem({ item }: { item: RedemptionItem }) {
+  return <ShelfItem to={`/rewards/${encodeURIComponent(item.id)}`} label={item.title} image={itemImage(item)}
+    logo={brandLogo(item.brand)} title={item.title} points={<Points>{item.pointCost} 點</Points>} />;
 }
 
 /** 商城卡片。附近可兌換時（nearby）改顯示最近的門市與距離，已有票券就直接查看票券。
@@ -44,7 +43,7 @@ export function RedemptionCard({ item, balance, quote, nearby }: {
   const short = `還差 ${shortfall} 點`;
   return (
     <Tile testId={`redemption-${item.id}`}>
-      <RedemptionTile item={item} headingLevel={2} store={nearby?.store} action={nearby?.ticketId && !pending
+      <RedemptionTile item={item} store={nearby?.store} action={nearby?.ticketId && !pending
         ? <ButtonLink to={`/tickets/${encodeURIComponent(nearby.ticketId)}`}>查看票券</ButtonLink>
         : shortfall > 0
         ? <Button disabled name={`${short}，無法兌換`}>{short}</Button>
