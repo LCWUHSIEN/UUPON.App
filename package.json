@@ -11,6 +11,7 @@
     "dev:web": "vite",
     "seed": "tsx src/server/seed-cli.ts",
     "build": "vite build",
+    "start": "tsx src/server/main.ts --site",
     "typecheck": "tsc --noEmit",
     "check:architecture": "node scripts/check-architecture.mjs",
     "check:migrations": "node scripts/check-migrations.mjs",
