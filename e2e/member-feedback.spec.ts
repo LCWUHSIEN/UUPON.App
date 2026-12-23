@@ -106,8 +106,8 @@ test("商城卡片兌換時所需點數已變更：顯示原因與新點數，�
   await card.getByRole("button", { name: "兌換" }).click();
   await card.getByRole("button", { name: "確認兌換" }).click();
   await expect(card.getByRole("alert")).toContainText("所需點數已變更");
-  await expect(card).toContainText("35 點");
-  await card.getByRole("button", { name: "兌換" }).click();
+  await expect(card.getByText("35 點", { exact: true })).toBeVisible();
+  // 對話框還開著，直接用新點數再確認一次
   await expect(card).toContainText("確定用 35 點兌換？");
   await card.getByRole("button", { name: "確認兌換" }).click();
   await expect(card.getByRole("status").filter({ hasText: "兌換成功，已扣除 35 點" })).toBeVisible();

@@ -22,6 +22,7 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { ClickableCard } from "@astryxdesign/core/ClickableCard";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Field as AstryxField } from "@astryxdesign/core/Field";
 import { Grid as AstryxGrid } from "@astryxdesign/core/Grid";
 import { Heading as AstryxHeading } from "@astryxdesign/core/Heading";
@@ -89,6 +90,11 @@ export function Row({ children, gap = 8, align = "start" }: { children: ReactNod
 /** 卡片格線。欄數由可用寬度自動決定，最多 max 欄。 */
 export function Grid({ children, minWidth = 280, max = 3 }: { children: ReactNode; minWidth?: number; max?: number }) {
   return <AstryxGrid columns={{ minWidth, max }} gap={3} className="ui-grid">{children}</AstryxGrid>;
+}
+
+/** 商品卡的格子：依寬度自動決定一排幾張，手機兩張、電腦四張；文字放大時自動減少 */
+export function TileGrid({ children }: { children: ReactNode }) {
+  return <div className="ui-grid ui-tile-grid">{children}</div>;
 }
 
 export function Heading({ level, id, children }: { level: 1 | 2 | 3; id?: string; children: ReactNode }) {
@@ -227,6 +233,70 @@ export function PhotoCard({ image, badge, corner, children, featured, testId, to
       <div className="ui-photo-head">{badge}<div className="ui-photo-corner">{corner}</div></div>
       <div className="ui-photo-body">{children}</div>
     </ClickableCard>
+  );
+}
+
+/** 品牌商標與名稱。沒有商標時用名稱的第一個字。商標只是裝飾，報讀器只唸名稱。 */
+export function BrandMark({ logo, name }: { logo?: string; name: string }) {
+  return (
+    <span className="ui-brand-mark">
+      {logo ? <img src={logo} alt="" width={24} height={24} /> : <span aria-hidden="true" className="ui-brand-initial">{name.slice(0, 1)}</span>}
+      <span>{name}</span>
+    </span>
+  );
+}
+
+/**
+ * 商品卡：圖片在上，依序是品牌、名稱、點數與按鈕，整張可點。
+ * 名稱固定保留兩行，超過就截斷，所以名稱長短不影響卡片大小。label 是完整名稱，給報讀器用。
+ */
+export function ItemCard({ to, label, headingLevel, image, tag, brand, title, points, action }: {
+  to: string;
+  label: string;
+  headingLevel: 2 | 3;
+  image?: string;
+  tag: string;
+  brand: ReactNode;
+  title: string;
+  points: ReactNode;
+  action: ReactNode;
+}) {
+  return (
+    <ClickableCard href={to} label={label} padding={0} className="ui-item-card">
+      <div className="ui-item-media">
+        {image && <img src={image} alt="" loading="lazy" width={560} height={560} />}
+        <span className="ui-item-tag">{tag}</span>
+      </div>
+      <div className="ui-item-body">
+        {brand}
+        <div className="ui-item-title"><Heading level={headingLevel}>{title}</Heading></div>
+        {points}
+        <div className="ui-item-action">{action}</div>
+      </div>
+    </ClickableCard>
+  );
+}
+
+/** 商品卡與它的對話框；對話框要放在可點的卡片外面 */
+export function Tile({ testId, children }: { testId: string; children: ReactNode }) {
+  return <div className="ui-tile" data-testid={testId}>{children}</div>;
+}
+
+/** 需要會員先回應的對話框。Esc 或點外面等於取消；busy 時不能關閉。關閉後游標回到打開它的按鈕。 */
+export function Modal({ title, isOpen, busy, onClose, children }: {
+  title: string;
+  isOpen: boolean;
+  busy?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog isOpen={isOpen} onOpenChange={(open) => { if (!open) onClose(); }} purpose={busy ? "required" : "info"} width={360} padding={4} className="ui-modal">
+      <Stack>
+        <DialogHeader title={title} />
+        {children}
+      </Stack>
+    </Dialog>
   );
 }
 
