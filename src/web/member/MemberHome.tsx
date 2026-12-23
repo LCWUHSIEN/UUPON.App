@@ -2,7 +2,7 @@ import { useState } from "react";
 import { placements } from "../../shared/campaign";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api, type Category, type MemberCampaign } from "../api";
-import { Alert, Button, ButtonLink, Card, Chips, Empty, Grid, Heading, Loading, Logo, Muted, Stack, TextLink } from "../ui";
+import { Alert, Button, ButtonLink, Card, Chips, Empty, Grid, Heading, Loading, Logo, Muted, Stack, TileGrid, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
 import { PointsBalance } from "./PointsBalance";
@@ -47,7 +47,7 @@ export function MemberHome() {
         <Stack>
           <Heading level={2} id="featured-redemptions-title">精選兌換項目</Heading>
           {home.data?.featuredRedemptionItems.length === 0 && <Muted>目前沒有精選兌換項目。</Muted>}
-          <Grid>{home.data?.featuredRedemptionItems.map((item) => <RedemptionInfoCard key={item.id} item={item} />)}</Grid>
+          <TileGrid>{home.data?.featuredRedemptionItems.map((item) => <RedemptionInfoCard key={item.id} item={item} />)}</TileGrid>
         </Stack>
       </section>
       <Card to="/brands" label="品牌目錄">

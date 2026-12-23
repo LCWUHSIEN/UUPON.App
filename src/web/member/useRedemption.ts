@@ -98,5 +98,11 @@ export function useRedemption({ id, pointCost, balance, quote }: {
     }
   }
 
-  return { pending, receipt, error, working, shortfall, blocked, confirm, storageAvailable: initial.storageAvailable };
+  /** 清掉上一次的結果與說明，才能再兌換一次；還沒確認結果的請求會保留 */
+  const reset = () => {
+    setReceipt(undefined);
+    setError("");
+  };
+
+  return { pending, receipt, error, working, shortfall, blocked, confirm, reset, storageAvailable: initial.storageAvailable };
 }
