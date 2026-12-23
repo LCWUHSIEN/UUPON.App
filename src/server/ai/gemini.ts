@@ -1,13 +1,12 @@
 import { ApiError, GoogleGenAI, type HttpOptions } from "@google/genai";
 import { z } from "zod";
-import { aiDraftProposalSchema, searchIntentSchema, surveySummarySchema, taskRankingSchema } from "../../shared/schemas";
+import { aiDraftProposalSchema, searchIntentSchema, surveySummarySchema } from "../../shared/schemas";
 import type { CampaignDraftProvider } from "./campaign-draft";
 import type { SearchIntentProvider } from "./search-intent";
 import type { SurveySummaryProvider } from "./survey-summary";
-import type { TaskRankingProvider } from "./task-ranking";
 
 /**
- * 以 Google Gemini API 實作四個 AI 介面（ADR 0008）。
+ * 以 Google Gemini API 實作三個 AI 介面（ADR 0008）。
  * 模型只負責理解與生成（AGENTS.md R11）；輸出仍由呼叫端以 Zod 與規則檢查，任何錯誤都視為 AI 失敗。
  */
 
@@ -17,7 +16,7 @@ export interface JsonModel {
 }
 
 export interface GeminiModels {
-  /** 搜尋與排序：回應要快 */
+  /** 搜尋：回應要快 */
   fast: string;
   /** 摘要與草稿：需要較多歸納 */
   smart: string;
@@ -109,22 +108,14 @@ export function geminiProviders(rawModel: JsonModel, models: GeminiModels) {
     }),
   };
 
-  const taskRanking: TaskRankingProvider = {
-    ...providerInfo(models.fast),
-    rank: (input) => model.generate({
-      model: models.fast,
-      instruction: `${baseInstruction}依會員的興趣排序任務，輸出所有任務的 id，每個恰好一次，越符合興趣越前面。不要新增或刪除任務。`,
-      input,
-      schema: taskRankingSchema,
-    }),
-  };
-
   const surveySummary: SurveySummaryProvider = {
     ...providerInfo(models.smart),
     summarize: (input) => model.generate({
       model: models.smart,
-      instruction: `${baseInstruction}把問卷開放式回覆歸納成最多 10 個主要意見。title 用一句話寫出意見（最多 60 字），`
-        + "responseIds 只能引用提供的回覆編號，每個意見至少引用一則。不要推測回覆者身分。",
+      instruction: `${baseInstruction}把問卷開放式回覆歸納成最多 10 個主要意見。title 用一句話寫出意見（最多 60 字）。`
+        + "kind 是意見的性質：complaint（對現況不滿意）、suggestion（希望增加或調整）、praise（稱讚）。稱讚和不滿意不要放在同一個意見。"
+        + "responseIds 列出所有提到這個意見的回覆編號，只能用提供的編號，至少一則。一則回覆提到多個意見時，每個意見都要引用。"
+        + "只有一則提到的意見也要列出，不要遺漏；沒有表達意見的回覆不要引用。不要推測回覆者身分。",
       input,
       schema: surveySummarySchema,
     }),
@@ -138,7 +129,7 @@ export function geminiProviders(rawModel: JsonModel, models: GeminiModels) {
         instruction: `${baseInstruction}依品牌的行銷需求，草擬一個累點活動。name 最多 60 字，copy 是給會員看的文案（最多 300 字）。`
           + "會員要完成的任務就是 template.name 這個任務模板，copy 要寫明完成這個任務可獲得的點數，不要寫成其他任務（例如模板是問卷時，不要寫成消費或購買）。"
           + "storeIds 只能從 stores 選。reward 與 quota 要符合 constraints 裡寫的限制，沒寫時以 template.suggestedReward 為獎勵、"
-          + "依預算推算名額。placement 是 home-featured（首頁精選）或 task-center-top（列表置頂）。",
+          + "依預算推算名額。placement 是 home-featured（首頁精選）、task-center-top（列表置頂）或 recommended（為你推薦）；需求沒有提到為你推薦時，不要選 recommended。",
         input,
         schema: draftOutputSchema,
       });
@@ -147,5 +138,5 @@ export function geminiProviders(rawModel: JsonModel, models: GeminiModels) {
     },
   };
 
-  return { searchIntent, taskRanking, surveySummary, campaignDraft };
+  return { searchIntent, surveySummary, campaignDraft };
 }

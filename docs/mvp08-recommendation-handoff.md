@@ -1,5 +1,7 @@
 # MVP 08 任務推薦交接
 
+> 2026-12-23 起推薦改成點鑽人員指定加隨機挑選，不再呼叫 AI，見 [ADR 0016](adr/0016-rule-based-task-recommendation.md)。以下是 #8 交付當時的做法，留作紀錄。
+
 適用於 #12 交付證據，以及之後換成真實模型。設計原則依 [ADR 0006](adr/0006-ai-providers-behind-interfaces-with-mock-first.md)：AI 透過介面接入，首版用**模擬 AI**，並保留失敗退路。
 
 ## 運作方式

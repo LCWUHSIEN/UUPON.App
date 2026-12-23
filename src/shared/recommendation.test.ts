@@ -1,29 +1,50 @@
 import { describe, expect, it } from "vitest";
-import { compareCandidates, matchesInterests, orderByRanking } from "./recommendation";
+import type { Placement } from "./campaign";
+import { compareCandidates, pickRecommendations, RECOMMENDATION_LIMIT } from "./recommendation";
 
-const tasks = [{ id: "bakery" }, { id: "coffee-survey" }, { id: "coffee-purchase" }];
-const ids = (list: { id: string }[] | null) => list?.map((t) => t.id) ?? null;
+const task = (id: string, categoryId: string, extra: { placement?: Placement; isSurvey?: boolean; startDate?: string } = {}) =>
+  ({ id, startDate: "2026-12-20", placement: null, isSurvey: true, brand: { categoryId }, ...extra });
+const ids = (list: { id: string }[]) => list.map((t) => t.id);
+const tasks = [task("bakery", "bakery"), task("coffee-1", "coffee"), task("coffee-2", "coffee"), task("dining", "dining"), task("retail", "retail")];
+/** 可重現的亂數，每個 seed 是一次不同的隨機結果 */
+const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const runs = Array.from({ length: 200 }, (_, i) => (i + 1) * 9_999_991);
 
-describe("任務推薦：套用 AI 的排序（AI 只能排序候選任務）", () => {
-  it("依 AI 給的順序排列候選任務", () => {
-    expect(ids(orderByRanking(tasks, ["coffee-survey", "coffee-purchase", "bakery"])))
-      .toEqual(["coffee-survey", "coffee-purchase", "bakery"]);
+describe("任務推薦：挑選「為你推薦」的任務", () => {
+  it("沒有偏好時從全部任務隨機挑，每個任務都有機會出現，最多 3 個且不重複", () => {
+    const results = runs.map((seed) => ids(pickRecommendations(tasks, [], seeded(seed))));
+    for (const result of results) {
+      expect(result).toHaveLength(RECOMMENDATION_LIMIT);
+      expect(new Set(result).size).toBe(RECOMMENDATION_LIMIT);
+    }
+    expect(new Set(results.flat())).toEqual(new Set(ids(tasks)));
   });
 
-  it("AI 漏掉的候選任務，依原本順序補在後面", () => {
-    expect(ids(orderByRanking(tasks, ["coffee-purchase"]))).toEqual(["coffee-purchase", "bakery", "coffee-survey"]);
+  it("符合偏好的任務排在前面、順序隨機，不足 3 個時用其他任務隨機補上", () => {
+    const results = runs.map((seed) => ids(pickRecommendations(tasks, ["coffee"], seeded(seed))));
+    for (const result of results) expect(result.slice(0, 2).sort()).toEqual(["coffee-1", "coffee-2"]);
+    expect(new Set(results.map((r) => r[0]))).toEqual(new Set(["coffee-1", "coffee-2"]));
+    expect(new Set(results.map((r) => r[2]))).toEqual(new Set(["bakery", "dining", "retail"]));
   });
 
-  it("AI 給了不是候選的任務（例如不能參與的任務），視為輸出無效", () => {
-    expect(orderByRanking(tasks, ["coffee-survey", "closed-campaign"])).toBeNull();
+  it("點鑽人員指定的任務固定在最前面，優先於會員的偏好", () => {
+    const list = [...tasks, task("assigned-late", "retail", { placement: "recommended" }), task("assigned-early", "retail", { placement: "recommended", startDate: "2026-12-01" })];
+    for (const seed of runs) {
+      const result = ids(pickRecommendations(list, ["coffee"], seeded(seed)));
+      expect(result.slice(0, 2)).toEqual(["assigned-early", "assigned-late"]);
+      expect(result[2]).toMatch(/^coffee-/);
+    }
   });
 
-  it("AI 重複列出同一個任務，視為輸出無效", () => {
-    expect(orderByRanking(tasks, ["bakery", "bakery"])).toBeNull();
+  it("問卷與其他任務各自挑選，各最多 3 個", () => {
+    const list = [...tasks, ...tasks.map((t) => ({ ...t, id: `buy-${t.id}`, isSurvey: false }))];
+    const result = pickRecommendations(list, [], seeded(1));
+    expect(result.filter((t) => t.isSurvey)).toHaveLength(3);
+    expect(result.filter((t) => !t.isSurvey)).toHaveLength(3);
   });
 });
 
-describe("任務推薦：原始順序與興趣比對", () => {
+describe("任務推薦：原始順序", () => {
   it("可參與的任務依活動開始日排列；同一天開始時依活動編號，不受中文排序影響", () => {
     const list = [
       { id: "campaign-b", name: "新品問卷", startDate: "2026-12-20" },
@@ -31,11 +52,5 @@ describe("任務推薦：原始順序與興趣比對", () => {
       { id: "campaign-z", name: "麵包問卷", startDate: "2026-12-01" },
     ];
     expect([...list].sort(compareCandidates).map((t) => t.id)).toEqual(["campaign-z", "campaign-a", "campaign-b"]);
-  });
-
-  it("任務的品牌類別在會員的興趣裡，才算符合興趣", () => {
-    expect(matchesInterests("coffee", ["coffee", "bakery"])).toBe(true);
-    expect(matchesInterests("drinks", ["coffee"])).toBe(false);
-    expect(matchesInterests("coffee", [])).toBe(false);
   });
 });

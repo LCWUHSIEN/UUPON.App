@@ -1,7 +1,7 @@
 import { surveySummarySchema } from "../shared/schemas";
 import {
-  acceptSummary, EVIDENCE_PER_POINT, maskPersonalData, RESPONSE_PAGE_SIZE, tallyChoices,
-  type SurveyResponses, type SurveyResponseView, type SurveySummary,
+  acceptSummary, EVIDENCE_PER_POINT, maskPersonalData, RESPONSE_PAGE_SIZE, tallyChoices, uncitedResponses,
+  type SurveyResponses, type SurveyResponseView, type SummaryPoint, type SurveySummary,
 } from "../shared/survey-summary";
 import { getTaskTemplate } from "../shared/templates";
 import type { SurveySummaryProvider } from "./ai/survey-summary";
@@ -65,33 +65,58 @@ function aiUnavailable(): never {
   throw new HttpError(503, message, [{ code: "ai-unavailable", message }]);
 }
 
-/** 問卷摘要：AI 只歸納開放式題目的文字；選擇題統計與引用檢查由規則決定。AI 失敗時丟出 503。 */
-export async function summarizeSurvey(db: Db, campaignId: string, provider: SurveySummaryProvider): Promise<SurveySummary> {
+/** 每個活動最近一次成功的重點；input 是當時送給 AI 的內容，回覆有增加就會不同。只存在記憶體，重開伺服器後重新產生。 */
+export type SummaryCache = Map<string, { input: string; points: SummaryPoint[] }>;
+
+/**
+ * 問卷摘要：AI 只歸納開放式題目的文字；選擇題統計、引用檢查、排序與遺漏檢查由規則決定。AI 失敗時丟出 503。
+ * 回覆沒有變動時沿用上次的重點，不再呼叫 AI；refresh 為 true 時一定重新產生。
+ */
+export async function summarizeSurvey(db: Db, campaignId: string, provider: SurveySummaryProvider, cache: SummaryCache, refresh = false): Promise<SurveySummary> {
   const { questions, responses } = db.transaction(() => ({
     questions: surveyCampaign(db, campaignId).questions,
     responses: responseViews(db, campaignId),
   }))();
   if (getAiFailure(db)) aiUnavailable();
 
+  // 交給 AI 的是短編號：輸出較短，回應較快，模型也比較不會抄錯
+  const idByAlias = new Map(responses.map((r) => [`r${r.number}`, r.id]));
   const openQuestions = questions.filter(({ kind }) => kind === "text").map(({ index, text }) => ({
     question: text,
-    answers: responses.map((r) => ({ responseId: r.id, text: r.answers[index]?.answer ?? "" })).filter((a) => a.text),
+    answers: responses.map((r) => ({ responseId: `r${r.number}`, text: r.answers[index]?.answer ?? "" })).filter((a) => a.text),
   }));
-  let output: unknown;
-  try {
-    output = await provider.summarize({ questions: openQuestions });
-  } catch {
-    aiUnavailable();
-  }
-  const parsed = surveySummarySchema.safeParse(output);
-  const points = parsed.success ? acceptSummary(parsed.data, responses.map((r) => r.id)) : null;
-  if (!points) aiUnavailable();
-  const cited = new Set(points.flatMap(({ responseIds }) => responseIds.slice(0, EVIDENCE_PER_POINT)));
+  const answered = new Set(openQuestions.flatMap((q) => q.answers.map((a) => a.responseId)));
+  const input = JSON.stringify([provider.name, openQuestions, [...idByAlias.values()]]);
+  const cached = cache.get(campaignId);
+  const points = !refresh && cached?.input === input ? cached.points : await generatePoints(provider, openQuestions, idByAlias);
+  cache.set(campaignId, { input, points });
+
+  const uncited = uncitedResponses(points, [...answered].map((alias) => idByAlias.get(alias)!));
+  const shown = new Set([...points.map((p) => p.responseIds), uncited].flatMap((ids) => ids.slice(0, EVIDENCE_PER_POINT)));
   return {
-    evidence: responses.filter(({ id }) => cited.has(id)),
+    evidence: responses.filter(({ id }) => shown.has(id)),
     ai: { provider: provider.name, simulated: provider.simulated },
     responseCount: responses.length,
     choices: tallyChoices(questions, responses.map((r) => r.answers.map((a) => a.answer))),
     points,
+    uncited,
   };
+}
+
+async function generatePoints(
+  provider: SurveySummaryProvider,
+  questions: Parameters<SurveySummaryProvider["summarize"]>[0]["questions"],
+  idByAlias: Map<string, string>,
+): Promise<SummaryPoint[]> {
+  if (questions.every((q) => q.answers.length === 0)) return [];
+  let output: unknown;
+  try {
+    output = await provider.summarize({ questions });
+  } catch {
+    aiUnavailable();
+  }
+  const parsed = surveySummarySchema.safeParse(output);
+  const points = parsed.success ? acceptSummary(parsed.data, [...idByAlias.keys()]) : null;
+  if (!points) aiUnavailable();
+  return points.map((p) => ({ ...p, responseIds: p.responseIds.map((alias) => idByAlias.get(alias)!) }));
 }

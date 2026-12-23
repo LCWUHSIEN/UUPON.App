@@ -42,11 +42,31 @@ test("點鑽人員查看已結束問卷的摘要，並從重點開啟相關原�
   await expect(sweetness).toContainText("楓糖拿鐵太甜了，希望可以選半糖。");
   await expect(sweetness).toContainText("糖漿可以少一點");
   await expect(sweetness).not.toContainText("甜度剛好");
+  await expect(sweetness).toContainText("不滿意");
+  await expect(sweetness).toContainText("3 則，佔 17%");
+  // 沒有歸入重點的回覆另外列出，點鑽人員可以檢查遺漏
+  const uncited = summary.getByTestId("summary-uncited");
+  await uncited.getByRole("button", { name: /^查看原文/ }).click();
+  await expect(uncited).toContainText("有新品可以打 [已遮蔽] 通知我。");
   await page.screenshot({ path: evidence("mvp-09/1-summary-with-originals.png"), fullPage: true });
 
   const originals = page.getByTestId("survey-responses");
   await page.getByRole("button", { name: "問卷原文（去識別化，共 18 則）" }).click();
   expect(await readAllOriginals(page)).toContain("有新品可以打 [已遮蔽] 通知我。");
+});
+
+test("摘要重點可以依意見性質篩選，也可以重新產生", async ({ page }) => {
+  await page.goto(`/admin/campaigns/${autumn}`);
+  const summary = page.getByTestId("survey-summary");
+  const points = summary.getByTestId(/^summary-point-/);
+  await expect(points).toHaveCount(6);
+  await summary.getByRole("button", { name: /^稱讚/ }).click();
+  await expect(points).toHaveCount(1);
+  await expect(points).toContainText("喜歡秋季飲品的風味");
+  const regenerated = page.waitForResponse((r) => r.url().endsWith("/survey-summary?refresh=1") && r.ok());
+  await summary.getByRole("button", { name: "重新產生摘要" }).click();
+  await regenerated;
+  await expect(points).toHaveCount(6);
 });
 
 test("摘要失敗時提示，點鑽人員仍能查看全部問卷原文", async ({ page, request }) => {

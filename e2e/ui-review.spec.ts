@@ -87,18 +87,28 @@ test("首頁沒有精選活動時說明原因並指向點鑽管理端；篩選�
   await expect(page.getByRole("main").getByText("這個類別目前沒有精選活動。")).toBeVisible();
 });
 
-test("推薦區已出現的任務，不在下方清單重複列出；置頂版位照常顯示", async ({ page, request }) => {
+test("推薦區已出現的任務，不在列表置頂與其他任務重複列出，也不會漏掉任務", async ({ page, request }) => {
   await act(request, coffeeSurvey, ["submit", "approve-and-publish"]);
   await act(request, coffeePurchase, ["submit", "approve-and-publish"]);
+  // 推薦是隨機的，選咖啡興趣讓咖啡任務一定出現
+  expect((await request.put("/api/member/interests", { data: { categoryIds: ["coffee"] } })).ok()).toBe(true);
   await page.goto("/surveys");
   await expect(page.getByTestId(`recommendation-${coffeeSurvey}`)).toBeVisible();
-  // 咖啡問卷的版位是首頁精選，屬於「其他問卷」：推薦過就不再列出
-  await expect(page.getByTestId(`campaign-${coffeeSurvey}`)).toHaveCount(0);
-  // 烘焙問卷與指定消費的版位是列表置頂，照常顯示
-  await expect(page.getByTestId(`campaign-${bakery}`)).toBeVisible();
-  await page.goto("/tasks");
+  // 每個任務在頁面上剛好出現一次。推薦是隨機的，多看幾次
+  const brands = ["sunnytea", "haoshi", "dailypick"];
+  for (const [path, ids] of [
+    ["/surveys", [coffeeSurvey, bakery, ...brands.map((b) => `campaign-${b}-survey`)]],
+    ["/tasks", [coffeePurchase, "campaign-wheatfield-purchase", ...brands.map((b) => `campaign-${b}-purchase`)]],
+  ] as const) {
+    for (let i = 0; i < 4; i++) {
+      await page.goto(path);
+      await expect(page.getByTestId(/^recommendation-/)).toHaveCount(3);
+      for (const id of ids) await expect(page.getByTestId(new RegExp(`^(campaign|recommendation)-${id}$`)), id).toHaveCount(1);
+    }
+  }
+  // 咖啡指定消費的版位是列表置頂：已經推薦就不在置頂重複
   await expect(page.getByTestId(`recommendation-${coffeePurchase}`)).toBeVisible();
-  await expect(page.getByTestId(`campaign-${coffeePurchase}`)).toBeVisible();
+  await expect(page.getByTestId(`campaign-${coffeePurchase}`)).toHaveCount(0);
 });
 
 test("手機寬度下，首頁類別標籤與興趣選項都完整顯示", async ({ page }) => {
@@ -106,7 +116,7 @@ test("手機寬度下，首頁類別標籤與興趣選項都完整顯示", async
   await page.goto("/");
   await expect(page.getByRole("button", { name: "生活零售" })).toBeVisible();
   await expectInsideViewport(page, page.getByRole("group", { name: "品牌類別" }).getByRole("button"));
-  await page.goto("/tasks");
+  await page.goto("/me");
   await expect(page.getByLabel("生活零售", { exact: true })).toBeAttached();
   await expectInsideViewport(page, page.getByRole("group", { name: "選擇你有興趣的類別" }).locator("label"));
 });

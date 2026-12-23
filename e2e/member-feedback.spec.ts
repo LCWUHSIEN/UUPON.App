@@ -30,17 +30,18 @@ async function completeTasks(page: Page) {
 
 test("點任務卡片會進入任務；完成的任務移到「已完成」頁，最近完成的在前", async ({ page }) => {
   await page.goto("/tasks");
-  const card = page.getByTestId(`campaign-${purchase}`);
+  const card = page.getByTestId(`recommendation-${purchase}`);
   await expect(card.getByRole("heading", { name: "好食堂午餐" })).toBeVisible();
   await card.getByText("好食堂午餐").click({ force: true });
   await expect(page.getByRole("heading", { level: 1, name: "好食堂午餐" })).toBeVisible();
 
   await completeTasks(page);
   await page.goto("/tasks");
-  await expect(page.getByTestId(`campaign-campaign-sunnytea-purchase`)).toBeVisible();
+  await expect(page.getByTestId(/^(campaign|recommendation)-campaign-sunnytea-purchase$/)).toBeVisible();
   await expect(page.getByTestId(`campaign-${purchase}`)).toHaveCount(0);
+  await expect(page.getByTestId(`recommendation-${purchase}`)).toHaveCount(0);
   await page.goto("/surveys");
-  await expect(page.getByTestId("campaign-campaign-wheatfield-demo")).toBeVisible();
+  await expect(page.getByTestId(/^(campaign|recommendation)-campaign-wheatfield-demo$/)).toBeVisible();
   await expect(page.getByTestId(`campaign-${survey}`)).toHaveCount(0);
   await expect(page.getByTestId(`recommendation-${survey}`)).toHaveCount(0);
   await page.screenshot({ path: evidence("member-feedback/1-task-center.png"), fullPage: true });

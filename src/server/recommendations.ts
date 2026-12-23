@@ -1,13 +1,12 @@
-import { compareCandidates, matchesInterests, orderByRanking, type RecommendedTask } from "../shared/recommendation";
-import { taskRankingSchema } from "../shared/schemas";
+import { HABIT_WINDOW, pickRecommendations, type RecommendedTask } from "../shared/recommendation";
+import { TASK_GRANT_SOURCE } from "../shared/points";
 import { taskGrantEligibility } from "../shared/task-verification";
 import { getTaskTemplate } from "../shared/templates";
-import type { TaskRankingProvider } from "./ai/task-ranking";
 import { listCampaigns } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { grantUsage } from "./points";
-import { displayDate, getAiFailure } from "./settings";
+import { displayDate } from "./settings";
 
 interface CategoryRow {
   id: string;
@@ -34,14 +33,26 @@ export function setMemberInterests(db: Db, memberId: string, categoryIds: string
   return memberInterests(db, memberId);
 }
 
-function aiUnavailable(): never {
-  const message = "推薦暫時無法提供，以下為一般任務清單。";
-  throw new HttpError(503, message, [{ code: "ai-unavailable", message }]);
+/** 使用習慣：會員最近的完成任務、兌換與門市核銷紀錄，所屬品牌的類別 */
+function habitCategoryIds(db: Db, memberId: string): string[] {
+  return db.prepare(
+    `SELECT DISTINCT b.category_id FROM (
+       SELECT brand_id FROM (
+         SELECT c.brand_id, p.at, p.id FROM point_transactions p JOIN campaigns c ON c.id = p.campaign_id
+           WHERE p.member_id = @memberId AND p.source_kind = '${TASK_GRANT_SOURCE}'
+         UNION ALL
+         SELECT brand_id, at, id FROM redemptions WHERE member_id = @memberId
+         UNION ALL
+         SELECT r.brand_id, u.at, u.id FROM ticket_uses u JOIN tickets t ON t.id = u.ticket_id
+           JOIN redemptions r ON r.id = t.redemption_id WHERE r.member_id = @memberId
+       ) ORDER BY at DESC, id LIMIT ${HABIT_WINDOW}
+     ) h JOIN brands b ON b.id = h.brand_id`,
+  ).pluck().all({ memberId }) as string[];
 }
 
 /**
  * 可參與的任務：依平台規則判定可領點（taskGrantEligibility 已包含「會員端看得到」），
- * 完成條件由任務模板提供。依 compareCandidates 排列。
+ * 完成條件由任務模板提供。
  */
 function eligibleTasks(db: Db, memberId: string) {
   const today = displayDate(db);
@@ -57,33 +68,17 @@ function eligibleTasks(db: Db, memberId: string) {
       const brand = c.brandId ? brands.get(c.brandId) : undefined;
       if (!template || !brand) return [];
       return [{
-        id: c.id, name: c.name, copy: c.copy, brand, reward: c.reward, startDate: c.startDate ?? "",
+        id: c.id, name: c.name, copy: c.copy, brand, reward: c.reward, startDate: c.startDate ?? "", placement: c.placement,
         requirement: template.requirement(c.templateFields), isSurvey: Boolean(template.survey),
       }];
-    })
-    .sort(compareCandidates);
+    });
 }
 
-/** 任務推薦：平台規則決定可參與的任務，AI 只排序。AI 失敗時丟出 503。 */
-export async function memberRecommendations(db: Db, memberId: string, provider: TaskRankingProvider) {
-  if (getAiFailure(db)) aiUnavailable();
-  const { categories, selected } = memberInterests(db, memberId);
-  const interests = categories.filter((c) => selected.includes(c.id));
-  const candidates = eligibleTasks(db, memberId);
-  let output: unknown;
-  try {
-    output = await provider.rank({
-      interests,
-      tasks: candidates.map((t) => ({ id: t.id, name: t.name, categoryId: t.brand.categoryId, category: t.brand.category })),
-    });
-  } catch {
-    aiUnavailable();
-  }
-  const ranking = taskRankingSchema.safeParse(output);
-  const ordered = ranking.success ? orderByRanking(candidates, ranking.data) : null;
-  if (!ordered) aiUnavailable();
-  const tasks: RecommendedTask[] = ordered.map(({ startDate: _start, ...t }) => ({
-    ...t, eligibility: "eligible", matched: matchesInterests(t.brand.categoryId, selected),
-  }));
-  return { ai: { provider: provider.name, simulated: provider.simulated }, interests, tasks };
+/** 任務推薦：可參與與否與挑選方式都由平台規則決定，不呼叫 AI（ADR 0016）。每次讀取重新隨機挑選。 */
+export function memberRecommendations(db: Db, memberId: string): { tasks: RecommendedTask[] } {
+  const preferred = [...memberInterests(db, memberId).selected, ...habitCategoryIds(db, memberId)];
+  return {
+    tasks: pickRecommendations(eligibleTasks(db, memberId), preferred)
+      .map(({ startDate: _start, placement: _placement, ...t }) => ({ ...t, eligibility: "eligible" })),
+  };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptSummary, maskPersonalData, tallyChoices } from "./survey-summary";
+import { acceptSummary, maskPersonalData, tallyChoices, uncitedResponses } from "./survey-summary";
 
 describe("問卷原文的去識別化", () => {
   it.each([
@@ -23,24 +23,36 @@ describe("問卷摘要的覆核規則", () => {
 
   it("每項重點都引用同一活動的回覆時才接受，並附上引用數", () => {
     expect(acceptSummary({ points: [
-      { title: "甜度偏高", responseIds: ["r1", "r3"] },
-      { title: "希望增加座位", responseIds: ["r2"] },
+      { title: "甜度偏高", kind: "complaint", responseIds: ["r1", "r3"] },
+      { title: "希望增加座位", kind: "complaint", responseIds: ["r2"] },
     ] }, responseIds)).toEqual([
-      { title: "甜度偏高", responseIds: ["r1", "r3"] },
-      { title: "希望增加座位", responseIds: ["r2"] },
+      { title: "甜度偏高", kind: "complaint", responseIds: ["r1", "r3"] },
+      { title: "希望增加座位", kind: "complaint", responseIds: ["r2"] },
     ]);
   });
 
   it("重複引用同一則回覆只算一次", () => {
-    expect(acceptSummary({ points: [{ title: "甜度偏高", responseIds: ["r1", "r1"] }] }, responseIds))
-      .toEqual([{ title: "甜度偏高", responseIds: ["r1"] }]);
+    expect(acceptSummary({ points: [{ title: "甜度偏高", kind: "complaint", responseIds: ["r1", "r1"] }] }, responseIds))
+      .toEqual([{ title: "甜度偏高", kind: "complaint", responseIds: ["r1"] }]);
   });
 
   it.each([
-    [{ points: [{ title: "甜度偏高", responseIds: ["r9"] }] }],
-    [{ points: [{ title: "甜度偏高", responseIds: [] }] }],
+    [{ points: [{ title: "甜度偏高", kind: "complaint" as const, responseIds: ["r9"] }] }],
+    [{ points: [{ title: "甜度偏高", kind: "complaint" as const, responseIds: [] }] }],
   ])("引用不存在的回覆或沒有引用 %j 視為摘要失敗", (output) => {
     expect(acceptSummary(output, responseIds)).toBeNull();
+  });
+
+  it("依提到的回覆數由多到少排列，不採用 AI 給的順序", () => {
+    const points = acceptSummary({ points: [
+      { title: "風味很香", kind: "praise", responseIds: ["r2"] },
+      { title: "甜度偏高", kind: "complaint", responseIds: ["r1", "r3"] },
+    ] }, responseIds);
+    expect(points?.map((p) => p.title)).toEqual(["甜度偏高", "風味很香"]);
+  });
+
+  it("列出沒有被任何重點引用的回覆", () => {
+    expect(uncitedResponses([{ title: "甜度偏高", kind: "complaint", responseIds: ["r1"] }], responseIds)).toEqual(["r2", "r3"]);
   });
 
   it("沒有回覆時接受空摘要", () => {

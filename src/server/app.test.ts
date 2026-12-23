@@ -10,7 +10,7 @@ import { z } from "zod";
 import { createApp } from "./app";
 import { geminiJsonModel, geminiProviders, isQuotaExceeded, jsonSchemaFor, type JsonModel } from "./ai/gemini";
 import { aiProvidersFromEnv, comparisonDelayMs } from "./ai/select";
-import { searchIntentSchema, surveySummarySchema, taskRankingSchema } from "../shared/schemas";
+import { searchIntentSchema, surveySummarySchema } from "../shared/schemas";
 import { migrateDatabase, openDatabase, type Db } from "./db";
 import { comparisonQuestions, renderComparisonReport, runSearchComparison } from "./comparison";
 import { seedDemo } from "./seed";
@@ -1463,7 +1463,6 @@ describe("搜尋比較（#7）", () => {
 describe("任務推薦（#8）", () => {
   const coffeeSurvey = "campaign-cloudbean-survey";
   const coffeePurchase = "campaign-cloudbean-purchase";
-  const bakery = "campaign-wheatfield-demo";
   const recommend = () => call("GET", "/api/member/recommendations");
   const order = async () => ((await recommend()).body.tasks as { id: string }[]).map((t) => t.id);
   async function publishCoffeeTasks() {
@@ -1482,23 +1481,56 @@ describe("任務推薦（#8）", () => {
     expect((await call("PUT", "/api/member/interests", { categoryIds: ["mars"] })).status).toBe(422);
   });
 
-  it("還沒選興趣時依活動開始日排列；選了咖啡後，合格的咖啡任務排在烘焙任務前面", async () => {
+  const haoshiPurchase = "campaign-haoshi-purchase";
+  /** 推薦每次隨機挑選，所以多讀幾次，確認規則每次都成立 */
+  const orders = async (isSurvey: boolean) => Promise.all(Array.from({ length: 20 }, async () =>
+    ((await recommend()).body.tasks as { id: string; isSurvey: boolean }[]).filter((t) => t.isSurvey === isSurvey).map((t) => t.id)));
+
+  it("活動與問卷各最多 3 個，每次隨機挑選；版位是「為你推薦」的任務固定在最前面", async () => {
     await publishCoffeeTasks();
-    // 只看咖啡與烘焙這三個任務的相對順序；示範資料另有其他類別的任務
-    const watched = [bakery, coffeePurchase, coffeeSurvey];
-    const only = (ids: string[]) => ids.filter((id) => watched.includes(id));
-    expect(only(await order())).toEqual([bakery, coffeePurchase, coffeeSurvey]);
+    const [surveys, others] = [await orders(true), await orders(false)];
+    for (const ids of [...surveys, ...others]) expect(ids).toHaveLength(3);
+    expect(new Set(surveys.map(String)).size).toBeGreaterThan(1);
+    for (const ids of others) expect(ids[0]).toBe(haoshiPurchase);
+  });
+
+  it("選了咖啡興趣後，合格的咖啡任務每次都排在不相關的任務前面", async () => {
+    await publishCoffeeTasks();
     await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] });
-    const res = await recommend();
-    const tasks = (res.body.tasks as { id: string; matched: boolean }[]).filter((t) => watched.includes(t.id));
-    expect(tasks.map((t) => t.id)).toEqual([coffeePurchase, coffeeSurvey, bakery]);
-    expect(tasks.map((t) => t.matched)).toEqual([true, true, false]);
-    expect((res.body.tasks as { id: string }[]).slice(0, 2).map((t) => t.id)).toEqual([coffeePurchase, coffeeSurvey]);
-    expect(res.body.ai).toEqual({ provider: "mock", simulated: true });
+    for (const ids of await orders(true)) expect(ids[0]).toBe(coffeeSurvey);
+    for (const ids of await orders(false)) expect(ids.slice(0, 2)).toEqual([haoshiPurchase, coffeePurchase]);
+  });
+
+  it("沒選興趣時依使用習慣優先推薦：完成任務與兌換都算，其他會員的紀錄不算", async () => {
+    // 示範資料有 18 位模擬會員完成過雲豆咖啡的問卷，不影響這位會員
+    await publishCoffeeTasks();
+    expect((await orders(true)).some((ids) => ids[0] !== coffeeSurvey)).toBe(true);
+    credit(200);
+    await redeem();
+    for (const ids of await orders(true)) expect(ids[0]).toBe(coffeeSurvey);
+
+    const answers = [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "少糖" }];
+    expect((await call("POST", "/api/member/tasks/campaign-sunnytea-survey/survey", { answers })).status).toBe(201);
+    for (const ids of await orders(false)) expect(ids.slice(1).sort()).toEqual([coffeePurchase, "campaign-sunnytea-purchase"].sort());
+  });
+
+  it("推薦不回傳推薦原因", async () => {
+    const [task] = (await recommend()).body.tasks;
+    expect(Object.keys(task).sort()).toEqual(["brand", "copy", "eligibility", "id", "isSurvey", "name", "requirement", "reward"]);
+  });
+
+  it("點鑽人員可以把活動的版位指定為「為你推薦」", async () => {
+    const templates = (await call("GET", "/api/templates")).body;
+    expect(templates.placements).toContainEqual({ id: "recommended", name: "為你推薦" });
+    const id = await createDraft({ placement: "recommended" });
+    await act(id, "submit");
+    await act(id, "approve-and-publish");
+    for (const ids of await orders(true)) expect(ids[0]).toBe(id);
   });
 
   it("推薦的任務附上資格、條件與獎勵", async () => {
     await publishCoffeeTasks();
+    await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] });
     const purchase = (await recommend()).body.tasks.find((t: { id: string }) => t.id === coffeePurchase);
     expect(purchase).toMatchObject({ eligibility: "eligible", reward: 30, brand: { name: "雲豆咖啡", category: "咖啡" } });
     expect(purchase.requirement).toContain("150");
@@ -1506,6 +1538,7 @@ describe("任務推薦（#8）", () => {
 
   it("推薦的任務標明是不是問卷，讓會員端分到 U 問卷或活動", async () => {
     await publishCoffeeTasks();
+    await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] });
     const tasks = (await recommend()).body.tasks as { id: string; isSurvey: boolean }[];
     expect(tasks.find((t) => t.id === coffeeSurvey)?.isSurvey).toBe(true);
     expect(tasks.find((t) => t.id === coffeePurchase)?.isSurvey).toBe(false);
@@ -1513,8 +1546,9 @@ describe("任務推薦（#8）", () => {
 
   it("推薦卡上的完成條件和任務頁完全相同（由任務模板提供）", async () => {
     await publishCoffeeTasks();
+    await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] });
     const tasks = (await recommend()).body.tasks as { id: string; requirement: string }[];
-    for (const id of [coffeeSurvey, coffeePurchase, bakery]) {
+    for (const id of [coffeeSurvey, coffeePurchase]) {
       const detail = (await call("GET", `/api/member/tasks/${id}`)).body;
       expect(tasks.find((t) => t.id === id)?.requirement).toBe(detail.requirement);
     }
@@ -1530,18 +1564,9 @@ describe("任務推薦（#8）", () => {
     expect(await order()).not.toContain(coffeeSurvey);
   });
 
-  it("管理端開啟「模擬 AI 失敗」時，推薦回 503", async () => {
+  it("推薦不靠 AI：開啟「模擬 AI 失敗」時照常提供", async () => {
     await call("PUT", "/api/settings/ai-failure", { enabled: true });
-    const res = await recommend();
-    expect(res.status).toBe(503);
-    expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
-  });
-
-  it("AI 排出不能參與的任務時視為 AI 失敗", async () => {
-    app = createApp(db, undefined, {
-      taskRanking: { name: "test", simulated: true, rank: async () => ["campaign-not-eligible"] },
-    });
-    expect((await recommend()).status).toBe(503);
+    expect((await recommend()).status).toBe(200);
   });
 });
 
@@ -1639,17 +1664,44 @@ describe("問卷摘要與原文回查（#9）", () => {
     expect((await call("POST", `/api/member/tasks/${bakery}/survey`, { answers })).status).toBe(201);
     const [other] = (await responses(bakery)).body.responses;
     app = createApp(db, undefined, { surveySummary: { name: "test", simulated: true,
-      summarize: async () => ({ points: [{ title: "烘焙意見", responseIds: [other.id] }] }) } });
+      summarize: async () => ({ points: [{ title: "烘焙意見", kind: "praise", responseIds: [other.id] }] }) } });
     expect((await summary(autumn)).status).toBe(503);
   });
 
   it.each([
-    ["引用不存在的回覆", async () => ({ points: [{ title: "不存在", responseIds: ["no-such-response"] }] })],
+    ["引用不存在的回覆", async () => ({ points: [{ title: "不存在", kind: "praise", responseIds: ["no-such-response"] }] })],
     ["格式不符", async () => ({ points: "很多人覺得太甜" })],
     ["供應商出錯", async () => { throw new Error("timeout"); }],
   ])("AI %s 時視為摘要失敗", async (_, summarize) => {
     app = createApp(db, undefined, { surveySummary: { name: "test", simulated: true, summarize } });
     expect((await summary(autumn)).status).toBe(503);
+  });
+
+  it("重點有意見性質；沒有歸入任何重點的回覆另外列出並附原文，不會無聲漏掉", async () => {
+    const { points, uncited, evidence } = (await summary(autumn)).body;
+    expect(points.find((p: { title: string }) => p.title.includes("甜度")).kind).toBe("complaint");
+    const cited = new Set(points.flatMap((p: { responseIds: string[] }) => p.responseIds));
+    expect(cited.size + uncited.length).toBe(18);
+    const texts = uncited.map((id: string) => evidence.find((r: { id: string }) => r.id === id).answers[1].answer);
+    expect(texts).toContain("有新品可以打 [已遮蔽] 通知我。");
+  });
+
+  it("回覆沒有變動時沿用上次的摘要；要求重新產生或有新回覆時才再呼叫 AI；失敗不會被記住", async () => {
+    let calls = 0;
+    let fail = true;
+    app = createApp(db, undefined, { surveySummary: { name: "test", simulated: true, summarize: async () => {
+      calls += 1;
+      if (fail) throw new Error("timeout");
+      return { points: [{ title: `第 ${calls} 次`, kind: "praise", responseIds: ["r1"] }] };
+    } } });
+    expect((await summary(autumn)).status).toBe(503);
+    fail = false;
+    expect((await summary(autumn)).body.points[0].title).toBe("第 2 次");
+    expect((await summary(autumn)).body.points[0].title).toBe("第 2 次");
+    expect((await call("GET", `/api/admin/campaigns/${autumn}/survey-summary?refresh=1`)).body.points[0].title).toBe("第 3 次");
+    db.prepare("UPDATE survey_responses SET answers = ? WHERE id = (SELECT id FROM survey_responses WHERE campaign_id = ? LIMIT 1)")
+      .run(JSON.stringify(["我會想試試看", "新的意見"]), autumn);
+    expect((await summary(autumn)).body.points[0].title).toBe("第 4 次");
   });
 
   it("送給摘要供應商的只有開放式題目的去識別化文字", async () => {
@@ -2031,14 +2083,12 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
     expect(Object.keys(z.toJSONSchema(requests[0].schema).properties as object)).not.toContain("templateFields");
   });
 
-  it("任務推薦與問卷摘要也接 Gemini：排序用快速模型，摘要用較強的模型，輸出照樣由規則檢查", async () => {
-    const { model, requests } = fakeModel(({ schema }) => (schema === taskRankingSchema ? ["not-a-task"] : { points: [] }));
+  it("問卷摘要用較強的模型", async () => {
+    const { model, requests } = fakeModel(() => ({ points: [] }));
     const providers = geminiProviders(model, models);
-    expect(providers.taskRanking).toMatchObject({ name: "gemini:fast-model", simulated: false });
     expect(providers.surveySummary).toMatchObject({ name: "gemini:smart-model", simulated: false });
-    await providers.taskRanking.rank({ interests: [], tasks: [] });
     await providers.surveySummary.summarize({ questions: [] });
-    expect(requests.map((r) => r.model)).toEqual(["fast-model", "smart-model"]);
+    expect(requests.map((r) => r.model)).toEqual(["smart-model"]);
   });
 
   it("環境變數選擇供應商：沒設定用模擬 AI；gemini 需要金鑰與兩個模型名稱", () => {
@@ -2059,7 +2109,7 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
     const sent = JSON.stringify(jsonSchemaFor(surveySummarySchema));
     for (const key of ["maxLength", "minLength", "maxItems", "minItems", "$schema"]) expect(sent).not.toContain(key);
     expect(sent).toContain('"responseIds"');
-    expect(surveySummarySchema.safeParse({ points: [{ title: "x".repeat(61), responseIds: [] }] }).success).toBe(false);
+    expect(surveySummarySchema.safeParse({ points: [{ title: "x".repeat(61), kind: "praise", responseIds: [] }] }).success).toBe(false);
   });
 
   it("搜尋比較的間隔：沒設定用 5 秒，不是正整數時不接受", () => {
@@ -2118,7 +2168,7 @@ describe("示範商家與任務：累點與兌點", () => {
     return call("POST", `${taskPath(id)}/survey`, { answers });
   };
 
-  it("飲料、餐飲、生活零售各有一個品牌，活動已發布並分在兩個版位", async () => {
+  it("飲料、餐飲、生活零售各有一個品牌，活動已發布並分在不同版位", async () => {
     for (const category of ["drinks", "dining", "retail"]) {
       const ids = (await call("GET", `/api/member/home?category=${category}`)).body.campaigns.map((c: { id: string }) => c.id);
       expect(ids.length).toBeGreaterThan(0);
@@ -2127,7 +2177,7 @@ describe("示範商家與任務：累點與兌點", () => {
     const placementOf = (id: string) => home.find((c) => c.id === id)?.placement;
     expect(placementOf(tea.survey)).toBe("home-featured");
     expect(placementOf(daily.survey)).toBe("home-featured");
-    expect(placementOf(diner.purchase)).toBe("task-center-top");
+    expect(placementOf(diner.purchase)).toBe("recommended");
     for (const brand of [tea.brand, diner.brand, daily.brand]) {
       expect((await call("GET", `/api/member/brands/${brand}`)).body.stores.length).toBeGreaterThan(0);
     }

@@ -1,14 +1,44 @@
+import type { Placement } from "./campaign";
+
+/** 活動與 U 問卷的「為你推薦」各自最多列出這麼多個任務 */
+export const RECOMMENDATION_LIMIT = 3;
+
+/** 使用習慣只看最近這麼多筆紀錄，會員的喜好改變後推薦會跟著改變 */
+export const HABIT_WINDOW = 20;
+
+interface Candidate {
+  id: string;
+  startDate: string;
+  placement: Placement | null;
+  isSurvey: boolean;
+  brand: { categoryId: string };
+}
+
+/** 隨機排列（Fisher–Yates）；random 回傳 0 以上、小於 1 的數，測試時可以固定 */
+function shuffle<T>(list: T[], random: () => number): T[] {
+  const result = [...list];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
 /**
- * 任務推薦：可參與與否由平台規則判定，AI 只負責排序候選任務（AGENTS.md R11）。
- * 回傳依 AI 順序排好的候選任務；AI 漏掉的依原順序補在後面。
- * AI 給了候選以外的任務或重複列出時回傳 null，呼叫端視為 AI 失敗。
+ * 挑選「為你推薦」的任務（ADR 0016），問卷與其他任務各自挑選：
+ * 1. 點鑽人員指定的（版位是「為你推薦」），依原始順序固定在最前面。
+ * 2. 類別符合會員興趣或使用習慣的，隨機。
+ * 3. 還不滿 RECOMMENDATION_LIMIT 個時，用其他任務隨機補上。
+ * preferredCategoryIds 是會員的興趣，加上最近使用紀錄的類別。
  */
-export function orderByRanking<T extends { id: string }>(candidates: T[], rankedIds: string[]): T[] | null {
-  const byId = new Map(candidates.map((c) => [c.id, c]));
-  if (new Set(rankedIds).size !== rankedIds.length || rankedIds.some((id) => !byId.has(id))) return null;
-  const ranked = rankedIds.map((id) => byId.get(id)!);
-  const rest = candidates.filter((c) => !rankedIds.includes(c.id));
-  return [...ranked, ...rest];
+export function pickRecommendations<T extends Candidate>(tasks: T[], preferredCategoryIds: string[], random: () => number = Math.random): T[] {
+  const pick = (candidates: T[]) => {
+    const assigned = candidates.filter((t) => t.placement === "recommended").sort(compareCandidates);
+    const others = shuffle(candidates.filter((t) => t.placement !== "recommended"), random);
+    const preferred = (t: T) => preferredCategoryIds.includes(t.brand.categoryId);
+    return [...assigned, ...others.filter(preferred), ...others.filter((t) => !preferred(t))].slice(0, RECOMMENDATION_LIMIT);
+  };
+  return [...pick(tasks.filter((t) => t.isSurvey)), ...pick(tasks.filter((t) => !t.isSurvey))];
 }
 
 /**
@@ -18,11 +48,6 @@ export function orderByRanking<T extends { id: string }>(candidates: T[], ranked
 export function compareCandidates(a: { id: string; startDate: string }, b: { id: string; startDate: string }): number {
   if (a.startDate !== b.startDate) return a.startDate < b.startDate ? -1 : 1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
-
-/** 任務所屬品牌的類別在會員的興趣裡，才算符合興趣（以類別編號比對） */
-export function matchesInterests(categoryId: string, interestIds: string[]): boolean {
-  return interestIds.includes(categoryId);
 }
 
 /** 推薦給會員的任務：都是依平台規則判定可以參與的任務 */
@@ -37,6 +62,4 @@ export interface RecommendedTask {
   isSurvey: boolean;
   /** 完成條件的簡述 */
   requirement: string;
-  /** 是否符合會員的興趣 */
-  matched: boolean;
 }

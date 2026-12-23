@@ -52,9 +52,8 @@ import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-in
 import { ruleBasedCampaignDraft, type CampaignDraftProvider } from "./ai/campaign-draft";
 import { generateCampaignDraft } from "./campaign-draft";
 import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-summary";
-import { ruleBasedTaskRanking, type TaskRankingProvider } from "./ai/task-ranking";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
-import { summarizeSurvey, surveyResponseCounts, surveyResponses } from "./survey-summary";
+import { summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
 import { memberAiSearch, memberNearby, memberSearch } from "./search";
 import { getAiFailure, getDisplayTime, setAiFailure, setDisplayTime } from "./settings";
 import { campaignParticipation, campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
@@ -82,8 +81,6 @@ async function parse<T extends z.ZodType>(c: Context, schema: T): Promise<z.infe
 export interface AppOptions {
   /** 折抵搜尋的 AI；預設為規則對照的模擬 AI */
   searchIntent?: SearchIntentProvider;
-  /** 任務推薦的 AI；預設為規則對照的模擬 AI */
-  taskRanking?: TaskRankingProvider;
   /** 問卷摘要的 AI；預設為關鍵字對照的模擬 AI */
   surveySummary?: SurveySummaryProvider;
   /** AI 產生活動草稿；預設為規則對照的模擬 AI */
@@ -92,8 +89,8 @@ export interface AppOptions {
 
 export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions = {}) {
   const searchIntent = options.searchIntent ?? ruleBasedSearchIntent;
-  const taskRanking = options.taskRanking ?? ruleBasedTaskRanking;
   const surveySummary = options.surveySummary ?? keywordSurveySummary;
+  const summaryCache: SummaryCache = new Map();
   const draftProvider = options.campaignDraft ?? ruleBasedCampaignDraft;
   const app = new Hono().basePath("/api");
   const catalog = createCatalog(db);
@@ -208,7 +205,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     c.json(surveyResponses(db, c.req.param("id"), validate(responsePageSchema, c.req.query()).page)));
   app.get("/admin/campaigns/:id/participation", (c) => c.json(campaignParticipation(db, c.req.param("id"))));
   app.get("/admin/campaigns/:id/survey-summary", async (c) =>
-    c.json(await summarizeSurvey(db, c.req.param("id"), surveySummary)));
+    c.json(await summarizeSurvey(db, c.req.param("id"), surveySummary, summaryCache, c.req.query("refresh") === "1")));
 
   app.get("/admin/redemptions", (c) => c.json({ redemptions: adminRedemptions(db) }));
 
@@ -227,7 +224,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/member/interests", (c) => c.json(memberInterests(db, memberId)));
   app.put("/member/interests", async (c) =>
     c.json(setMemberInterests(db, memberId, (await parse(c, interestsSchema)).categoryIds)));
-  app.get("/member/recommendations", async (c) => c.json(await memberRecommendations(db, memberId, taskRanking)));
+  app.get("/member/recommendations", (c) => c.json(memberRecommendations(db, memberId)));
   app.get("/member/search/options", (c) => c.json({
     locations: testLocations.map(({ id, name }) => ({ id, name })),
     radiusOptions,

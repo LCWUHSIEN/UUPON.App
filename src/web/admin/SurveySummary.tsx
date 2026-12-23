@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { EVIDENCE_PER_POINT, type SurveyResponses, type SurveyResponseView, type SurveySummary as Summary } from "../../shared/survey-summary";
+import {
+  EVIDENCE_PER_POINT, opinionKindLabels, opinionKinds, type OpinionKind, type SurveyResponses, type SurveyResponseView, type SurveySummary as Summary,
+} from "../../shared/survey-summary";
 import { api } from "../api";
-import { Alert, Badge, Button, Card, Disclosure, Heading, Muted, Row, Stack, Table, TableCell, TableRow } from "../ui";
+import { Alert, Badge, Button, Card, Chips, Disclosure, Heading, Muted, Row, Stack, Table, TableCell, TableRow } from "../ui";
 import { useLoad } from "../useLoad";
 
 /** 問卷原文：一則回覆一列、一題一欄，方便上下比較同一題的回答 */
@@ -47,25 +49,90 @@ function Responses({ base, defaultOpen }: { base: string; defaultOpen: boolean }
   );
 }
 
+const kindTones = { complaint: "danger", suggestion: "warn", praise: "ok" } as const;
+
+/** 一組原文，按下才展開。摘要重點與未歸入重點的回覆共用。 */
+function Evidence({ title, kind, share, ids, byId, testId }: {
+  title: string;
+  kind?: OpinionKind;
+  share?: string;
+  ids: string[];
+  byId: Map<string, SurveyResponseView>;
+  testId: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card testId={testId}>
+      <Stack gap={8}>
+        <Row>
+          {kind && <Badge tone={kindTones[kind]}>{opinionKindLabels[kind]}</Badge>}
+          <strong>{title}</strong>
+          {share && <Muted>{share}</Muted>}
+          <Button expanded={open} onClick={() => setOpen(!open)}>{open ? "收合原文" : `查看原文（${ids.length} 則）`}</Button>
+        </Row>
+        {open && (
+          <>
+            {ids.length > EVIDENCE_PER_POINT && <Muted>先列出 {EVIDENCE_PER_POINT} 則，其餘請看下方的問卷原文。</Muted>}
+            <ResponseTable responses={ids.slice(0, EVIDENCE_PER_POINT).flatMap((id) => byId.get(id) ?? [])} />
+          </>
+        )}
+      </Stack>
+    </Card>
+  );
+}
+
+/** 摘要重點：可依意見性質篩選；沒有歸入任何重點的回覆另外列出，讓點鑽人員檢查遺漏。 */
+function SummaryPoints({ summary }: { summary: Summary }) {
+  const [kind, setKind] = useState<OpinionKind | "all">("all");
+  const { points, uncited, responseCount } = summary;
+  const byId = new Map(summary.evidence.map((r) => [r.id, r]));
+  if (points.length === 0 && uncited.length === 0) return <Muted>目前沒有可摘要的文字回覆。</Muted>;
+  const countOf = (k: OpinionKind) => points.filter((p) => p.kind === k).length;
+  return (
+    <Stack gap={8}>
+      <Heading level={3}>摘要重點</Heading>
+      <Muted>依提到的回覆數由多到少排列。一則回覆可能提到多個重點，所以比例加總可能超過 100%。</Muted>
+      <Chips label="意見性質" value={kind} onChange={setKind} items={[
+        { value: "all", label: `全部（${points.length}）` },
+        ...opinionKinds.filter((k) => countOf(k) > 0).map((k) => ({ value: k, label: `${opinionKindLabels[k]}（${countOf(k)}）` })),
+      ]} />
+      {points.map((p, i) => (kind === "all" || p.kind === kind) && (
+        <Evidence key={i} testId={`summary-point-${i + 1}`} title={p.title} kind={p.kind} ids={p.responseIds} byId={byId}
+          share={`${p.responseIds.length} 則，佔 ${Math.round((p.responseIds.length / responseCount) * 100)}%`} />
+      ))}
+      {uncited.length > 0
+        ? <Evidence testId="summary-uncited" title="未歸入重點的回覆，請確認有沒有遺漏意見" ids={uncited} byId={byId} />
+        : <Muted>所有文字回覆都已歸入重點。</Muted>}
+    </Stack>
+  );
+}
+
 /** 問卷摘要與原文回查：摘要失敗時仍可查看原文（AGENTS.md R11）。 */
 export function SurveySummary({ campaignId }: { campaignId: string }) {
+  // 重新產生時換 key，畫面回到「產生摘要中…」，展開與篩選也一併重設
+  const [attempt, setAttempt] = useState(0);
+  return <SummaryResult key={attempt} campaignId={campaignId} refresh={attempt > 0} onRefresh={() => setAttempt(attempt + 1)} />;
+}
+
+function SummaryResult({ campaignId, refresh, onRefresh }: { campaignId: string; refresh: boolean; onRefresh: () => void }) {
   const base = `/admin/campaigns/${encodeURIComponent(campaignId)}`;
-  const summary = useLoad(() => api<Summary>(`${base}/survey-summary`), [base]);
-  const [open, setOpen] = useState<number[]>([]);
-  const byId = new Map(summary.data?.evidence.map((r) => [r.id, r]));
+  const summary = useLoad(() => api<Summary>(`${base}/survey-summary${refresh ? "?refresh=1" : ""}`), [base, refresh]);
 
   // 從活動清單的「查看摘要」進來時，內容載入後捲到摘要
   const { hash } = useLocation();
   const ready = Boolean(summary.data || summary.error);
   useEffect(() => {
-    if (ready && hash === "#survey-summary") document.getElementById("survey-summary")?.scrollIntoView();
-  }, [ready, hash]);
+    if (ready && !refresh && hash === "#survey-summary") document.getElementById("survey-summary")?.scrollIntoView();
+  }, [ready, refresh, hash]);
 
   return (
     <Stack>
       <Card testId="survey-summary">
         <Stack>
-          <Heading level={2} id="survey-summary">問卷摘要</Heading>
+          <Row align="between">
+            <Heading level={2} id="survey-summary">問卷摘要</Heading>
+            {ready && <Button onClick={onRefresh}>重新產生摘要</Button>}
+          </Row>
           {summary.error && <Alert tone="warn">{summary.error}</Alert>}
           {!summary.data && !summary.error && <Muted>產生摘要中…</Muted>}
           {summary.data && (
@@ -86,31 +153,7 @@ export function SurveySummary({ campaignId }: { campaignId: string }) {
                   ))}
                 </Table>
               ))}
-              {summary.data.points.length === 0 ? <Muted>目前沒有可摘要的文字回覆。</Muted> : (
-                <Stack gap={8}>
-                  <Heading level={3}>摘要重點</Heading>
-                  {summary.data.points.map(({ title, responseIds }, i) => (
-                    <Card key={i} testId={`summary-point-${i + 1}`}>
-                      <Stack gap={8}>
-                        <Row>
-                          <strong>{title}</strong>
-                          <Badge>{responseIds.length} 則</Badge>
-                          <Button expanded={open.includes(i)}
-                            onClick={() => setOpen(open.includes(i) ? open.filter((x) => x !== i) : [...open, i])}>
-                            {open.includes(i) ? "收合原文" : `查看原文（${responseIds.length} 則）`}
-                          </Button>
-                        </Row>
-                        {open.includes(i) && (
-                          <>
-                            {responseIds.length > EVIDENCE_PER_POINT && <Muted>先列出 {EVIDENCE_PER_POINT} 則，其餘請看下方的問卷原文。</Muted>}
-                            <ResponseTable responses={responseIds.slice(0, EVIDENCE_PER_POINT).flatMap((id) => byId.get(id) ?? [])} />
-                          </>
-                        )}
-                      </Stack>
-                    </Card>
-                  ))}
-                </Stack>
-              )}
+              <SummaryPoints summary={summary.data} />
             </>
           )}
         </Stack>

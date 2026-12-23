@@ -8,8 +8,8 @@ interface InterestsResponse {
   selected: string[];
 }
 
-/** 興趣設定，可以收合；收合時標題寫出已選的類別。活動、U 問卷與個人共用；儲存後呼叫 onSaved，讓推薦重新排序。 */
-export function Interests({ onSaved }: { onSaved?: () => void }) {
+/** 興趣設定，可以收合；收合時標題寫出已選的類別。只在「個人」使用，影響活動與 U 問卷的「為你推薦」。 */
+export function Interests() {
   const interests = useLoad(() => api<InterestsResponse>("/member/interests"), []);
   const [selected, setSelected] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -27,7 +27,6 @@ export function Interests({ onSaved }: { onSaved?: () => void }) {
     try {
       await api("/member/interests", { method: "PUT", body: { categoryIds: selected } });
       interests.reload();
-      onSaved?.();
       setOpen(false);
     } catch (error) {
       // 沒存成功時還原成已儲存的興趣，避免畫面看起來像存好了
