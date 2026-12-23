@@ -21,7 +21,8 @@ async function earnAndRedeem(request: APIRequestContext) {
     expect((await request.post(`/api/admin/campaigns/${campaign}/actions`, { data: { actor: "E2E", action } })).ok()).toBe(true);
   }
   const task = await (await request.get(`/api/member/tasks/${campaign}`)).json();
-  const answers = task.questions.map((q: { index: number }) => ({ questionIndex: q.index, optionId: "interested" }));
+  const answers = task.questions.map((q: { index: number; kind: string }) =>
+    q.kind === "text" ? { questionIndex: q.index, text: "希望口味淡一點" } : { questionIndex: q.index, optionId: "interested" });
   expect((await request.post(`/api/member/tasks/${campaign}/survey`, { data: { answers } })).status()).toBe(201);
   expect((await request.post("/api/member/redemptions", {
     data: { itemId: latte, requestId: "00000000-0000-4000-8000-0000000000e5", expectedPoints: 40 },

@@ -17,13 +17,15 @@ import {
   aiSearchQuerySchema,
   interestsSchema,
   redemptionRequestSchema,
+  nearbySchema,
+  responsePageSchema,
   searchQuerySchema,
   storeSchema,
   ticketUseSchema,
   surveySubmissionSchema,
 } from "../shared/schemas";
 import { radiusOptions, testLocations } from "../shared/search";
-import { taskTemplates } from "../shared/templates";
+import { getTaskTemplate, taskTemplates } from "../shared/templates";
 import {
   campaignLog,
   createCampaign,
@@ -52,10 +54,10 @@ import { generateCampaignDraft } from "./campaign-draft";
 import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-summary";
 import { ruleBasedTaskRanking, type TaskRankingProvider } from "./ai/task-ranking";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
-import { summarizeSurvey, surveyResponses } from "./survey-summary";
-import { memberAiSearch, memberSearch } from "./search";
+import { summarizeSurvey, surveyResponseCounts, surveyResponses } from "./survey-summary";
+import { memberAiSearch, memberNearby, memberSearch } from "./search";
 import { getAiFailure, getDisplayTime, setAiFailure, setDisplayTime } from "./settings";
-import { campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
+import { campaignParticipation, campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
 const campaignWriteSchema = z.object({ actor: actorSchema, draft: campaignDraftSchema });
 const actionSchema = z.object({
@@ -177,7 +179,13 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/admin/campaign-draft/options", (c) => c.json({ ai: { provider: draftProvider.name, simulated: draftProvider.simulated } }));
   app.post("/admin/campaign-draft", async (c) =>
     c.json(await generateCampaignDraft(db, await parse(c, campaignBriefSchema), draftProvider), 201));
-  app.get("/admin/campaigns", (c) => c.json({ campaigns: listCampaigns(db).map((x) => withDisplayStatus(db, x)) }));
+  app.get("/admin/campaigns", (c) => {
+    const counts = surveyResponseCounts(db);
+    return c.json({ campaigns: listCampaigns(db).map((x) => ({
+      ...withDisplayStatus(db, x),
+      responseCount: getTaskTemplate(x.templateId)?.survey ? counts.get(x.id) ?? 0 : null,
+    })) });
+  });
   app.get("/admin/campaigns/:id", (c) => c.json(detail(c.req.param("id"))));
   app.post("/admin/campaigns", async (c) => {
     const { actor, draft } = await parse(c, campaignWriteSchema);
@@ -196,7 +204,9 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   });
 
   app.get("/admin/campaigns/:id/task-records", (c) => c.json(campaignTaskRecords(db, c.req.param("id"))));
-  app.get("/admin/campaigns/:id/survey-responses", (c) => c.json(surveyResponses(db, c.req.param("id"))));
+  app.get("/admin/campaigns/:id/survey-responses", (c) => 
+    c.json(surveyResponses(db, c.req.param("id"), validate(responsePageSchema, c.req.query()).page)));
+  app.get("/admin/campaigns/:id/participation", (c) => c.json(campaignParticipation(db, c.req.param("id"))));
   app.get("/admin/campaigns/:id/survey-summary", async (c) =>
     c.json(await summarizeSurvey(db, c.req.param("id"), surveySummary)));
 
@@ -226,6 +236,8 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/member/search", (c) => c.json(memberSearch(db, memberId, validate(searchQuerySchema, c.req.query()))));
   app.get("/member/search/ai", async (c) =>
     c.json(await memberAiSearch(db, memberId, searchIntent, validate(aiSearchQuerySchema, c.req.query()))));
+  // 用 POST：會員的座標不放在網址上，才不會留在主機的連線紀錄
+  app.post("/member/nearby", async (c) => c.json(await memberNearby(db, memberId, searchIntent, await parse(c, nearbySchema))));
   app.get("/member/redemption-items", (c) => c.json({ items: redemptionItems(db, c.req.query("category")) }));
   app.get("/member/redemption-items/:id", (c) => c.json(memberRedemptionItem(db, memberId, c.req.param("id"))));
   app.post("/member/redemptions", async (c) => {

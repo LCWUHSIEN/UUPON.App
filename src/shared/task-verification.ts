@@ -88,6 +88,19 @@ export interface VerificationRecord {
   at: string;
 }
 
+/** 參與概況：會員很多時也只傳總數與最近幾筆 */
+export interface CampaignParticipation {
+  quota: number | null;
+  budget: number | null;
+  passed: number;
+  issuedPoints: number;
+  rejections: { reason: TaskRejection; count: number }[];
+  /** 最近的驗證紀錄，新的在前；points 是這次驗證發出的點數，沒有發點時是 null */
+  recent: (Pick<VerificationRecord, "id" | "memberId" | "result" | "reason" | "at"> & { points: number | null })[];
+}
+
+export const RECENT_RECORDS = 10;
+
 export interface CampaignTaskRecords {
   verifications: VerificationRecord[];
   grants: PointGrantRecord[];

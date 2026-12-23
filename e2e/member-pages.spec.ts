@@ -17,7 +17,8 @@ const surveys = { "campaign-sunnytea-survey": 30, "campaign-dailypick-survey": 5
 async function completeSurveys(request: APIRequestContext) {
   for (const id of Object.keys(surveys)) {
     const { questions } = await (await request.get(`/api/member/tasks/${id}`)).json();
-    const answers = questions.map((q: { index: number }) => ({ questionIndex: q.index, optionId: "interested" }));
+    const answers = questions.map((q: { index: number; kind: string }) =>
+    q.kind === "text" ? { questionIndex: q.index, text: "希望口味淡一點" } : { questionIndex: q.index, optionId: "interested" });
     expect((await request.post(`/api/member/tasks/${id}/survey`, { data: { answers } })).ok()).toBe(true);
   }
 }
@@ -98,6 +99,8 @@ test("只用鍵盤：填問卷累點、兌換票券、到門市核銷", async ({
   await expect(page.getByRole("button", { name: "提交問卷" })).toBeVisible();
   await tabTo("你平常會自備購物袋或隨行杯嗎？");
   await page.keyboard.press("ArrowDown");
+  await tabTo("有什麼會讓你更願意自備購物袋或隨行杯？");
+  await page.keyboard.type("bring my own cup");
   await tabTo("提交問卷");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();

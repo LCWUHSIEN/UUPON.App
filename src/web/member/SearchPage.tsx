@@ -26,6 +26,7 @@ import {
   TextLink,
 } from "../ui";
 import { useLoad } from "../useLoad";
+import { intentText } from "./searchIntent";
 
 interface SearchResponse {
   location: { id: string; name: string };
@@ -85,14 +86,6 @@ function ResultCard({ result }: { result: SearchResult }) {
       </Stack>
     </Card>
   );
-}
-
-function intentText(intent: SearchIntent): string {
-  const parts = [
-    intent.category && `類別「${intent.category}」`,
-    intent.keywords.length > 0 && `關鍵字「${intent.keywords.join("、")}」`,
-  ].filter(Boolean);
-  return parts.join(" · ");
 }
 
 /** 折抵搜尋：AI 搜尋與關鍵字搜尋兩種模式。搜尋條件存在網址參數，方便重現同一題搜尋。 */

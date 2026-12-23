@@ -102,6 +102,19 @@ export const aiSearchQuerySchema = searchQuerySchema.omit({ q: true }).extend({
   question: z.string().trim().min(1, "請輸入問句").max(200, "問句最多 200 個字"),
 });
 
+/** 附近可兌換：位置是測試位置，或會員手機的座標（只用來算這一次的距離，不保存） */
+export const nearbySchema = z.strictObject({
+  location: z.union([
+    z.enum(locationIds),
+    z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }),
+  ], { error: "不支援的位置" }).default(DEFAULT_LOCATION_ID),
+  mode: z.enum(["ai", "keyword"]).default("keyword"),
+  text: z.string().trim().max(200, "最多 200 個字").default(""),
+}).refine(({ mode, text }) => mode !== "ai" || text !== "", { error: "請輸入問句", path: ["text"] });
+
+/** 問卷原文的頁碼；省略時回傳全部 */
+export const responsePageSchema = z.object({ page: z.coerce.number().int().min(1).optional() });
+
 /** AI 輸出的搜尋條件；不符合這個格式就視為 AI 失敗 */
 export const searchIntentSchema = z.strictObject({
   category: z.string().trim().min(1).max(20).nullable(),

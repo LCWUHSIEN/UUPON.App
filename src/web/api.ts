@@ -51,6 +51,8 @@ export interface Campaign extends CampaignDraft {
   createdAt: string;
   updatedAt: string;
 }
+/** 活動清單的一列；responseCount 是品牌問卷的回覆數，其他任務是 null */
+export interface CampaignListItem extends Campaign { responseCount: number | null }
 export interface LogEntry { at: string; actor: string; action: string; detail: string }
 export interface CampaignDetail { campaign: Campaign; violations: Violation[]; log: LogEntry[] }
 

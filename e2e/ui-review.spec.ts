@@ -59,6 +59,7 @@ test("未使用的票券在我的票券清單就能前往門市核銷", async ({
   await act(request, coffeeSurvey, ["submit", "approve-and-publish"]);
   await page.goto(`/tasks/${coffeeSurvey}`);
   await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByLabel("你對季節新品有什麼建議？").fill("希望口味淡一點");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();
   await page.goto(`/rewards/${latte}`);
@@ -113,14 +114,12 @@ test("手機寬度下，首頁類別標籤與興趣選項都完整顯示", async
 test("草稿頁不顯示問卷與發點紀錄，發布後才出現", async ({ page, request }) => {
   await page.goto(`/admin/campaigns/${coffeeSurvey}`);
   await expect(page.getByRole("heading", { name: "活動紀錄" })).toBeVisible();
-  for (const name of ["問卷摘要", "任務驗證紀錄", "發點紀錄"]) {
-    await expect(page.getByRole("heading", { name })).toHaveCount(0);
-  }
+  for (const name of ["問卷摘要", "參與概況"]) await expect(page.getByRole("heading", { name })).toHaveCount(0);
+  await expect(page.getByText(/最近 10 筆/)).toHaveCount(0);
   await act(request, coffeeSurvey, ["submit", "approve-and-publish"]);
   await page.reload();
-  for (const name of ["問卷摘要", "任務驗證紀錄", "發點紀錄"]) {
-    await expect(page.getByRole("heading", { name })).toBeVisible();
-  }
+  for (const name of ["問卷摘要", "參與概況"]) await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(page.getByRole("button", { name: /最近 10 筆任務驗證與發點紀錄/ })).toBeVisible();
 });
 
 test("退回時才要求填原因；活動紀錄標明是實際時間", async ({ page, request }) => {

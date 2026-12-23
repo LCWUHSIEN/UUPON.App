@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { demoAnswers } from "./facts";
 
 /* 會員端五個分頁（ADR 0010）：順序、目前位置、問卷與其他任務分流，以及折抵搜尋沒有入口。 */
 
@@ -22,7 +23,7 @@ const currentTabs = (page: Page) => page.getByRole("navigation", { name: "會員
 /** 會員完成問卷並兌換一張手搖飲券，回傳票券編號 */
 async function earnTicket(request: APIRequestContext) {
   expect((await request.post(`/api/member/tasks/${survey}/survey`, {
-    data: { answers: [{ questionIndex: 0, optionId: "interested" }] },
+    data: { answers: demoAnswers },
   })).ok()).toBe(true);
   const res = await request.post("/api/member/redemptions", {
     data: { requestId: "11111111-1111-4111-8111-111111111111", itemId: "redemption-sunnytea-milktea", expectedPoints: 30 },

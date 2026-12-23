@@ -8,7 +8,7 @@ import { evidence } from "./evidence";
 const survey = "campaign-cloudbean-survey";
 const purchase = "campaign-cloudbean-purchase";
 const voucher = "雲豆咖啡燕麥拿鐵兌換券";
-const openQuestion = "你對季節新品有什麼建議？";
+const openQuestion = "你對季節新品的口味有什麼建議？";
 const bakery = "campaign-wheatfield-demo";
 const posUnderMinSpend = "demo-pos-100";
 const posQualified = "demo-pos-180";
@@ -49,7 +49,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await expect(page.getByRole("link", { name: "雲豆咖啡新品" })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-12/01-admin-drafts.png"), fullPage: true });
 
-  // 點鑽人員在草稿加一題開放式題目，之後摘要才有文字可歸納
+  // 點鑽人員在草稿修改開放式題目；會員的文字回覆之後由摘要歸納
   await page.goto(`/admin/campaigns/${survey}`);
   await setOperator(page, "小美");
   await page.getByLabel("開放式題目（一行一題，會員自由填寫，每題最多 200 字，可留空）", { exact: true }).fill(openQuestion);
@@ -150,11 +150,13 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   const sweetness = summary.locator("[data-testid^=summary-point-]", { hasText: "甜度偏高" });
   await sweetness.getByRole("button", { name: /查看原文/ }).click();
   await expect(sweetness).toContainText("希望可以選半糖");
-  await expect(page.getByTestId("task-grants").getByRole("row", { name: /demo-member.*\+50 點/ })).toBeVisible();
+  await page.getByRole("button", { name: /最近 10 筆任務驗證與發點紀錄/ }).click();
+  await expect(page.getByTestId("recent-records").getByRole("row", { name: /demo-member.*通過.*\+50 點/ })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-12/11-admin-summary-records.png"), fullPage: true });
 
   await page.goto(`/admin/campaigns/${purchase}`);
-  const verifications = page.getByTestId("task-verifications");
+  await page.getByRole("button", { name: /最近 10 筆模擬 POS 消費驗證與發點紀錄/ }).click();
+  const verifications = page.getByTestId("recent-records");
   await expect(verifications.getByRole("row", { name: /未通過.*交易金額未達最低消費門檻/ })).toBeVisible();
   await expect(verifications.getByRole("row", { name: /demo-member 通過/ })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-12/12-admin-purchase-records.png"), fullPage: true });

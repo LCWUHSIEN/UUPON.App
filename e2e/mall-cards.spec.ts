@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { demoAnswers } from "./facts";
 
 /* 兌點商城的商品卡：品牌、商品圖、名稱、類別、點數、兌換按鈕；卡片大小固定。 */
 
@@ -73,7 +74,7 @@ test("手機一排兩張、平板三張、電腦四張，每張一樣大", async
 test("按兌換後在對話框確認，卡片大小不變；Esc 取消不扣點，游標回到按鈕", async ({ page, request }) => {
   const survey = "campaign-cloudbean-survey";
   expect((await request.post(`/api/admin/campaigns/${survey}/actions`, { data: { actor: "E2E", action: "approve-and-publish" } })).ok()).toBe(true);
-  expect((await request.post(`/api/member/tasks/${survey}/survey`, { data: { answers: [{ questionIndex: 0, optionId: "interested" }] } })).ok()).toBe(true);
+  expect((await request.post(`/api/member/tasks/${survey}/survey`, { data: { answers: demoAnswers } })).ok()).toBe(true);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/rewards");
   const redeem = card(page, "cloudbean-latte").getByRole("button", { name: "兌換" });
@@ -112,7 +113,7 @@ test("點卡片的圖片進入商品頁，看得到適用門市", async ({ page 
 test("手機用區域網路網址（沒有 HTTPS）開啟時也能兌換", async ({ page, request }) => {
   const survey = "campaign-cloudbean-survey";
   expect((await request.post(`/api/admin/campaigns/${survey}/actions`, { data: { actor: "E2E", action: "approve-and-publish" } })).ok()).toBe(true);
-  expect((await request.post(`/api/member/tasks/${survey}/survey`, { data: { answers: [{ questionIndex: 0, optionId: "interested" }] } })).ok()).toBe(true);
+  expect((await request.post(`/api/member/tasks/${survey}/survey`, { data: { answers: demoAnswers } })).ok()).toBe(true);
   // 不是 HTTPS 也不是 localhost 時，瀏覽器不提供 crypto.randomUUID
   await page.addInitScript(() => { Object.defineProperty(Crypto.prototype, "randomUUID", { value: undefined }); });
   await page.goto("/rewards");

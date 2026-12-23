@@ -1,0 +1,81 @@
+import { useState, type ReactNode } from "react";
+import type { NearbyOffer } from "../../shared/nearby";
+import { redemptionKindLabels, type RedemptionItem } from "../../shared/redemption";
+import { Alert, BrandMark, Button, ButtonLink, ItemCard, Modal, Points, Row, Text, TextLink, Tile } from "../ui";
+import { brandLogo, itemImage, itemName } from "./redemptionImage";
+import { useRedemption } from "./useRedemption";
+
+/** 兌換項目的卡片內容；按鈕由使用的頁面決定 */
+function RedemptionTile({ item, headingLevel, action, store }: {
+  item: RedemptionItem;
+  headingLevel: 2 | 3;
+  action: ReactNode;
+  store?: NearbyOffer["store"];
+}) {
+  return (
+    <ItemCard to={`/rewards/${encodeURIComponent(item.id)}`} label={item.title} headingLevel={headingLevel}
+      image={itemImage(item)} tag={store ? `${store.distanceKm.toFixed(1)} 公里・${store.openNow ? "營業中" : "已打烊"}` : redemptionKindLabels[item.kind]} title={itemName(item)}
+      brand={<BrandMark logo={brandLogo(item.brand)} name={store?.name ?? item.brand.name} />}
+      points={<Points>{item.pointCost} 點</Points>} action={action} />
+  );
+}
+
+/** 首頁精選兌換項目：到商品頁確認後兌換 */
+export function RedemptionInfoCard({ item }: { item: RedemptionItem }) {
+  return <RedemptionTile item={item} headingLevel={3}
+    action={<ButtonLink variant="primary" to={`/rewards/${encodeURIComponent(item.id)}`}>兌換</ButtonLink>} />;
+}
+
+/** 商城卡片。附近可兌換時（nearby）改顯示最近的門市與距離，已有票券就直接查看票券。
+ * 按兌換後在對話框確認一次再扣點，過程與結果都在對話框裡，卡片大小不變。quote 重新載入時同時更新所需點數與點數餘額。 */
+export function RedemptionCard({ item, balance, quote, nearby }: {
+  item: RedemptionItem;
+  balance: number | undefined;
+  quote: { data: unknown; error: string | null; reload: () => void };
+  nearby?: Pick<NearbyOffer, "store" | "ticketId">;
+}) {
+  const [open, setOpen] = useState(false);
+  const redemption = useRedemption({ id: item.id, pointCost: item.pointCost, balance, quote });
+  const { pending, receipt, error, working, shortfall, blocked, storageAvailable } = redemption;
+  const start = () => {
+    redemption.reset();
+    setOpen(true);
+  };
+  const short = `還差 ${shortfall} 點`;
+  return (
+    <Tile testId={`redemption-${item.id}`}>
+      <RedemptionTile item={item} headingLevel={2} store={nearby?.store} action={nearby?.ticketId && !pending
+        ? <ButtonLink to={`/tickets/${encodeURIComponent(nearby.ticketId)}`}>查看票券</ButtonLink>
+        : shortfall > 0
+        ? <Button disabled name={`${short}，無法兌換`}>{short}</Button>
+        : <Button variant="primary" disabled={blocked && storageAvailable} onClick={start}>{pending ? "重試兌換" : "兌換"}</Button>} />
+      <Modal title={item.title} isOpen={open} busy={working} onClose={() => setOpen(false)}>
+        {!storageAvailable && <Alert tone="danger">此分頁無法保存兌換請求，請確認瀏覽器允許此分頁儲存資料。</Alert>}
+        {error && <Alert tone="danger">{error}</Alert>}
+        {receipt ? (
+          <>
+            <Alert tone="ok">兌換成功，已扣除 {receipt.pointsSpent} 點。</Alert>
+            <Row align="end">
+              <Button onClick={() => setOpen(false)}>繼續逛</Button>
+              <ButtonLink variant="primary" to={`/tickets/${encodeURIComponent(receipt.ticketId)}`}>查看票券</ButtonLink>
+            </Row>
+          </>
+        ) : (
+          <>
+            {pending
+              ? <Text>原兌換請求已保存於此分頁，重試不會重複扣點。</Text>
+              : shortfall > 0
+                ? <Row><strong>{short}</strong><TextLink to="/surveys">去做任務賺點數</TextLink></Row>
+                : <Text strong>確定用 {item.pointCost} 點兌換？</Text>}
+            <Row align="end">
+              <Button disabled={working} onClick={() => setOpen(false)}>取消</Button>
+              <Button variant="primary" disabled={blocked} onClick={redemption.confirm}>
+                {working ? "兌換處理中…" : pending ? "重試原兌換請求" : "確認兌換"}
+              </Button>
+            </Row>
+          </>
+        )}
+      </Modal>
+    </Tile>
+  );
+}
