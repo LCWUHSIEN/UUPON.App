@@ -96,7 +96,7 @@ export function seedDemo(db: Db): void {
     );
     campaign.run(
       "campaign-wheatfield-demo", "published", "酸種麵包品嚐", "brand-wheatfield", "survey",
-      JSON.stringify({ questions: ["你想試吃酸種麵包嗎？"] }), "分享你的試吃意願，完成送 30 點",
+      JSON.stringify({ questions: ["你想試吃酸種麵包嗎？"] }), "分享你的試吃意願",
       "2026-12-01", "2027-01-15", 30, 200, 6000, "task-center-top", now, now,
     );
     campaign.run(
@@ -114,7 +114,7 @@ export function seedDemo(db: Db): void {
     const purchaseId = "campaign-cloudbean-purchase";
     campaign.run(
       purchaseId, "draft", "雲豆咖啡門市消費", "brand-cloudbean", "purchase",
-      JSON.stringify({ minSpend: 150 }), "於信義店消費滿 NT$150，驗證模擬 POS 交易可獲得 30 點",
+      JSON.stringify({ minSpend: 150 }), "於信義店消費滿 NT$150",
       "2026-12-20", "2027-01-01", 30, 10, 300, "task-center-top", now, now,
     );
     linkStore.run(purchaseId, "store-cloudbean-xinyi");
@@ -176,7 +176,7 @@ function seedAutumnSurvey(db: Db, now: string) {
      VALUES (?, 'published', ?, 'brand-cloudbean', 'survey', ?, ?, '2026-10-01', '2026-11-30', ?, 100, 2000, 'task-center-top', ?, ?)`,
   ).run(id, "雲豆咖啡秋季飲品回饋",
     JSON.stringify({ questions: [questions[0]], openQuestions: [questions[1]] }),
-    "分享你對秋季飲品的想法，完成送 20 點", reward, now, now);
+    "分享你對秋季飲品的想法", reward, now, now);
   db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, 'store-cloudbean-xinyi')").run(id);
   db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, '示範資料', 'approve-and-publish', '由 seed 建立')")
     .run(id, now);
@@ -233,7 +233,7 @@ function seedMoreMerchants(db: Db, now: string) {
   offer.run("redemption-sunnytea-milktea", "product-sunnytea-milktea", "coupon", "晴茶飲珍珠奶茶兌換券", 30);
   offerStore.run("redemption-sunnytea-milktea", "store-sunnytea-shilin");
   campaign.run("campaign-sunnytea-survey", "晴茶飲冬季新口味", "brand-sunnytea", "survey",
-    JSON.stringify({ questions: ["你想喝到冬季限定的桂圓紅棗茶嗎？"], openQuestions: ["你對甜度、溫度或配料有什麼建議？"] }), "投下你的一票，完成送 30 點",
+    JSON.stringify({ questions: ["你想喝到冬季限定的桂圓紅棗茶嗎？"], openQuestions: ["你對甜度、溫度或配料有什麼建議？"] }), "投下你的一票",
     30, 300, 9000, "home-featured", now, now);
   linkStore.run("campaign-sunnytea-survey", "store-sunnytea-shilin");
   log.run("campaign-sunnytea-survey", now);
@@ -245,7 +245,7 @@ function seedMoreMerchants(db: Db, now: string) {
   offer.run("redemption-haoshi-bento", "product-haoshi-bento", "coupon", "好食堂雞腿便當兌換券", 80);
   offerStore.run("redemption-haoshi-bento", "store-haoshi-neihu");
   campaign.run("campaign-haoshi-purchase", "好食堂午餐", "brand-haoshi", "purchase",
-    JSON.stringify({ minSpend: 120 }), "於好食堂消費滿 NT$120，驗證模擬 POS 交易可獲得 40 點",
+    JSON.stringify({ minSpend: 120 }), "於好食堂消費滿 NT$120",
     40, 200, 8000, "task-center-top", now, now);
   linkStore.run("campaign-haoshi-purchase", "store-haoshi-neihu");
   log.run("campaign-haoshi-purchase", now);
@@ -257,7 +257,7 @@ function seedMoreMerchants(db: Db, now: string) {
   offer.run("redemption-dailypick-cup", "product-dailypick-cup", "product", "日日選物環保隨行杯", 80);
   offerStore.run("redemption-dailypick-cup", "store-dailypick-nangang");
   campaign.run("campaign-dailypick-survey", "日日選物環保習慣", "brand-dailypick", "survey",
-    JSON.stringify({ questions: ["你平常會自備購物袋或隨行杯嗎？"], openQuestions: ["有什麼會讓你更願意自備購物袋或隨行杯？"] }), "分享你的環保習慣，完成送 50 點",
+    JSON.stringify({ questions: ["你平常會自備購物袋或隨行杯嗎？"], openQuestions: ["有什麼會讓你更願意自備購物袋或隨行杯？"] }), "分享你的環保習慣",
     50, 150, 7500, "home-featured", now, now);
   linkStore.run("campaign-dailypick-survey", "store-dailypick-nangang");
   log.run("campaign-dailypick-survey", now);
@@ -265,16 +265,16 @@ function seedMoreMerchants(db: Db, now: string) {
   // 每個已發布的品牌都有問卷與指定消費兩種任務；指定消費任務的模擬 POS 交易在 seedDemo 建立
   const more = [
     { id: "campaign-wheatfield-purchase", name: "麥穗烘焙所麵包", brandId: "brand-wheatfield", templateId: "purchase",
-      fields: { minSpend: 100 }, copy: "於中山店消費滿 NT$100，驗證模擬 POS 交易可獲得 20 點",
+      fields: { minSpend: 100 }, copy: "於中山店消費滿 NT$100",
       reward: 20, quota: 200, budget: 4000, placement: "home-featured", storeId: "store-wheatfield-zhongshan" },
     { id: "campaign-sunnytea-purchase", name: "晴茶飲飲料", brandId: "brand-sunnytea", templateId: "purchase",
-      fields: { minSpend: 60 }, copy: "於士林店消費滿 NT$60，驗證模擬 POS 交易可獲得 15 點",
+      fields: { minSpend: 60 }, copy: "於士林店消費滿 NT$60",
       reward: 15, quota: 300, budget: 4500, placement: "task-center-top", storeId: "store-sunnytea-shilin" },
     { id: "campaign-haoshi-survey", name: "好食堂新菜色", brandId: "brand-haoshi", templateId: "survey",
-      fields: { questions: ["你想吃到冬季限定的麻油雞便當嗎？"], openQuestions: ["你最希望我們推出什麼新菜色？"] }, copy: "告訴我們你的口味，完成送 30 點",
+      fields: { questions: ["你想吃到冬季限定的麻油雞便當嗎？"], openQuestions: ["你最希望我們推出什麼新菜色？"] }, copy: "告訴我們你的口味",
       reward: 30, quota: 200, budget: 6000, placement: "home-featured", storeId: "store-haoshi-neihu" },
     { id: "campaign-dailypick-purchase", name: "日日選物購物", brandId: "brand-dailypick", templateId: "purchase",
-      fields: { minSpend: 200 }, copy: "於南港店消費滿 NT$200，驗證模擬 POS 交易可獲得 40 點",
+      fields: { minSpend: 200 }, copy: "於南港店消費滿 NT$200",
       reward: 40, quota: 150, budget: 6000, placement: "task-center-top", storeId: "store-dailypick-nangang" },
   ];
   for (const c of more) {

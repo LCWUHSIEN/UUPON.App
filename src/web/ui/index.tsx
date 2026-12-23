@@ -319,7 +319,7 @@ const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: r
  */
 export function Banners({ label, items }: {
   label: string;
-  items: { id: string; to: string; image?: string; eyebrow: string; title: string; extra: ReactNode }[];
+  items: { id: string; to: string; image?: string; eyebrow: string; title: string; description: ReactNode }[];
 }) {
   const track = useRef<HTMLUListElement>(null);
   const [current, setCurrent] = useState(0);
@@ -361,7 +361,7 @@ export function Banners({ label, items }: {
             <div className="ui-banner-body">
               <span className="ui-banner-eyebrow">{item.eyebrow}</span>
               <Link to={item.to} className="ui-banner-title">{item.title}</Link>
-              <span className="ui-banner-extra">{item.extra}</span>
+              <div className="ui-banner-description">{item.description}</div>
             </div>
           </li>
         ))}

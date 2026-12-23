@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { placements } from "../../shared/campaign";
 import type { RedemptionItem } from "../../shared/redemption";
-import { api, type Category, type MemberCampaign } from "../api";
+import { api, type Category, type MemberBrand, type MemberCampaign } from "../api";
 import { Alert, Button, ButtonLink, Card, Chips, Empty, Grid, Heading, Loading, Logo, Muted, Row, Shelf, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
-import { CampaignBanners } from "./CampaignBanners";
+import { BrandBanners } from "./BrandBanners";
 import { CampaignCard } from "./CampaignCard";
 import { PointsBalance } from "./PointsBalance";
 import { PopularItem } from "./RedemptionCard";
@@ -16,6 +16,7 @@ export function MemberHome() {
     () => api<{ balance: number; campaigns: MemberCampaign[]; popularRedemptionItems: RedemptionItem[] }>(`/member/home${category ? `?category=${category}` : ""}`),
     [category],
   );
+  const brands = useLoad(() => api<{ brands: MemberBrand[] }>(`/member/brands${category ? `?category=${category}` : ""}`), [category]);
   const featured = home.data?.campaigns.filter((c) => c.placement === "home-featured") ?? [];
 
   return (
@@ -28,7 +29,7 @@ export function MemberHome() {
         onChange={setCategory}
         items={[{ value: "", label: "全部" }, ...(categories.data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))]}
       />
-      {featured.length > 0 && <CampaignBanners key={category} campaigns={featured} />}
+      {brands.data && brands.data.brands.length > 0 && <BrandBanners key={category} brands={brands.data.brands} />}
       {home.data && (
         <section aria-labelledby="popular-title">
           <Stack>
