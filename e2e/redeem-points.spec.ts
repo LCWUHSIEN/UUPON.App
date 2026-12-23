@@ -23,6 +23,7 @@ async function earnSurveyPoints(page: Page, request: APIRequestContext) {
   }
   await page.goto(`/tasks/${id}`);
   await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByLabel("你對季節新品有什麼建議？").fill("希望口味淡一點");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();
 }

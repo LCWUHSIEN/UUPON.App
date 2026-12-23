@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { demoAnswers } from "./facts";
 
 /* 點鑽管理端其他頁（Prompt 5）：活動列表、AI 草稿、問卷摘要、品牌與門市、兌換紀錄。 */
 
@@ -105,7 +106,7 @@ test("兌換紀錄：空的時候說明下一步；有紀錄時可以依票券�
 
   const survey = "campaign-cloudbean-survey";
   expect((await request.post(`/api/admin/campaigns/${survey}/actions`, { data: { actor: "E2E", action: "approve-and-publish" } })).ok()).toBe(true);
-  expect((await request.post(`/api/member/tasks/${survey}/survey`, { data: { answers: [{ questionIndex: 0, optionId: "interested" }] } })).ok()).toBe(true);
+  expect((await request.post(`/api/member/tasks/${survey}/survey`, { data: { answers: demoAnswers } })).ok()).toBe(true);
   await page.goto("/rewards/redemption-cloudbean-latte");
   await page.getByRole("button", { name: "確認兌換" }).click();
   await expect(page.getByText("兌換成功")).toBeVisible();
@@ -138,6 +139,7 @@ test("390px：不用左右捲動就看得到活動狀態、編輯按鈕與開放
   await page.goto("/admin/catalog");
   await inside(page.getByRole("button", { name: "編輯 雲豆咖啡" }));
   await page.goto(`/admin/campaigns/${autumn}`);
+  await page.getByRole("button", { name: /^問卷原文/ }).click();
   const row = page.getByTestId("survey-responses").getByTestId("survey-response-4");
   await inside(row.getByRole("cell").last());
 });

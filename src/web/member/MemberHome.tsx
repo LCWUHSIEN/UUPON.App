@@ -6,7 +6,7 @@ import { Alert, Button, ButtonLink, Card, Chips, Empty, Grid, Heading, Loading, 
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
 import { PointsBalance } from "./PointsBalance";
-import { RedemptionInfoCard } from "./RedemptionCatalog";
+import { RedemptionInfoCard } from "./RedemptionCard";
 
 export function MemberHome() {
   const [category, setCategory] = useState("");

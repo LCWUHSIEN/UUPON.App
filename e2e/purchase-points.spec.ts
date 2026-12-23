@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { fact } from "./facts";
 import { evidence } from "./evidence";
 
 const survey = "campaign-cloudbean-survey";
@@ -29,6 +30,7 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
   await expect(page.getByText("點數餘額 0 點")).toBeVisible();
   await page.goto(`/tasks/${survey}`);
   await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByLabel("你對季節新品有什麼建議？").fill("希望口味淡一點");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();
 
@@ -90,7 +92,9 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
   await page.screenshot({ path: evidence("mvp-11/4-ticket-detail.png"), fullPage: true });
 
   await page.goto(`/admin/campaigns/${purchase}`);
-  await expect(page.getByRole("heading", { name: "模擬 POS 消費驗證紀錄" })).toBeVisible();
+  await expect(fact(page, "已完成")).toContainText("1 人");
+  await expect(fact(page, "未通過")).toHaveText("2 次");
+  await page.getByRole("button", { name: /最近 10 筆模擬 POS 消費驗證與發點紀錄/ }).click();
   await expect(page.getByRole("row", { name: /未通過.*交易金額未達最低消費門檻/ })).toHaveCount(1);
   await expect(page.getByRole("row", { name: /未通過.*已領取點數/ })).toHaveCount(1);
   await expect(page.getByRole("cell", { name: "通過", exact: true })).toBeVisible();

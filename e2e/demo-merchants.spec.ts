@@ -21,6 +21,7 @@ test("首頁有其他品牌的精選活動；完成問卷與指定消費累點�
 
   await page.goto("/tasks/campaign-sunnytea-survey");
   await page.getByLabel("你想喝到冬季限定的桂圓紅棗茶嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByLabel("你對甜度、溫度或配料有什麼建議？").fill("希望口味淡一點");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 30 點" })).toBeVisible();
 

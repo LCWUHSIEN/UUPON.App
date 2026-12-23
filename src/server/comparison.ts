@@ -152,7 +152,8 @@ async function prepareMember(app: App, setup: MemberSetup) {
     await expectOk(app, "POST", `/api/admin/campaigns/${campaign}/actions`, { actor: "搜尋比較", action });
   }
   const task = await expectOk(app, "GET", `/api/member/tasks/${campaign}`);
-  const answers = task.questions.map((q: { index: number }) => ({ questionIndex: q.index, optionId: "interested" }));
+  const answers = task.questions.map((q: { index: number; kind: string }) =>
+    q.kind === "text" ? { questionIndex: q.index, text: "示範回覆" } : { questionIndex: q.index, optionId: "interested" });
   await expectOk(app, "POST", `/api/member/tasks/${campaign}/survey`, { answers });
   if (setup === "points-80") {
     const purchase = "campaign-cloudbean-purchase";

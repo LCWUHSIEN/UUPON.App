@@ -139,14 +139,15 @@ export function FitLine({ children, fallback }: { children: ReactNode; fallback:
 }
 
 /** 可以收合的框。收合時仍看得到 summary。 */
-export function Disclosure({ summary, isOpen, onOpenChange, children }: {
+export function Disclosure({ summary, isOpen, onOpenChange, testId, children }: {
   summary: ReactNode;
+  testId?: string;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   children: ReactNode;
 }) {
   return (
-    <AstryxCard padding={4}>
+    <AstryxCard padding={4} data-testid={testId}>
       <Collapsible trigger={summary} isOpen={isOpen} onOpenChange={onOpenChange}>
         <div className="ui-disclosure-content">{children}</div>
       </Collapsible>

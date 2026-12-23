@@ -1,5 +1,6 @@
 import type { WeeklyHours } from "../shared/hours";
-import { searchIntentSchema, type aiSearchQuerySchema, type searchQuerySchema } from "../shared/schemas";
+import { NEARBY_RADIUS_KM, nearestOffers, type NearbyResponse } from "../shared/nearby";
+import { searchIntentSchema, type aiSearchQuerySchema, type nearbySchema, type searchQuerySchema } from "../shared/schemas";
 import type { z } from "zod";
 import {
   intentHasCriteria,
@@ -26,14 +27,21 @@ interface StoreRow {
   hours: string;
 }
 
-export type SearchQuery = z.infer<typeof searchQuerySchema>;
-export type AiSearchQuery = z.infer<typeof aiSearchQuerySchema>;
+/** 測試位置的編號，或會員手機的座標 */
+type Location = z.infer<typeof nearbySchema>["location"];
+export type SearchQuery = Omit<z.infer<typeof searchQuerySchema>, "location"> & { location: Location };
+export type AiSearchQuery = Omit<z.infer<typeof aiSearchQuerySchema>, "location"> & { location: Location };
+
+function resolveLocation(location: Location) {
+  if (typeof location === "object") return { id: "me", name: "我的位置", ...location };
+  return testLocations.find((l) => l.id === location) ?? testLocations[0];
+}
 
 /** 會員的關鍵字折抵搜尋：收集目前可兌換的優惠、會員持有的票券與點數，交給共用規則判定。 */
 /** category：AI 搜尋的結構化類別條件；關鍵字搜尋不使用 */
 export function memberSearch(db: Db, memberId: string, query: SearchQuery, category: string | null = null) {
   return db.transaction(() => {
-    const location = testLocations.find((l) => l.id === query.location) ?? testLocations[0];
+    const location = resolveLocation(query.location);
     const stores = new Map(
       (db.prepare("SELECT id, brand_id AS brandId, name, address, lat, lng, hours FROM stores").all() as StoreRow[])
         .map((r): [string, SearchStore] => [r.id, { ...r, hours: JSON.parse(r.hours) as WeeklyHours }]),
@@ -96,4 +104,25 @@ export async function memberAiSearch(
   const search = memberSearch(db, memberId, { ...where, q: intent.keywords.join(" ") }, intent.category);
   // 沒有認得任何條件時，不把範圍內的全部優惠當成答案
   return { ...search, ai, results: understood ? search.results : [] };
+}
+
+/** 附近可兌換：同一套搜尋規則，整理成每個商品一筆。商城已經沒有的項目不列出，持有的票券在「我的票券」。 */
+export async function memberNearby(
+  db: Db, memberId: string, provider: SearchIntentProvider, { location, mode, text }: z.infer<typeof nearbySchema>,
+): Promise<NearbyResponse> {
+  const where = { location, radius: NEARBY_RADIUS_KM };
+  const search = mode === "ai"
+    ? await memberAiSearch(db, memberId, provider, { ...where, question: text })
+    : { ...memberSearch(db, memberId, { ...where, q: text }), ai: null };
+  const items = new Map(redemptionItems(db, undefined).map((item) => [item.id, item]));
+  return {
+    location: search.location,
+    radiusKm: search.radiusKm,
+    balance: search.balance,
+    ai: search.ai,
+    offers: nearestOffers(search.results).flatMap(({ itemId, store, pointsShort, ticketId }) => {
+      const item = items.get(itemId);
+      return item ? [{ item, store, pointsShort, ticketId }] : [];
+    }),
+  };
 }

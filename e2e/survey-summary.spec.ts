@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { evidence } from "./evidence";
 import { fact } from "./facts";
 
@@ -10,6 +10,20 @@ function resetDemoDatabase() {
   execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
     env: { ...process.env, UUPON_DB: "data/e2e.db" },
   });
+}
+
+/** 逐頁讀完 18 則原文；每頁都不能出現電話或會員編號 */
+async function readAllOriginals(page: Page): Promise<string> {
+  const originals = page.getByTestId("survey-responses");
+  await expect(originals.getByTestId(/^survey-response-/)).toHaveCount(10);
+  const first = await originals.innerText();
+  await originals.getByRole("button", { name: "下一頁" }).click();
+  await expect(originals.getByTestId(/^survey-response-/)).toHaveCount(8);
+  await expect(originals.getByTestId("survey-response-18")).toBeVisible();
+  await expect(originals.getByRole("button", { name: "下一頁" })).toBeDisabled();
+  const text = first + await originals.innerText();
+  expect(text).not.toMatch(/0912|demo-survey-member/);
+  return text;
 }
 
 test.beforeEach(resetDemoDatabase);
@@ -31,10 +45,8 @@ test("點鑽人員查看已結束問卷的摘要，並從重點開啟相關原�
   await page.screenshot({ path: evidence("mvp-09/1-summary-with-originals.png"), fullPage: true });
 
   const originals = page.getByTestId("survey-responses");
-  await expect(originals.getByTestId(/^survey-response-/)).toHaveCount(18);
-  await expect(originals).toContainText("有新品可以打 [已遮蔽] 通知我。");
-  await expect(originals).not.toContainText("0912");
-  await expect(originals).not.toContainText("demo-survey-member");
+  await page.getByRole("button", { name: "問卷原文（去識別化，共 18 則）" }).click();
+  expect(await readAllOriginals(page)).toContain("有新品可以打 [已遮蔽] 通知我。");
 });
 
 test("摘要失敗時提示，點鑽人員仍能查看全部問卷原文", async ({ page, request }) => {
@@ -42,9 +54,10 @@ test("摘要失敗時提示，點鑽人員仍能查看全部問卷原文", async
   await page.goto(`/admin/campaigns/${autumn}`);
   await expect(page.getByTestId("survey-summary")).toContainText("摘要暫時無法產生，請直接查看下方的問卷原文。");
   await expect(page.getByTestId("survey-summary").locator("[data-testid^=summary-point-]")).toHaveCount(0);
-  await expect(page.getByTestId("survey-responses").getByTestId(/^survey-response-/)).toHaveCount(18);
-  await expect(page.getByTestId("survey-responses")).toContainText("楓糖拿鐵太甜了，希望可以選半糖。");
+  // 摘要失敗時原文直接展開
+  await expect(page.getByTestId("survey-response-1")).toBeVisible();
   await page.screenshot({ path: evidence("mvp-09/2-summary-failed-originals.png"), fullPage: true });
+  expect(await readAllOriginals(page)).toContain("楓糖拿鐵太甜了，希望可以選半糖。");
 });
 
 test("會員填寫開放式題目，點鑽人員在同一活動看到去識別化的原文", async ({ page, request }) => {
@@ -71,6 +84,7 @@ test("會員填寫開放式題目，點鑽人員在同一活動看到去識別�
   await expect(page.getByRole("status").filter({ hasText: "已取得 30 點" })).toBeVisible();
 
   await page.goto(`/admin/campaigns/${id}`);
+  await page.getByRole("button", { name: /^問卷原文/ }).click();
   const response = page.getByTestId("survey-response-1");
   await expect(response).toContainText("希望有無糖的熱可可，聯絡我 [已遮蔽]");
   await expect(page.getByTestId("survey-responses")).not.toContainText("demo-member");

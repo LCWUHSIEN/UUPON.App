@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { demoAnswers } from "./facts";
 import { evidence } from "./evidence";
 
 function resetDemoDatabase() {
@@ -19,7 +20,7 @@ async function earnAndRedeem(request: APIRequestContext) {
     })).ok()).toBe(true);
   }
   expect((await request.post(`/api/member/tasks/${id}/survey`, {
-    data: { answers: [{ questionIndex: 0, optionId: "interested" }] },
+    data: { answers: demoAnswers },
   })).ok()).toBe(true);
   const redeemed = await request.post("/api/member/redemptions", {
     data: { itemId: "redemption-cloudbean-latte", requestId: crypto.randomUUID(), expectedPoints: 40 },

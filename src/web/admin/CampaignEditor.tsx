@@ -42,7 +42,7 @@ import {
 import { useLoad } from "../useLoad";
 import { useOperator } from "./operator";
 import { SurveySummary } from "./SurveySummary";
-import { TaskRecords } from "./TaskRecords";
+import { Participation } from "./Participation";
 
 const emptyDraft: CampaignDraft = {
   name: "", brandId: null, storeIds: [], templateId: null, templateFields: {}, copy: "",
@@ -477,11 +477,11 @@ export function CampaignEditor() {
           </Table>
         </Card>
       )}
-      {/* 問卷摘要、驗證與發點紀錄要等會員參與後才有內容，草稿和待審核時不顯示 */}
+      {/* 問卷摘要與參與概況要等會員參與後才有內容，草稿和待審核時不顯示 */}
       {showParticipation && savedTemplate?.survey && (
         <SurveySummary key={`survey-${detail.campaign.id}`} campaignId={detail.campaign.id} />
       )}
-      {showParticipation && <TaskRecords key={detail.campaign.id} campaignId={detail.campaign.id}
+      {showParticipation && <Participation key={detail.campaign.id} campaignId={detail.campaign.id}
         isPurchase={Boolean(savedTemplate?.purchase)} />}
     </Stack>
   );

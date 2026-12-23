@@ -1,6 +1,6 @@
 import { surveySummarySchema } from "../shared/schemas";
 import {
-  acceptSummary, maskPersonalData, tallyChoices,
+  acceptSummary, EVIDENCE_PER_POINT, maskPersonalData, RESPONSE_PAGE_SIZE, tallyChoices,
   type SurveyResponses, type SurveyResponseView, type SurveySummary,
 } from "../shared/survey-summary";
 import { getTaskTemplate } from "../shared/templates";
@@ -22,27 +22,41 @@ function surveyCampaign(db: Db, campaignId: string) {
  * 只投影回覆編號、題目與答案，不帶會員、驗證編號與時間；答案再遮蔽像電話、Email 的內容。
  * 依回覆編號（隨機的 UUID）排序，不依驗證順序：否則「回覆 #3」就是任務驗證紀錄裡第 3 筆通過的會員。
  */
-function responseViews(db: Db, campaignId: string): SurveyResponseView[] {
+function responseViews(db: Db, campaignId: string, page?: number): SurveyResponseView[] {
+  const offset = page ? (page - 1) * RESPONSE_PAGE_SIZE : 0;
   const rows = db.prepare(
     `SELECT r.id, r.questions, r.answers FROM survey_responses r
      JOIN task_verifications v ON v.response_id = r.id AND v.result = 'passed'
-     WHERE r.campaign_id = ? ORDER BY r.id`,
-  ).all(campaignId) as { id: string; questions: string; answers: string }[];
+     WHERE r.campaign_id = ? ORDER BY r.id LIMIT ? OFFSET ?`,
+  ).all(campaignId, page ? RESPONSE_PAGE_SIZE : -1, offset) as { id: string; questions: string; answers: string }[];
   return rows.map((row, i) => {
     const questions = JSON.parse(row.questions) as string[];
     const answers = JSON.parse(row.answers) as string[];
     return {
       id: row.id,
-      number: i + 1,
+      number: offset + i + 1,
       answers: questions.map((question, q) => ({ question, answer: maskPersonalData(answers[q] ?? "") })),
     };
   });
 }
 
-export function surveyResponses(db: Db, campaignId: string): SurveyResponses {
+/** 各活動通過驗證的問卷回覆數 */
+export function surveyResponseCounts(db: Db): Map<string, number> {
+  const rows = db.prepare(
+    `SELECT campaign_id AS id, COUNT(*) AS n FROM task_verifications
+     WHERE result = 'passed' AND response_id IS NOT NULL GROUP BY campaign_id`,
+  ).all() as { id: string; n: number }[];
+  return new Map(rows.map(({ id, n }) => [id, n]));
+}
+
+export function surveyResponses(db: Db, campaignId: string, page?: number): SurveyResponses {
   return db.transaction(() => {
     const { campaign } = surveyCampaign(db, campaignId);
-    return { campaignName: campaign.name, responses: responseViews(db, campaignId) };
+    const total = db.prepare(
+      `SELECT COUNT(*) FROM survey_responses r
+       JOIN task_verifications v ON v.response_id = r.id AND v.result = 'passed' WHERE r.campaign_id = ?`,
+    ).pluck().get(campaignId) as number;
+    return { campaignName: campaign.name, total, pageSize: RESPONSE_PAGE_SIZE, responses: responseViews(db, campaignId, page) };
   })();
 }
 
@@ -72,7 +86,9 @@ export async function summarizeSurvey(db: Db, campaignId: string, provider: Surv
   const parsed = surveySummarySchema.safeParse(output);
   const points = parsed.success ? acceptSummary(parsed.data, responses.map((r) => r.id)) : null;
   if (!points) aiUnavailable();
+  const cited = new Set(points.flatMap(({ responseIds }) => responseIds.slice(0, EVIDENCE_PER_POINT)));
   return {
+    evidence: responses.filter(({ id }) => cited.has(id)),
     ai: { provider: provider.name, simulated: provider.simulated },
     responseCount: responses.length,
     choices: tallyChoices(questions, responses.map((r) => r.answers.map((a) => a.answer))),

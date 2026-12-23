@@ -4,7 +4,9 @@ import {
   surveyEligibility,
   taskGrantEligibility,
   type PurchaseTaskDetail,
+  RECENT_RECORDS,
   taskDecisionLabels,
+  type CampaignParticipation,
   type CampaignTaskRecords,
   type SurveyCompletion,
   type TaskDetail,
@@ -109,5 +111,28 @@ export function campaignTaskRecords(db: Db, campaignId: string): CampaignTaskRec
        FROM task_verifications WHERE campaign_id = ? ORDER BY id`,
     ).all(campaignId) as VerificationRecord[];
     return { verifications, grants: campaignGrants(db, campaignId) };
+  })();
+}
+
+/** 參與概況：總數由資料庫計算，不載入全部紀錄 */
+export function campaignParticipation(db: Db, campaignId: string): CampaignParticipation {
+  return db.transaction(() => {
+    const { quota, budget } = findCampaign(db, campaignId);
+    const passed = db.prepare("SELECT COUNT(*) FROM task_verifications WHERE campaign_id = ? AND result = 'passed'")
+      .pluck().get(campaignId) as number;
+    const issuedPoints = db.prepare(
+      `SELECT COALESCE(SUM(delta), 0) FROM point_transactions WHERE campaign_id = ? AND source_kind = '${TASK_GRANT_SOURCE}'`,
+    ).pluck().get(campaignId) as number;
+    const rejections = db.prepare(
+      `SELECT reason, COUNT(*) AS count FROM task_verifications WHERE campaign_id = ? AND result = 'rejected'
+       GROUP BY reason ORDER BY count DESC, reason`,
+    ).all(campaignId) as CampaignParticipation["rejections"];
+    const recent = db.prepare(
+      `SELECT v.id, v.member_id AS memberId, v.result, v.reason, v.at, p.delta AS points
+       FROM task_verifications v
+       LEFT JOIN point_transactions p ON p.verification_id = v.id AND p.source_kind = '${TASK_GRANT_SOURCE}'
+       WHERE v.campaign_id = ? ORDER BY v.id DESC LIMIT ?`,
+    ).all(campaignId, RECENT_RECORDS) as CampaignParticipation["recent"];
+    return { quota, budget, passed, issuedPoints, rejections, recent };
   })();
 }

@@ -21,6 +21,8 @@ export interface ChoiceTally {
 
 export interface SurveyResponses {
   campaignName: string;
+  total: number;
+  pageSize: number;
   responses: SurveyResponseView[];
 }
 
@@ -29,7 +31,12 @@ export interface SurveySummary {
   responseCount: number;
   choices: ChoiceTally[];
   points: SummaryPoint[];
+  /** 重點引用的原文，每個重點最多 EVIDENCE_PER_POINT 則 */
+  evidence: SurveyResponseView[];
 }
+
+export const RESPONSE_PAGE_SIZE = 10;
+export const EVIDENCE_PER_POINT = 10;
 
 export const MASKED = "[已遮蔽]";
 const email = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;

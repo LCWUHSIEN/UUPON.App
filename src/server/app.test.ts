@@ -303,6 +303,8 @@ describe("審查後補充", () => {
   });
 });
 
+/** 示範問卷有一題選擇題、一題開放式題目 */
+const demoAnswers = { answers: [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "希望口味淡一點" }] };
 const validAnswers = { answers: [{ questionIndex: 0, optionId: "interested" }] };
 const taskPath = (id: string) => `/api/member/tasks/${id}`;
 const surveyPath = (id: string) => `${taskPath(id)}/survey`;
@@ -389,17 +391,16 @@ describe("品牌問卷、任務驗證及點數", () => {
       expect((await act(id, "submit")).status).toBe(200);
       expect((await act(id, "approve-and-publish")).status).toBe(200);
     }
-    expect(await call("GET", taskPath(id))).toMatchObject({
-      status: 200,
-      body: { questions: [{ index: 0, text: question, options: [
+    const task = await call("GET", taskPath(id));
+    expect(task.status).toBe(200);
+    expect(task.body.questions[0]).toMatchObject({ index: 0, text: question, options: [
         { value: "interested", label: "我會想試試看" },
         { value: "unsure", label: "我想再了解" },
         { value: "not-interested", label: "目前沒有興趣" },
-      ] }] },
-    });
-    expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
+    ] });
+    expect((await call("POST", surveyPath(id), task.body.questions.length > 1 ? demoAnswers : validAnswers)).status).toBe(201);
     expect(db.prepare("SELECT answers FROM survey_responses WHERE campaign_id = ?").pluck().get(id))
-      .toBe(JSON.stringify(["我會想試試看"]));
+      .toBe(JSON.stringify(task.body.questions.length > 1 ? ["我會想試試看", "希望口味淡一點"] : ["我會想試試看"]));
   });
 
   it.each([
@@ -1510,7 +1511,8 @@ describe("任務推薦（#8）", () => {
   it("已經領過點數的任務不會出現在推薦中", async () => {
     await publishCoffeeTasks();
     const task = (await call("GET", `/api/member/tasks/${coffeeSurvey}`)).body;
-    const answers = task.questions.map((q: { index: number }) => ({ questionIndex: q.index, optionId: "interested" }));
+    const answers = task.questions.map((q: { index: number; kind: string }) =>
+    q.kind === "text" ? { questionIndex: q.index, text: "希望口味淡一點" } : { questionIndex: q.index, optionId: "interested" });
     expect((await call("POST", `/api/member/tasks/${coffeeSurvey}/survey`, { answers })).status).toBe(201);
     expect(await order()).not.toContain(coffeeSurvey);
   });
@@ -1652,6 +1654,105 @@ describe("問卷摘要與原文回查（#9）", () => {
     expect((await responses("campaign-cloudbean-purchase")).status).toBe(404);
     expect((await summary("campaign-cloudbean-purchase")).status).toBe(404);
     expect((await responses("campaign-missing")).status).toBe(404);
+  });
+});
+
+describe("附近可兌換", () => {
+  const nearby = (body: unknown) => call("POST", "/api/member/nearby", body);
+  const ids = (res: { body: { offers: { item: { id: string } }[] } }) => res.body.offers.map((o) => o.item.id);
+
+  it("不必輸入就列出測試位置附近的商品：每個商品一筆，點數足夠的在前", async () => {
+    credit(50);
+    const res = await nearby({ location: "xinyi" });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ location: { id: "xinyi" }, radiusKm: 10, balance: 50 });
+    expect(ids(res)).toHaveLength(5);
+    expect(ids(res).slice(0, 2)).toEqual([latte, "redemption-sunnytea-milktea"]);
+    expect(res.body.offers[0]).toMatchObject({ store: { name: "雲豆咖啡 信義店", openNow: true }, pointsShort: 0, ticketId: null, item: { pointCost: 40 } });
+    expect(res.body.offers[2].pointsShort).toBeGreaterThan(0);
+  });
+
+  it("可以用會員的位置計算距離；回應不帶座標，也不寫進資料庫", async () => {
+    const res = await nearby({ location: { lat: 25.034, lng: 121.543 } });
+    expect(res.body.location).toEqual({ id: "me", name: "我的位置" });
+    expect(res.body.offers.find((o: { item: { id: string } }) => o.item.id === latte).store.name).toBe("雲豆咖啡 大安店");
+    expect(JSON.stringify(res.body)).not.toContain("25.034");
+    const far = await nearby({ location: { lat: 22.627, lng: 120.301 } });
+    expect(far.body.offers).toEqual([]);
+  });
+
+  it("位置或問句不合規時回 422", async () => {
+    for (const body of [{ location: "nowhere" }, { location: { lat: 200, lng: 0 } }, { location: { lat: 25 } }, { location: "xinyi", mode: "ai", text: " " }]) {
+      expect((await nearby(body)).status, JSON.stringify(body)).toBe(422);
+    }
+  });
+
+  it("AI 搜尋與關鍵字搜尋共用同一份清單規則；AI 失敗時回 503，關鍵字仍可用", async () => {
+    const ai = await nearby({ location: "xinyi", mode: "ai", text: "附近哪裡可以用點數折抵咖啡？" });
+    expect(ai.body.ai).toMatchObject({ simulated: true, understood: true });
+    expect(ids(ai).sort()).toEqual([beans, latte].sort());
+    await call("PUT", "/api/settings/ai-failure", { enabled: true });
+    expect((await nearby({ location: "xinyi", mode: "ai", text: "咖啡" })).status).toBe(503);
+    expect(ids(await nearby({ location: "xinyi", mode: "keyword", text: "拿鐵" }))).toEqual([latte]);
+  });
+
+  it("兌換後改為可查看票券", async () => {
+    credit(40);
+    const { ticketId } = (await redeem({ itemId: latte, expectedPoints: 40 })).body;
+    const offer = (await nearby({ location: "xinyi" })).body.offers.find((o: { item: { id: string } }) => o.item.id === latte);
+    expect(offer).toMatchObject({ ticketId, pointsShort: 0 });
+  });
+});
+
+describe("參與概況與問卷回覆數", () => {
+  const autumn = "campaign-cloudbean-autumn-survey";
+  const participation = (id: string) => call("GET", `/api/admin/campaigns/${id}/participation`);
+
+  it("概況只回總數與最近 10 筆，新的在前", async () => {
+    const { status, body } = await participation(autumn);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ passed: 18, issuedPoints: 360, quota: 100, budget: 2000, rejections: [] });
+    expect(body.recent).toHaveLength(10);
+    expect(body.recent[0]).toMatchObject({ memberId: "demo-survey-member-18", result: "passed", points: 20 });
+    expect(body.recent[9].memberId).toBe("demo-survey-member-09");
+  });
+
+  it("未通過依原因計數，紀錄不帶問卷答案", async () => {
+    const id = await publishedSurvey();
+    expect((await call("POST", surveyPath(id), { answers: [{ questionIndex: 0, optionId: "nope" }] })).status).toBe(422);
+    expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
+    const { body } = await participation(id);
+    expect(body).toMatchObject({ passed: 1, issuedPoints: 50, rejections: [{ reason: "invalid-answers", count: 1 }] });
+    expect(body.recent.map((r: { result: string; points: number | null }) => [r.result, r.points])).toEqual([["passed", 50], ["rejected", null]]);
+    expect(JSON.stringify(body)).not.toMatch(/我會想試試看|response/);
+    expect((await participation("campaign-missing")).status).toBe(404);
+  });
+
+  it("活動清單標明品牌問卷的回覆數；其他任務是 null", async () => {
+    const { campaigns } = (await call("GET", "/api/admin/campaigns")).body;
+    const count = (id: string) => campaigns.find((c: { id: string }) => c.id === id).responseCount;
+    expect(count(autumn)).toBe(18);
+    expect(count("campaign-dailypick-survey")).toBe(0);
+    expect(count("campaign-cloudbean-purchase")).toBeNull();
+  });
+
+  it("問卷原文可以分頁，編號接續；摘要附上每個重點最多 10 則原文", async () => {
+    const page = (n: number) => call("GET", `/api/admin/campaigns/${autumn}/survey-responses?page=${n}`);
+    const [first, second] = [(await page(1)).body, (await page(2)).body];
+    expect(first).toMatchObject({ total: 18, pageSize: 10 });
+    expect(first.responses).toHaveLength(10);
+    expect(second.responses.map((r: { number: number }) => r.number)).toEqual([11, 12, 13, 14, 15, 16, 17, 18]);
+    expect((await page(0)).status).toBe(422);
+    const summary = (await call("GET", `/api/admin/campaigns/${autumn}/survey-summary`)).body;
+    const known = new Set(summary.evidence.map((r: { id: string }) => r.id));
+    for (const p of summary.points) for (const id of p.responseIds.slice(0, 10)) expect(known.has(id)).toBe(true);
+  });
+
+  it("會員看得到的首頁精選問卷與雲豆咖啡新品都有一題開放式題目", async () => {
+    for (const id of ["campaign-dailypick-survey", "campaign-haoshi-survey", "campaign-sunnytea-survey", "campaign-cloudbean-survey"]) {
+      const { campaign } = (await call("GET", `/api/admin/campaigns/${id}`)).body;
+      expect(campaign.templateFields.openQuestions, id).toHaveLength(1);
+    }
   });
 });
 
@@ -2072,7 +2173,7 @@ describe("已完成的任務", () => {
 
   it("依完成順序倒序列出，附完成時間與取得的點數；任務結束後仍留在清單", async () => {
     expect((await call("POST", `${taskPath("campaign-haoshi-purchase")}/purchase`, { transactionId: "demo-pos-haoshi" })).status).toBe(201);
-    expect((await call("POST", surveyPath("campaign-sunnytea-survey"), validAnswers)).status).toBe(201);
+    expect((await call("POST", surveyPath("campaign-sunnytea-survey"), demoAnswers)).status).toBe(201);
     const tasks = await completed();
     expect(tasks.map((t) => t.id)).toEqual(["campaign-sunnytea-survey", "campaign-haoshi-purchase"]);
     expect(tasks[0]).toMatchObject({ name: "晴茶飲冬季新口味", pointsEarned: 30 });
