@@ -7,7 +7,7 @@ const coffeeSurvey = "campaign-cloudbean-survey";
 const coffeePurchase = "campaign-cloudbean-purchase";
 
 function resetDemoDatabase() {
-  // 專案只用一個 worker，這個資料庫只給 E2E 使用；重建時也會清掉興趣並關閉「模擬 AI 失敗」。
+  // 專案只用一個 worker，這個資料庫只給 E2E 使用；重建時也會清掉興趣與使用紀錄。
   execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
     env: { ...process.env, UUPON_DB: "data/e2e.db" },
   });
@@ -34,7 +34,7 @@ const watchedOrder = async (page: Page) =>
 test("選擇咖啡興趣後，合格的咖啡任務排在烘焙任務前面，並可查看資格、條件與獎勵", async ({ page, request }) => {
   await publishCoffeeTasks(request);
   await page.goto("/surveys");
-  await expect(page.getByText("目前為模擬 AI（規則對照），只驗證操作流程")).toBeVisible();
+  await expect(page.getByText("選擇興趣，或完成任務、兌換商品後，會依你的習慣推薦。")).toBeVisible();
   await expect(page.getByTestId(`recommendation-${bakery}`)).toBeVisible();
   expect(await watchedOrder(page)).toEqual([bakery, coffeeSurvey]);
   await page.screenshot({ path: evidence("mvp-08/1-before-interests.png"), fullPage: true });
@@ -55,6 +55,7 @@ test("選擇咖啡興趣後，合格的咖啡任務排在烘焙任務前面，�
   expect(await recommendedOrder(page)).toEqual([coffeePurchase]);
 
   const purchase = page.getByTestId(`recommendation-${coffeePurchase}`);
+  await expect(purchase).toContainText("符合你的興趣「咖啡」");
   await expect(purchase).toContainText("資格：可參與");
   await expect(purchase).toContainText("條件：在適用門市消費滿 NT$150");
   await expect(purchase).toContainText("+30 點");
@@ -65,18 +66,29 @@ test("選擇咖啡興趣後，合格的咖啡任務排在烘焙任務前面，�
   await expect(page.getByRole("heading", { level: 1, name: "雲豆咖啡門市消費" })).toBeVisible();
 });
 
+test("沒選興趣時，完成餐飲問卷後，活動推薦改成餐飲任務並寫出原因", async ({ page, request }) => {
+  await page.goto("/tasks");
+  await expect(page.getByTestId(/^recommendation-/)).toHaveCount(4);
+  const answers = [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "想吃咖哩" }];
+  expect((await request.post("/api/member/tasks/campaign-haoshi-survey/survey", { data: { answers } })).status()).toBe(201);
+  await page.reload();
+  await expect(page.getByTestId(/^recommendation-/)).toHaveCount(1);
+  await expect(page.getByTestId("recommendation-campaign-haoshi-purchase")).toContainText("你最近有 1 次「餐飲」的紀錄");
+  await expect(page.getByTestId("campaign-campaign-dailypick-purchase")).toBeVisible();
+});
+
 test("選的類別沒有可參與的任務時，推薦列出全部任務並說明", async ({ page, request }) => {
   // 雲豆咖啡的活動都還是草稿，咖啡類別沒有任務
   const { categories } = await (await request.get("/api/member/interests")).json();
   const coffee = categories.find((c: { name: string }) => c.name === "咖啡").id;
   expect((await request.put("/api/member/interests", { data: { categoryIds: [coffee] } })).ok()).toBe(true);
   await page.goto("/surveys");
-  await expect(page.getByText("目前沒有符合興趣的任務，以下是所有可以參與的任務。")).toBeVisible();
+  await expect(page.getByText("目前沒有符合興趣或習慣的任務，以下是所有可以參與的任務。")).toBeVisible();
   await expect(page.getByTestId(/^recommendation-/)).toHaveCount(4);
 });
 
-test("推薦失敗時提示，活動與 U 問卷仍可瀏覽完整的一般任務清單", async ({ page, request }) => {
-  expect((await request.put("/api/settings/ai-failure", { data: { enabled: true } })).ok()).toBe(true);
+test("推薦失敗時提示，活動與 U 問卷仍可瀏覽完整的一般任務清單", async ({ page }) => {
+  await page.route("**/api/member/recommendations", (route) => route.abort());
   await page.goto("/surveys");
   await expect(page.getByText("推薦暫時無法提供，以下為一般任務清單。")).toBeVisible();
   await expect(page.getByTestId(/^recommendation-/)).toHaveCount(0);

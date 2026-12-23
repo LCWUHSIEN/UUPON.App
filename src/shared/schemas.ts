@@ -2,6 +2,7 @@ import { z } from "zod";
 import { placements } from "./campaign";
 import { detectImageType, MAX_IMAGE_BYTES } from "./images";
 import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, radiusOptions, testLocations, type TestLocationId } from "./search";
+import { opinionKinds } from "./survey-summary";
 import { MAX_SURVEY_QUESTIONS } from "./templates";
 
 export const surveySubmissionSchema = z.strictObject({
@@ -129,13 +130,11 @@ export const interestsSchema = z.object({
   categoryIds: z.array(z.string().min(1)).max(10, "最多選 10 個興趣"),
 });
 
-/** AI 輸出的任務排序：任務編號的清單；不符合這個格式就視為 AI 失敗 */
-export const taskRankingSchema = z.array(z.string().min(1)).max(100);
-
 /** AI 輸出的問卷摘要；不符合這個格式就視為 AI 失敗。引用的回覆另由 acceptSummary 檢查 */
 export const surveySummarySchema = z.strictObject({
   points: z.array(z.strictObject({
     title: z.string().trim().min(1).max(60),
+    kind: z.enum(opinionKinds),
     responseIds: z.array(z.string().min(1)).max(200),
   })).max(10),
 });

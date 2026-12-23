@@ -48,7 +48,7 @@ API 在 `http://localhost:8787/api`，開發時由 Vite 轉送 `/api/`。所有�
 
 ### 接上真實 AI（Gemini，選用）
 
-預設四項 AI 功能都用模擬 AI，不需要金鑰。要改接 Gemini API 免費方案（[ADR 0008](docs/adr/0008-gemini-free-tier-behind-env-switch.md)），在專案根目錄建立 `.env`（不進版控），四個變數都要填，伺服器啟動時會自動讀取：
+預設三項 AI 功能（AI 搜尋、問卷摘要、活動草稿）都用模擬 AI，不需要金鑰。要改接 Gemini API 免費方案（[ADR 0008](docs/adr/0008-gemini-free-tier-behind-env-switch.md)），在專案根目錄建立 `.env`（不進版控），四個變數都要填，伺服器啟動時會自動讀取：
 
 ```bash
 UUPON_AI=gemini

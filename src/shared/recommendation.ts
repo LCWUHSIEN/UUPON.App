@@ -1,14 +1,43 @@
+/** 使用習慣只看最近這麼多筆紀錄，會員的喜好改變後推薦會跟著改變 */
+export const HABIT_WINDOW = 20;
+
+/** 一筆使用紀錄（完成任務、兌換或核銷）的品牌與類別 */
+export interface HabitRecord {
+  brandId: string;
+  categoryId: string;
+}
+
+interface Candidate {
+  id: string;
+  startDate: string;
+  brand: { id: string; categoryId: string; category: string };
+}
+
 /**
- * 任務推薦：可參與與否由平台規則判定，AI 只負責排序候選任務（AGENTS.md R11）。
- * 回傳依 AI 順序排好的候選任務；AI 漏掉的依原順序補在後面。
- * AI 給了候選以外的任務或重複列出時回傳 null，呼叫端視為 AI 失敗。
+ * 任務推薦的排序規則（ADR 0016）。依序比較：
+ * 1. 符合會員選的興趣 2. 最近紀錄中同類別的次數 3. 同品牌的次數 4. 原始順序。
+ * 會員明確選的興趣優先於推測出來的習慣。records 由新到舊。reasons 是排在前面的原因，空的表示沒有特別理由。
  */
-export function orderByRanking<T extends { id: string }>(candidates: T[], rankedIds: string[]): T[] | null {
-  const byId = new Map(candidates.map((c) => [c.id, c]));
-  if (new Set(rankedIds).size !== rankedIds.length || rankedIds.some((id) => !byId.has(id))) return null;
-  const ranked = rankedIds.map((id) => byId.get(id)!);
-  const rest = candidates.filter((c) => !rankedIds.includes(c.id));
-  return [...ranked, ...rest];
+export function rankTasks<T extends Candidate>(tasks: T[], interestIds: string[], records: HabitRecord[]): (T & { matched: boolean; reasons: string[] })[] {
+  const recent = records.slice(0, HABIT_WINDOW);
+  return tasks
+    .map((task) => {
+      const { id: brandId, categoryId, category } = task.brand;
+      const matched = interestIds.includes(categoryId);
+      const inCategory = recent.filter((r) => r.categoryId === categoryId).length;
+      const inBrand = recent.filter((r) => r.brandId === brandId).length;
+      const reasons = [
+        ...(matched ? [`符合你的興趣「${category}」`] : []),
+        ...(inCategory > 0 ? [`你最近有 ${inCategory} 次「${category}」的紀錄`] : []),
+      ];
+      return { inCategory, inBrand, ranked: { ...task, matched, reasons } };
+    })
+    .sort((a, b) =>
+      Number(b.ranked.matched) - Number(a.ranked.matched)
+      || b.inCategory - a.inCategory
+      || b.inBrand - a.inBrand
+      || compareCandidates(a.ranked, b.ranked))
+    .map(({ ranked }) => ranked);
 }
 
 /**
@@ -18,11 +47,6 @@ export function orderByRanking<T extends { id: string }>(candidates: T[], ranked
 export function compareCandidates(a: { id: string; startDate: string }, b: { id: string; startDate: string }): number {
   if (a.startDate !== b.startDate) return a.startDate < b.startDate ? -1 : 1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
-
-/** 任務所屬品牌的類別在會員的興趣裡，才算符合興趣（以類別編號比對） */
-export function matchesInterests(categoryId: string, interestIds: string[]): boolean {
-  return interestIds.includes(categoryId);
 }
 
 /** 推薦給會員的任務：都是依平台規則判定可以參與的任務 */
@@ -37,6 +61,8 @@ export interface RecommendedTask {
   isSurvey: boolean;
   /** 完成條件的簡述 */
   requirement: string;
-  /** 是否符合會員的興趣 */
+  /** 是否符合會員選的興趣 */
   matched: boolean;
+  /** 推薦原因，給會員看；空的表示沒有符合興趣或習慣 */
+  reasons: string[];
 }
