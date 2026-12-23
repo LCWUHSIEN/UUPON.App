@@ -1,3 +1,4 @@
+import { bodyLimit } from "hono/body-limit";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { placements } from "../shared/campaign";
@@ -9,6 +10,7 @@ import {
   campaignBriefSchema,
   campaignDraftSchema,
   displayTimeSchema,
+  imageUploadSchema,
   productSchema,
   purchaseSubmissionSchema,
   aiFailureSchema,
@@ -35,6 +37,8 @@ import {
 import { createCatalog } from "./catalog";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
+import { imageSlots, readImage, replaceImage } from "./images";
+import { MAX_IMAGE_BYTES } from "../shared/images";
 import { DEMO_MEMBER_ID } from "./members";
 import { brandDirectory, brandPage, memberCompletedTasks, memberHome, storePage } from "./member";
 import { memberPoints, pointBalance } from "./points";
@@ -137,6 +141,29 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
       return c.json({ item: catalog.update(kind, c.req.param("id"), data) });
     });
   }
+
+  // 點鑽管理端：上傳與移除圖片，請求內容就是圖片檔
+  for (const target of imageSlots) {
+    const path = `/admin/${target.path}/:id/${target.slot}`;
+    const limit = bodyLimit({ maxSize: MAX_IMAGE_BYTES, onError: () => { throw new HttpError(422, "圖片太大，上限是 1 MB"); } });
+    app.put(path, limit, async (c) => {
+      const bytes = validate(imageUploadSchema, new Uint8Array(await c.req.arrayBuffer()));
+      replaceImage(db, target, c.req.param("id")!, bytes);
+      return c.json({ item: catalog.get(target.kind, c.req.param("id")!) });
+    });
+    app.delete(path, (c) => {
+      replaceImage(db, target, c.req.param("id")!, null);
+      return c.json({ item: catalog.get(target.kind, c.req.param("id")!) });
+    });
+  }
+  app.get("/images/:id", (c) => {
+    const { contentType, data } = readImage(db, c.req.param("id"));
+    return c.body(data, 200, {
+      "content-type": contentType,
+      "x-content-type-options": "nosniff",
+      "cache-control": "public, max-age=31536000, immutable",
+    });
+  });
 
   // 點鑽管理端：活動
   const detail = (id: string) => {

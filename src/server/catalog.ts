@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { HttpError } from "./errors";
 import type { Db } from "./db";
+import { imageUrl } from "./images";
 
 type Kind = "brand" | "product" | "audience" | "store";
 
@@ -9,12 +10,16 @@ interface Spec {
   /** API 欄位 → 資料表欄位 */
   columns: Record<string, string>;
   json?: string[];
+  /** API 欄位 → 圖片編號的資料表欄位。只能用圖片 API 修改 */
+  images?: Record<string, string>;
   order: string;
 }
 
 const specs: Record<Kind, Spec> = {
-  brand: { table: "brands", columns: { name: "name", categoryId: "category_id", description: "description" }, order: "name" },
-  product: { table: "products", columns: { brandId: "brand_id", name: "name", description: "description" }, order: "brand_id, name" },
+  brand: { table: "brands", columns: { name: "name", categoryId: "category_id", description: "description" },
+    images: { logoUrl: "logo_image_id", photoUrl: "photo_image_id" }, order: "name" },
+  product: { table: "products", columns: { brandId: "brand_id", name: "name", description: "description" },
+    images: { photoUrl: "photo_image_id" }, order: "brand_id, name" },
   audience: { table: "audiences", columns: { name: "name", description: "description" }, order: "name" },
   store: {
     table: "stores",
@@ -32,6 +37,7 @@ export function createCatalog(db: Db) {
     for (const [key, col] of Object.entries(spec.columns)) {
       item[key] = spec.json?.includes(key) ? JSON.parse(row[col] as string) : row[col];
     }
+    for (const [key, col] of Object.entries(spec.images ?? {})) item[key] = imageUrl(row[col]);
     return item;
   };
   const values = (kind: Kind, data: Record<string, unknown>) =>
@@ -53,6 +59,7 @@ export function createCatalog(db: Db) {
   };
 
   return {
+    get,
     categories: () => db.prepare("SELECT id, name FROM categories ORDER BY sort_order").all(),
     list: (kind: Kind) =>
       (db.prepare(`SELECT * FROM ${specs[kind].table} ORDER BY ${specs[kind].order}`).all() as Record<string, unknown>[]).map(

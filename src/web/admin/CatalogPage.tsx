@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { defaultDayHours, weekdayDisplayOrder, weekdayLabels, type WeeklyHours } from "../../shared/hours";
-import { api, ApiError, type Audience, type Brand, type Category, type Product, type Store } from "../api";
+import { api, uploadImage, type Audience, type Brand, type Category, type Product, type Store } from "../api";
 import {
   Alert,
   Button,
@@ -23,6 +23,7 @@ import {
 } from "../ui";
 import { useLoad } from "../useLoad";
 import { DataTable } from "./DataTable";
+import { ImageFields, imageSlots, type ImageChanges, type SlotName } from "./ImageFields";
 
 type Tab = "brands" | "products" | "audiences" | "stores";
 const tabs: { value: Tab; label: string }[] = [
@@ -46,6 +47,8 @@ interface Data {
 export function CatalogPage() {
   const [tab, setTab] = useState<Tab>("brands");
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
+  const [images, setImages] = useState<ImageChanges>({});
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "danger"; text: string } | null>(null);
   const data = useLoad<Data>(async () => {
     const [c, b, p, a, s] = await Promise.all([
@@ -74,20 +77,42 @@ export function CatalogPage() {
 
   const save = async () => {
     if (!editing) return;
-    const { id, ...body } = editing;
+    const { id: savedId, ...body } = editing;
+    let id = savedId as string | undefined;
+    setSaving(true);
     try {
-      await api(`/admin/${tab}${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", body });
+      const { item } = await api<{ item: { id: string } }>(`/admin/${tab}${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", body });
+      id = item.id;
+      const remaining = { ...images };
+      try {
+        for (const [slot, change] of Object.entries(images) as [SlotName, ImageChanges[SlotName]][]) {
+          if (change === undefined) continue;
+          const path = `/admin/${tab}/${id}/${slot}`;
+          if (change) await uploadImage(path, change.blob);
+          else await api(path, { method: "DELETE" });
+          delete remaining[slot];
+        }
+      } catch (e) {
+        // 文字已經存好：保留表單與還沒上傳的圖片，再按一次儲存只會補傳圖片
+        setEditing({ ...editing, ...item });
+        setImages(remaining);
+        throw new Error(`文字已儲存，但圖片沒有存成功：${(e as Error).message}`);
+      } finally {
+        data.reload();
+      }
       setMessage({ tone: "ok", text: "已儲存" });
       setEditing(null);
-      data.reload();
     } catch (e) {
-      setMessage({ tone: "danger", text: e instanceof ApiError ? e.message : String(e) });
+      setMessage({ tone: "danger", text: (e as Error).message });
+    } finally {
+      setSaving(false);
     }
   };
 
   // 表單在表格上方；打開時游標移到名稱欄位，畫面會跟著捲過去
   const startEditing = (item: Record<string, unknown>) => {
     setMessage(null);
+    setImages({});
     setEditing(item);
   };
   const set = (patch: Record<string, unknown>) => setEditing((e) => ({ ...e, ...patch }));
@@ -116,7 +141,7 @@ export function CatalogPage() {
         <Button variant="primary" onClick={() => startEditing({ ...blank[tab] })}>新增{tabLabel}</Button>
       </Row>
       <Chips label="資料類別" value={tab} onChange={(t) => (setTab(t), setEditing(null), setMessage(null))} items={tabs} />
-      {message && <Alert tone={message.tone}>{message.text}</Alert>}
+      {message && !editing && <Alert tone={message.tone}>{message.text}</Alert>}
       {editing && (
         <Card key={String(editing.id ?? "new")}>
           <Stack>
@@ -159,9 +184,14 @@ export function CatalogPage() {
                 <HoursEditor value={editing.hours as WeeklyHours} onChange={(hours) => set({ hours })} />
               </>
             )}
+            {(tab === "brands" || tab === "products") && (
+              <ImageFields slots={imageSlots[tab]} item={editing} changes={images} onChange={setImages} />
+            )}
+            {/* 表單較長，儲存失敗的說明放在按鈕旁邊 */}
+            {message && <Alert tone={message.tone}>{message.text}</Alert>}
             <Row>
-              <Button variant="primary" onClick={save}>儲存</Button>
-              <Button onClick={() => setEditing(null)}>取消編輯</Button>
+              <Button variant="primary" disabled={saving} onClick={save}>{saving ? "儲存中…" : "儲存"}</Button>
+              <Button disabled={saving} onClick={() => setEditing(null)}>取消編輯</Button>
             </Row>
           </Stack>
         </Card>

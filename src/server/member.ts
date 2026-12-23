@@ -3,6 +3,7 @@ import { TASK_GRANT_SOURCE } from "../shared/points";
 import { isOpenAt, type WeeklyHours } from "../shared/hours";
 import { findCampaign, listCampaigns, type Campaign } from "./campaigns";
 import type { Db } from "./db";
+import { imageUrl } from "./images";
 import { displayDate, getDisplayTime } from "./settings";
 
 interface BrandRow {
@@ -11,9 +12,11 @@ interface BrandRow {
   category_id: string;
   category_name: string;
   description: string;
+  logo_image_id: string | null;
+  photo_image_id: string | null;
 }
 
-const brandQuery = `SELECT b.id, b.name, b.category_id, c.name AS category_name, b.description
+const brandQuery = `SELECT b.id, b.name, b.category_id, c.name AS category_name, b.description, b.logo_image_id, b.photo_image_id
   FROM brands b JOIN categories c ON c.id = b.category_id`;
 
 const toBrand = (r: BrandRow) => ({
@@ -21,6 +24,8 @@ const toBrand = (r: BrandRow) => ({
   name: r.name,
   category: { id: r.category_id, name: r.category_name },
   description: r.description,
+  logoUrl: imageUrl(r.logo_image_id),
+  photoUrl: imageUrl(r.photo_image_id),
 });
 
 function visibleCampaigns(db: Db): Campaign[] {

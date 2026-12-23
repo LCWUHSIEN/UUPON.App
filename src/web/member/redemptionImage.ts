@@ -12,7 +12,7 @@ import wheatfield from "./images/logos/wheatfield.svg";
 
 /*
  * 示範品牌的示意商標與商品圖，都是自製的，不是真實商品。
- * 做好上傳功能後，這裡改成優先回傳品牌與商品自己的圖片（ADR 0012）。
+ * 點鑽人員上傳圖片後，優先使用上傳的圖片（ADR 0013）。
  */
 const itemImages: Record<string, string> = {
   "redemption-cloudbean-latte": latte,
@@ -29,8 +29,8 @@ const brandLogos: Record<string, string> = {
   "brand-wheatfield": wheatfield,
 };
 
-export const itemImage = (itemId: string): string | undefined => itemImages[itemId];
-export const brandLogo = (brandId: string): string | undefined => brandLogos[brandId];
+export const itemImage = (item: RedemptionItem): string | undefined => item.photoUrl ?? itemImages[item.id];
+export const brandLogo = (brand: RedemptionItem["brand"]): string | undefined => brand.logoUrl ?? brandLogos[brand.id];
 
 /** 卡片上品牌另外列出，所以名稱去掉開頭的品牌名；優惠券的名稱本來就以「券」結尾，商品則沒有。 */
 export const itemName = ({ title, brand }: RedemptionItem): string =>

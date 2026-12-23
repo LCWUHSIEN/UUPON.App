@@ -40,6 +40,7 @@ export function seedDemo(db: Db): void {
       "products",
       "audiences",
       "brands",
+      "images",
       "settings",
     ]) {
       db.prepare(`DELETE FROM ${table}`).run();

@@ -27,8 +27,8 @@ export function RedemptionLocations({ brand, stores }: LocationLinks) {
 function RedemptionTile({ item, headingLevel, action }: { item: RedemptionItem; headingLevel: 2 | 3; action: ReactNode }) {
   return (
     <ItemCard to={`/rewards/${encodeURIComponent(item.id)}`} label={item.title} headingLevel={headingLevel}
-      image={itemImage(item.id)} tag={redemptionKindLabels[item.kind]} title={itemName(item)}
-      brand={<BrandMark logo={brandLogo(item.brand.id)} name={item.brand.name} />}
+      image={itemImage(item)} tag={redemptionKindLabels[item.kind]} title={itemName(item)}
+      brand={<BrandMark logo={brandLogo(item.brand)} name={item.brand.name} />}
       points={<Points>{item.pointCost} 點</Points>} action={action} />
   );
 }
