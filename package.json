@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "concurrently -k -n api,web \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:phone": "concurrently -k -n api,web \"npm:dev:api\" \"vite --host\"",
     "dev:api": "tsx watch src/server/main.ts",
     "dev:web": "vite",
     "seed": "tsx src/server/seed-cli.ts",

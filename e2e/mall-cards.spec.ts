@@ -108,3 +108,15 @@ test("點卡片的圖片進入商品頁，看得到適用門市", async ({ page 
   await expect(page).toHaveURL(/\/rewards\/redemption-dailypick-cup$/);
   await expect(page.getByRole("link", { name: "日日選物 南港店" })).toBeVisible();
 });
+
+test("手機用區域網路網址（沒有 HTTPS）開啟時也能兌換", async ({ page, request }) => {
+  const survey = "campaign-cloudbean-survey";
+  expect((await request.post(`/api/admin/campaigns/${survey}/actions`, { data: { actor: "E2E", action: "approve-and-publish" } })).ok()).toBe(true);
+  expect((await request.post(`/api/member/tasks/${survey}/survey`, { data: { answers: [{ questionIndex: 0, optionId: "interested" }] } })).ok()).toBe(true);
+  // 不是 HTTPS 也不是 localhost 時，瀏覽器不提供 crypto.randomUUID
+  await page.addInitScript(() => { Object.defineProperty(Crypto.prototype, "randomUUID", { value: undefined }); });
+  await page.goto("/rewards");
+  await card(page, "cloudbean-latte").getByRole("button", { name: "兌換" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "確認兌換" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "兌換成功，已扣除 40 點" })).toBeVisible();
+});

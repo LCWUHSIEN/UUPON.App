@@ -23,6 +23,12 @@ npm run seed   # 重建示範資料（data/uupon.db）
 npm run dev    # 會員端 http://127.0.0.1:5173/ ，點鑽管理端 http://127.0.0.1:5173/admin
 ```
 
+### 用手機試用
+
+手機和電腦連同一個 Wi-Fi，在電腦執行 `npm run dev:phone`（Windows 可雙擊 `demo-phone.cmd`），再用手機瀏覽器開啟畫面上 `Network` 後面的網址，例如 `http://192.168.1.23:5173/`。防火牆詢問時請允許「私人網路」。
+
+這時同一個 Wi-Fi 的人都能打開會員端和管理端，而且沒有登入，請只在信任的網路使用，用完就關閉。
+
 API 在 `http://localhost:8787/api`，開發時由 Vite 轉送 `/api/`。所有資料皆為模擬資料。
 
 ### 放到線上展示（Render 免費版）
