@@ -1,0 +1,17 @@
+# 線上展示的主機設定（README「放到線上展示」、ADR 0014）
+services:
+  - type: web
+    name: uupon-demo
+    runtime: node # 版本依 .nvmrc
+    plan: free
+    region: singapore
+    # tsx 與 vite 屬於開發用套件，正式環境預設不安裝，所以要指定
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass # main 的 CI 通過才更新
+    envVars:
+      - key: UUPON_AI
+        value: mock
+      - key: UUPON_SITE_PASSWORD
+        sync: false # 建立時在 Render 填寫，不進版控
