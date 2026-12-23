@@ -4,21 +4,18 @@ import { api } from "../api";
 import { Alert, Badge, Button, Card, Heading, Muted, Row, Stack, Table, TableCell, TableRow } from "../ui";
 import { useLoad } from "../useLoad";
 
-function ResponseCard({ response }: { response: SurveyResponseView }) {
+/** 問卷原文：一則回覆一列、一題一欄，方便上下比較同一題的回答 */
+function ResponseTable({ responses }: { responses: SurveyResponseView[] }) {
+  const questions = responses[0].answers.map((a) => a.question);
   return (
-    <Card testId={`survey-response-${response.number}`}>
-      <Stack gap={8}>
-        <Heading level={3}>回覆 #{response.number}</Heading>
-        <Table head={["題目", "答案"]}>
-          {response.answers.map(({ question, answer }, i) => (
-            <TableRow key={i}>
-              <TableCell>{question}</TableCell>
-              <TableCell>{answer}</TableCell>
-            </TableRow>
-          ))}
-        </Table>
-      </Stack>
-    </Card>
+    <Table numbered head={["回覆", ...questions]}>
+      {responses.map(({ id, number, answers }) => (
+        <TableRow key={id} testId={`survey-response-${number}`}>
+          <TableCell nowrap>#{number}</TableCell>
+          {answers.map(({ answer }, i) => <TableCell key={i} wide={i > 0}>{answer}</TableCell>)}
+        </TableRow>
+      ))}
+    </Table>
   );
 }
 
@@ -27,7 +24,7 @@ export function SurveySummary({ campaignId }: { campaignId: string }) {
   const base = `/admin/campaigns/${encodeURIComponent(campaignId)}`;
   const responses = useLoad(() => api<SurveyResponses>(`${base}/survey-responses`), [base]);
   const summary = useLoad(() => api<Summary>(`${base}/survey-summary`), [base]);
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<number[]>([]);
 
   if (responses.error) return <Alert tone="danger">{responses.error}</Alert>;
   if (!responses.data) return <Muted>載入問卷回覆中…</Muted>;
@@ -68,14 +65,12 @@ export function SurveySummary({ campaignId }: { campaignId: string }) {
                         <Row>
                           <strong>{title}</strong>
                           <Badge>{responseIds.length} 則</Badge>
-                          <Button onClick={() => setOpen(open === i ? null : i)}>
-                            {open === i ? "收合原文" : `查看原文（${responseIds.length} 則）`}
+                          <Button expanded={open.includes(i)}
+                            onClick={() => setOpen(open.includes(i) ? open.filter((x) => x !== i) : [...open, i])}>
+                            {open.includes(i) ? "收合原文" : `查看原文（${responseIds.length} 則）`}
                           </Button>
                         </Row>
-                        {open === i && responseIds.map((id) => {
-                          const response = byId.get(id);
-                          return response && <ResponseCard key={id} response={response} />;
-                        })}
+                        {open.includes(i) && <ResponseTable responses={responseIds.flatMap((id) => byId.get(id) ?? [])} />}
                       </Stack>
                     </Card>
                   ))}
@@ -89,7 +84,7 @@ export function SurveySummary({ campaignId }: { campaignId: string }) {
         <Stack>
           <Heading level={2}>問卷原文（去識別化）</Heading>
           <Muted>不顯示會員、驗證編號與填寫時間；像電話、Email 的內容已遮蔽。</Muted>
-          {all.length === 0 ? <Muted>目前沒有問卷回覆。</Muted> : all.map((r) => <ResponseCard key={r.id} response={r} />)}
+          {all.length === 0 ? <Muted>目前沒有問卷回覆。</Muted> : <ResponseTable responses={all} />}
         </Stack>
       </Card>
     </Stack>

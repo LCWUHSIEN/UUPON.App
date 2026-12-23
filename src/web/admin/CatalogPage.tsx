@@ -8,19 +8,21 @@ import {
   Checkbox,
   Chips,
   Field,
+  FieldRow,
   Fieldset,
   Heading,
+  HiddenLabelField,
   Input,
   Muted,
   Row,
   Select,
   Stack,
-  Table,
   TableCell,
   TableRow,
   TextArea,
 } from "../ui";
 import { useLoad } from "../useLoad";
+import { DataTable } from "./DataTable";
 
 type Tab = "brands" | "products" | "audiences" | "stores";
 const tabs: { value: Tab; label: string }[] = [
@@ -56,6 +58,7 @@ export function CatalogPage() {
     return { categories: c.categories, brands: b.items, products: p.items, audiences: a.items, stores: s.items };
   }, []);
 
+  if (data.error) return <Alert tone="danger">{data.error}</Alert>;
   if (!data.data) return <Muted>載入中…</Muted>;
   const d = data.data;
   const brandName = (id: unknown) => d.brands.find((b) => b.id === id)?.name ?? "—";
@@ -82,6 +85,11 @@ export function CatalogPage() {
     }
   };
 
+  // 表單在表格上方；打開時游標移到名稱欄位，畫面會跟著捲過去
+  const startEditing = (item: Record<string, unknown>) => {
+    setMessage(null);
+    setEditing(item);
+  };
   const set = (patch: Record<string, unknown>) => setEditing((e) => ({ ...e, ...patch }));
   const text = (key: string) => (editing?.[key] as string) ?? "";
   const coord = (v: string) => (v === "" ? null : Number(v));
@@ -99,26 +107,27 @@ export function CatalogPage() {
     stores: ["門市", "品牌", "地址"],
   };
 
+  const tabLabel = tabs.find((t) => t.value === tab)!.label;
+
   return (
     <Stack gap={16}>
-      <Heading level={1}>品牌與門市</Heading>
+      <Row align="between">
+        <Heading level={1}>品牌與門市</Heading>
+        <Button variant="primary" onClick={() => startEditing({ ...blank[tab] })}>新增{tabLabel}</Button>
+      </Row>
       <Chips label="資料類別" value={tab} onChange={(t) => (setTab(t), setEditing(null), setMessage(null))} items={tabs} />
       {message && <Alert tone={message.tone}>{message.text}</Alert>}
-      <Row>
-        <Button variant="primary" onClick={() => setEditing({ ...blank[tab] })}>新增{tabs.find((t) => t.value === tab)!.label}</Button>
-      </Row>
-
       {editing && (
-        <Card>
+        <Card key={String(editing.id ?? "new")}>
           <Stack>
-            <Heading level={2}>{editing.id ? "編輯" : "新增"}{tabs.find((t) => t.value === tab)!.label}</Heading>
+            <Heading level={2}>{editing.id ? "編輯" : "新增"}{tabLabel}</Heading>
             {(tab === "products" || tab === "stores") && (
               <Field label="品牌">
                 <Select value={text("brandId")} onChange={(e) => set({ brandId: e.target.value })} options={brandOptions} />
               </Field>
             )}
             <Field label={tab === "stores" ? "門市名稱" : tab === "brands" ? "品牌名稱" : "名稱"}>
-              <Input value={text("name")} onChange={(e) => set({ name: e.target.value })} />
+              <Input value={text("name")} autoFocus onChange={(e) => set({ name: e.target.value })} />
             </Field>
             {tab === "brands" && (
               <Field label="品牌類別">
@@ -139,14 +148,14 @@ export function CatalogPage() {
                 <Field label="地址">
                   <Input value={text("address")} onChange={(e) => set({ address: e.target.value })} />
                 </Field>
-                <Row gap={12}>
+                <FieldRow>
                   <Field label="緯度">
                     <Input type="number" step="0.0001" value={(editing.lat as number | null) ?? ""} onChange={(e) => set({ lat: coord(e.target.value) })} />
                   </Field>
                   <Field label="經度">
                     <Input type="number" step="0.0001" value={(editing.lng as number | null) ?? ""} onChange={(e) => set({ lng: coord(e.target.value) })} />
                   </Field>
-                </Row>
+                </FieldRow>
                 <HoursEditor value={editing.hours as WeeklyHours} onChange={(hours) => set({ hours })} />
               </>
             )}
@@ -158,14 +167,14 @@ export function CatalogPage() {
         </Card>
       )}
 
-      <Table head={[...heads[tab], ""]}>
-        {rows[tab].map((r) => (
+      <DataTable pinLast head={[...heads[tab], "操作"]} items={rows[tab]} empty={{ title: `目前沒有${tabLabel}。`, description: `按「新增${tabLabel}」建立第一筆。` }}>
+        {(r) => (
           <TableRow key={r.id}>
-            {r.cells.map((c, i) => <TableCell key={i}>{c}</TableCell>)}
-            <TableCell><Button onClick={() => setEditing({ ...r.item })}>編輯</Button></TableCell>
+            {r.cells.map((c, i) => <TableCell key={i} wide={i === r.cells.length - 1}>{c}</TableCell>)}
+            <TableCell><Button name={`編輯 ${r.cells[0]}`} onClick={() => startEditing({ ...r.item })}>編輯</Button></TableCell>
           </TableRow>
-        ))}
-      </Table>
+        )}
+      </DataTable>
     </Stack>
   );
 }
@@ -174,22 +183,28 @@ function HoursEditor({ value, onChange }: { value: WeeklyHours; onChange: (v: We
   const setDay = (d: number, h: WeeklyHours[number]) => onChange(value.map((x, i) => (i === d ? h : x)));
   return (
     <Fieldset legend="營業時間">
-      {weekdayDisplayOrder.map((d) => {
-        const h = value[d];
-        const day = `星期${weekdayLabels[d]}`;
-        return (
-          <Row key={d}>
-            <Checkbox label={`${day}公休`} checked={h === null} onChange={(closed) => setDay(d, closed ? null : { ...defaultDayHours })} />
-            {h && (
-              <>
-                <Input size="sm" type="time" aria-label={`${day}開店`} value={h.open} onChange={(e) => setDay(d, { ...h, open: e.target.value })} />
-                –
-                <Input size="sm" type="time" aria-label={`${day}打烊`} value={h.close} onChange={(e) => setDay(d, { ...h, close: e.target.value })} />
-              </>
-            )}
-          </Row>
-        );
-      })}
+      <Stack gap={8}>
+        {weekdayDisplayOrder.map((d) => {
+          const h = value[d];
+          const day = `星期${weekdayLabels[d]}`;
+          return (
+            <Row key={d}>
+              <Checkbox label={`${day}公休`} checked={h === null} onChange={(closed) => setDay(d, closed ? null : { ...defaultDayHours })} />
+              {h && (
+                <Row>
+                  <HiddenLabelField label={`${day}開店`}>
+                    <Input type="time" value={h.open} onChange={(e) => setDay(d, { ...h, open: e.target.value })} />
+                  </HiddenLabelField>
+                  –
+                  <HiddenLabelField label={`${day}打烊`}>
+                    <Input type="time" value={h.close} onChange={(e) => setDay(d, { ...h, close: e.target.value })} />
+                  </HiddenLabelField>
+                </Row>
+              )}
+            </Row>
+          );
+        })}
+      </Stack>
     </Fieldset>
   );
 }

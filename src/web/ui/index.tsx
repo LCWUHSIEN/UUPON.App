@@ -235,18 +235,24 @@ export function PhotoCard({ image, badge, corner, children, featured, testId, to
 export type ButtonVariant = "default" | "primary" | "danger";
 const buttonVariants = { default: "secondary", primary: "primary", danger: "destructive" } as const;
 
-export function Button({ variant = "default", size = "md", type = "button", disabled = false, onClick, children }: {
+export function Button({ variant = "default", size = "md", type = "button", disabled = false, onClick, name, expanded, children }: {
   variant?: ButtonVariant;
   size?: "md" | "lg";
   type?: "button" | "submit";
   disabled?: boolean;
   onClick?: MouseEventHandler<HTMLButtonElement>;
+  /** 給報讀器的完整名稱，用在同一頁有很多同名按鈕時，例如「編輯 雲豆咖啡」。要以看得到的文字開頭。 */
+  name?: string;
+  /** 按鈕控制展開與收合時，目前是否展開 */
+  expanded?: boolean;
   children: ReactNode;
 }) {
   const groupDisabled = useContext(DisabledContext);
   return (
-    <AstryxButton label={textOf(children)} variant={buttonVariants[variant]} size={size} type={type}
-      isDisabled={disabled || groupDisabled} onClick={onClick} className={size === "lg" ? "ui-button--lg" : undefined} />
+    <AstryxButton label={name ?? textOf(children)} variant={buttonVariants[variant]} size={size} type={type} aria-expanded={expanded}
+      isDisabled={disabled || groupDisabled} onClick={onClick} className={size === "lg" ? "ui-button--lg" : undefined}>
+      {name && children}
+    </AstryxButton>
   );
 }
 
@@ -271,7 +277,7 @@ export function TextLink({ to, children }: { to: string; children: ReactNode }) 
 const DisabledContext = createContext(false);
 
 /** Field 把標籤交給裡面的輸入元件，由輸入元件連同標籤一起畫。 */
-const FieldContext = createContext<{ label: string; inline?: boolean }>({ label: "" });
+const FieldContext = createContext<{ label: string; inline?: boolean; hidden?: boolean }>({ label: "" });
 
 /** 欄位標籤。children 是單一的輸入元件（Input、TextArea 或 Select），標籤會自動綁定。 */
 export function Field({ label, children }: { label: string; children: ReactElement }) {
@@ -283,17 +289,22 @@ export function InlineField({ label, children }: { label: string; children: Reac
   return <FieldContext value={{ label, inline: true }}>{children}</FieldContext>;
 }
 
+/** 標籤只給報讀器的欄位，用在旁邊已有文字說明的小欄位（例如每天的開店時間） */
+export function HiddenLabelField({ label, children }: { label: string; children: ReactElement }) {
+  return <FieldContext value={{ label, inline: true, hidden: true }}>{children}</FieldContext>;
+}
+
 /** 讀取外層 Field 的標籤與 Fieldset 的停用狀態 */
 function useField(disabled = false) {
-  const { label, inline } = useContext(FieldContext);
+  const { label, inline, hidden } = useContext(FieldContext);
   const groupDisabled = useContext(DisabledContext);
-  return { label, isDisabled: disabled || groupDisabled, containerClassName: inline ? "ui-inline-field" : undefined };
+  return { label, isLabelHidden: hidden, isDisabled: disabled || groupDisabled, containerClassName: inline ? "ui-inline-field" : undefined };
 }
 
 /** 原生輸入元素外面套 Astryx 的 Field，標籤與間距和其他欄位一致。 */
 function NativeField({ field, id, children }: { field: ReturnType<typeof useField>; id: string; children: ReactNode }) {
   return (
-    <AstryxField label={field.label} inputID={id} isDisabled={field.isDisabled} className={field.containerClassName}>
+    <AstryxField label={field.label} isLabelHidden={field.isLabelHidden} inputID={id} isDisabled={field.isDisabled} className={field.containerClassName}>
       {children}
     </AstryxField>
   );
@@ -405,9 +416,16 @@ export function Alert({ tone, children, items }: { tone: keyof typeof bannerStat
 }
 
 /** 表格。畫面太窄時表格本身左右捲動，不把欄位內容擠成一字一行。children 是 TableRow。 */
-export function Table({ head, children }: { head: string[]; children: ReactNode }) {
+export function Table({ head, numbered, pinLast, children }: {
+  head: string[];
+  /** 第一欄是編號，用最小寬度 */
+  numbered?: boolean;
+  /** 最後一欄（操作）固定在右側，左右捲動時仍按得到 */
+  pinLast?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <AstryxTable density="compact" verticalAlign="top" className="ui-table">
+    <AstryxTable density="compact" verticalAlign="top" className={["ui-table", numbered && "ui-table--numbered", pinLast && "ui-table--pin-last"].filter(Boolean).join(" ")}>
       <TableHeader>
         <AstryxTableRow isHeaderRow>{head.map((h) => <TableHeaderCell key={h} scope="col">{h}</TableHeaderCell>)}</AstryxTableRow>
       </TableHeader>
@@ -416,12 +434,13 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
   );
 }
 
-export function TableRow({ children }: { children: ReactNode }) {
-  return <AstryxTableRow>{children}</AstryxTableRow>;
+export function TableRow({ children, testId }: { children: ReactNode; testId?: string }) {
+  return <AstryxTableRow data-testid={testId}>{children}</AstryxTableRow>;
 }
 
-export function TableCell({ children, colSpan }: { children?: ReactNode; colSpan?: number }) {
-  return <AstryxTableCell colSpan={colSpan}>{children}</AstryxTableCell>;
+/** nowrap 用在日期、時間與編號，窄螢幕時不折行；wide 用在名稱與說明等較長的文字 */
+export function TableCell({ children, nowrap, wide }: { children?: ReactNode; nowrap?: boolean; wide?: boolean }) {
+  return <AstryxTableCell className={nowrap ? "ui-nowrap" : wide ? "ui-cell-wide" : undefined}>{children}</AstryxTableCell>;
 }
 
 /** 圓角標籤樣式的勾選項，外觀與 Chips 一致，可以複選。 */
