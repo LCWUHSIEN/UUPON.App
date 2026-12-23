@@ -72,14 +72,13 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await expectBalance(page, 0);
   await page.screenshot({ path: evidence("mvp-12/03-member-home.png"), fullPage: true });
 
-  // 3. 任務推薦：選咖啡興趣後，推薦只列咖啡問卷
-  await memberTab(page, "U 問卷").click();
+  // 3. 任務推薦：在「個人」選咖啡興趣後，U 問卷優先推薦咖啡問卷
+  await memberTab(page, "個人").click();
   await page.getByRole("checkbox", { name: "咖啡", exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
-  const recommended = page.getByTestId(/^recommendation-/);
-  // 推薦只列符合興趣的咖啡問卷，烘焙問卷改列在下方
-  await expect(page.getByTestId(`recommendation-${bakery}`)).toHaveCount(0);
-  await expect(recommended).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "感興趣的類別：咖啡" })).toBeVisible();
+  await memberTab(page, "U 問卷").click();
+  await expect(page.getByTestId(/^recommendation-/).first()).toHaveAttribute("data-testid", `recommendation-${survey}`);
   await expect(page.getByTestId(`campaign-${bakery}`)).toBeVisible();
   const surveyCard = page.getByTestId(`recommendation-${survey}`);
   await expect(surveyCard).toContainText("資格：可參與");
@@ -127,7 +126,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await expect(page.getByRole("status").filter({ hasText: "核銷成功" })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-12/09-store-redeemed.png"), fullPage: true });
   await page.getByRole("button", { name: "確認核銷" }).click();
-  await expect(page.getByRole("alert")).toContainText("已使用");
+  await expect(page.getByRole("alert").filter({ hasText: "已使用" })).toBeVisible();
 
   // 8. 指定消費：模擬 POS 交易未達門檻不發點，合格交易發 30 點
   await memberTab(page, "活動").click();
@@ -135,7 +134,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   const transactions = page.getByLabel("選擇交易");
   await transactions.selectOption(posUnderMinSpend);
   await page.getByRole("button", { name: "驗證消費" }).click();
-  await expect(page.getByRole("alert")).toContainText("交易金額未達最低消費門檻");
+  await expect(page.getByRole("alert").filter({ hasText: "交易金額未達最低消費門檻" })).toBeVisible();
   await expectBalance(page, 10);
   await transactions.selectOption(posQualified);
   await page.getByRole("button", { name: "驗證消費" }).click();

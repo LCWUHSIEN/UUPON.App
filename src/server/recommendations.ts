@@ -1,4 +1,4 @@
-import { HABIT_WINDOW, rankTasks, type HabitRecord, type RecommendedTask } from "../shared/recommendation";
+import { HABIT_WINDOW, pickRecommendations, type RecommendedTask } from "../shared/recommendation";
 import { TASK_GRANT_SOURCE } from "../shared/points";
 import { taskGrantEligibility } from "../shared/task-verification";
 import { getTaskTemplate } from "../shared/templates";
@@ -33,19 +33,21 @@ export function setMemberInterests(db: Db, memberId: string, categoryIds: string
   return memberInterests(db, memberId);
 }
 
-/** 會員最近的使用紀錄，由新到舊：完成任務、兌換、到門市核銷各算一筆 */
-function habitRecords(db: Db, memberId: string): HabitRecord[] {
+/** 使用習慣：會員最近的完成任務、兌換與門市核銷紀錄，所屬品牌的類別 */
+function habitCategoryIds(db: Db, memberId: string): string[] {
   return db.prepare(
-    `SELECT h.brandId, b.category_id AS categoryId FROM (
-       SELECT c.brand_id AS brandId, p.at, p.id FROM point_transactions p JOIN campaigns c ON c.id = p.campaign_id
-         WHERE p.member_id = @memberId AND p.source_kind = '${TASK_GRANT_SOURCE}'
-       UNION ALL
-       SELECT brand_id, at, id FROM redemptions WHERE member_id = @memberId
-       UNION ALL
-       SELECT r.brand_id, u.at, u.id FROM ticket_uses u JOIN tickets t ON t.id = u.ticket_id
-         JOIN redemptions r ON r.id = t.redemption_id WHERE r.member_id = @memberId
-     ) h JOIN brands b ON b.id = h.brandId ORDER BY h.at DESC, h.id LIMIT ${HABIT_WINDOW}`,
-  ).all({ memberId }) as HabitRecord[];
+    `SELECT DISTINCT b.category_id FROM (
+       SELECT brand_id FROM (
+         SELECT c.brand_id, p.at, p.id FROM point_transactions p JOIN campaigns c ON c.id = p.campaign_id
+           WHERE p.member_id = @memberId AND p.source_kind = '${TASK_GRANT_SOURCE}'
+         UNION ALL
+         SELECT brand_id, at, id FROM redemptions WHERE member_id = @memberId
+         UNION ALL
+         SELECT r.brand_id, u.at, u.id FROM ticket_uses u JOIN tickets t ON t.id = u.ticket_id
+           JOIN redemptions r ON r.id = t.redemption_id WHERE r.member_id = @memberId
+       ) ORDER BY at DESC, id LIMIT ${HABIT_WINDOW}
+     ) h JOIN brands b ON b.id = h.brand_id`,
+  ).pluck().all({ memberId }) as string[];
 }
 
 /**
@@ -66,17 +68,17 @@ function eligibleTasks(db: Db, memberId: string) {
       const brand = c.brandId ? brands.get(c.brandId) : undefined;
       if (!template || !brand) return [];
       return [{
-        id: c.id, name: c.name, copy: c.copy, brand, reward: c.reward, startDate: c.startDate ?? "",
+        id: c.id, name: c.name, copy: c.copy, brand, reward: c.reward, startDate: c.startDate ?? "", placement: c.placement,
         requirement: template.requirement(c.templateFields), isSurvey: Boolean(template.survey),
       }];
     });
 }
 
-/** 任務推薦：可參與與否、排序與推薦原因都由平台規則決定，不呼叫 AI（ADR 0016）。 */
-export function memberRecommendations(db: Db, memberId: string) {
-  const { categories, selected } = memberInterests(db, memberId);
-  const records = habitRecords(db, memberId);
-  const tasks: RecommendedTask[] = rankTasks(eligibleTasks(db, memberId), selected, records)
-    .map(({ startDate: _start, ...t }) => ({ ...t, eligibility: "eligible" }));
-  return { interests: categories.filter((c) => selected.includes(c.id)), hasHabits: records.length > 0, tasks };
+/** 任務推薦：可參與與否與挑選方式都由平台規則決定，不呼叫 AI（ADR 0016）。每次讀取重新隨機挑選。 */
+export function memberRecommendations(db: Db, memberId: string): { tasks: RecommendedTask[] } {
+  const preferred = [...memberInterests(db, memberId).selected, ...habitCategoryIds(db, memberId)];
+  return {
+    tasks: pickRecommendations(eligibleTasks(db, memberId), preferred)
+      .map(({ startDate: _start, placement: _placement, ...t }) => ({ ...t, eligibility: "eligible" })),
+  };
 }

@@ -16,7 +16,7 @@ export function TaskList({ kind }: { kind: TaskKind }) {
   const done = new Set(completed.data?.tasks.map((t) => t.id) ?? []);
   const loaded = completed.data !== null || completed.error !== null;
   // 推薦區已列出的任務不在「其他活動」（U 問卷是「其他問卷」）重複出現；置頂是版位，照常顯示。推薦失敗時清單完整列出。
-  const recommended = new Set(recommendedFor(kind, recommendations.data).tasks.map((t) => t.id));
+  const recommended = new Set(recommendedFor(kind, recommendations.data).map((t) => t.id));
   // 推薦還沒有結果前先不列「其他活動」，避免任務先出現又消失
   const settled = loaded && (recommendations.data !== null || recommendations.error !== null);
   const all = loaded ? (home.data?.campaigns ?? []).filter((c) => taskKindOf(c.templateId) === kind && !done.has(c.id)) : [];

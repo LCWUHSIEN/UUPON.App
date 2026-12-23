@@ -246,7 +246,7 @@ function seedMoreMerchants(db: Db, now: string) {
   offerStore.run("redemption-haoshi-bento", "store-haoshi-neihu");
   campaign.run("campaign-haoshi-purchase", "好食堂午餐", "brand-haoshi", "purchase",
     JSON.stringify({ minSpend: 120 }), "於好食堂消費滿 NT$120",
-    40, 200, 8000, "task-center-top", now, now);
+    40, 200, 8000, "recommended", now, now);
   linkStore.run("campaign-haoshi-purchase", "store-haoshi-neihu");
   log.run("campaign-haoshi-purchase", now);
 

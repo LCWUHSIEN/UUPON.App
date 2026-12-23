@@ -1,43 +1,44 @@
+import type { Placement } from "./campaign";
+
+/** 活動與 U 問卷的「為你推薦」各自最多列出這麼多個任務 */
+export const RECOMMENDATION_LIMIT = 3;
+
 /** 使用習慣只看最近這麼多筆紀錄，會員的喜好改變後推薦會跟著改變 */
 export const HABIT_WINDOW = 20;
-
-/** 一筆使用紀錄（完成任務、兌換或核銷）的品牌與類別 */
-export interface HabitRecord {
-  brandId: string;
-  categoryId: string;
-}
 
 interface Candidate {
   id: string;
   startDate: string;
-  brand: { id: string; categoryId: string; category: string };
+  placement: Placement | null;
+  isSurvey: boolean;
+  brand: { categoryId: string };
+}
+
+/** 隨機排列（Fisher–Yates）；random 回傳 0 以上、小於 1 的數，測試時可以固定 */
+function shuffle<T>(list: T[], random: () => number): T[] {
+  const result = [...list];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
 }
 
 /**
- * 任務推薦的排序規則（ADR 0016）。依序比較：
- * 1. 符合會員選的興趣 2. 最近紀錄中同類別的次數 3. 同品牌的次數 4. 原始順序。
- * 會員明確選的興趣優先於推測出來的習慣。records 由新到舊。reasons 是排在前面的原因，空的表示沒有特別理由。
+ * 挑選「為你推薦」的任務（ADR 0016），問卷與其他任務各自挑選：
+ * 1. 點鑽人員指定的（版位是「為你推薦」），依原始順序固定在最前面。
+ * 2. 類別符合會員興趣或使用習慣的，隨機。
+ * 3. 還不滿 RECOMMENDATION_LIMIT 個時，用其他任務隨機補上。
+ * preferredCategoryIds 是會員的興趣，加上最近使用紀錄的類別。
  */
-export function rankTasks<T extends Candidate>(tasks: T[], interestIds: string[], records: HabitRecord[]): (T & { matched: boolean; reasons: string[] })[] {
-  const recent = records.slice(0, HABIT_WINDOW);
-  return tasks
-    .map((task) => {
-      const { id: brandId, categoryId, category } = task.brand;
-      const matched = interestIds.includes(categoryId);
-      const inCategory = recent.filter((r) => r.categoryId === categoryId).length;
-      const inBrand = recent.filter((r) => r.brandId === brandId).length;
-      const reasons = [
-        ...(matched ? [`符合你的興趣「${category}」`] : []),
-        ...(inCategory > 0 ? [`你最近有 ${inCategory} 次「${category}」的紀錄`] : []),
-      ];
-      return { inCategory, inBrand, ranked: { ...task, matched, reasons } };
-    })
-    .sort((a, b) =>
-      Number(b.ranked.matched) - Number(a.ranked.matched)
-      || b.inCategory - a.inCategory
-      || b.inBrand - a.inBrand
-      || compareCandidates(a.ranked, b.ranked))
-    .map(({ ranked }) => ranked);
+export function pickRecommendations<T extends Candidate>(tasks: T[], preferredCategoryIds: string[], random: () => number = Math.random): T[] {
+  const pick = (candidates: T[]) => {
+    const assigned = candidates.filter((t) => t.placement === "recommended").sort(compareCandidates);
+    const others = shuffle(candidates.filter((t) => t.placement !== "recommended"), random);
+    const preferred = (t: T) => preferredCategoryIds.includes(t.brand.categoryId);
+    return [...assigned, ...others.filter(preferred), ...others.filter((t) => !preferred(t))].slice(0, RECOMMENDATION_LIMIT);
+  };
+  return [...pick(tasks.filter((t) => t.isSurvey)), ...pick(tasks.filter((t) => !t.isSurvey))];
 }
 
 /**
@@ -61,8 +62,4 @@ export interface RecommendedTask {
   isSurvey: boolean;
   /** 完成條件的簡述 */
   requirement: string;
-  /** 是否符合會員選的興趣 */
-  matched: boolean;
-  /** 推薦原因，給會員看；空的表示沒有符合興趣或習慣 */
-  reasons: string[];
 }

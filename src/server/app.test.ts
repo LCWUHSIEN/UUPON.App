@@ -1463,7 +1463,6 @@ describe("搜尋比較（#7）", () => {
 describe("任務推薦（#8）", () => {
   const coffeeSurvey = "campaign-cloudbean-survey";
   const coffeePurchase = "campaign-cloudbean-purchase";
-  const bakery = "campaign-wheatfield-demo";
   const recommend = () => call("GET", "/api/member/recommendations");
   const order = async () => ((await recommend()).body.tasks as { id: string }[]).map((t) => t.id);
   async function publishCoffeeTasks() {
@@ -1482,50 +1481,56 @@ describe("任務推薦（#8）", () => {
     expect((await call("PUT", "/api/member/interests", { categoryIds: ["mars"] })).status).toBe(422);
   });
 
-  it("還沒選興趣時依活動開始日排列；選了咖啡後，合格的咖啡任務排在烘焙任務前面", async () => {
+  const haoshiPurchase = "campaign-haoshi-purchase";
+  /** 推薦每次隨機挑選，所以多讀幾次，確認規則每次都成立 */
+  const orders = async (isSurvey: boolean) => Promise.all(Array.from({ length: 20 }, async () =>
+    ((await recommend()).body.tasks as { id: string; isSurvey: boolean }[]).filter((t) => t.isSurvey === isSurvey).map((t) => t.id)));
+
+  it("活動與問卷各最多 3 個，每次隨機挑選；版位是「為你推薦」的任務固定在最前面", async () => {
     await publishCoffeeTasks();
-    // 只看咖啡與烘焙這三個任務的相對順序；示範資料另有其他類別的任務
-    const watched = [bakery, coffeePurchase, coffeeSurvey];
-    const only = (ids: string[]) => ids.filter((id) => watched.includes(id));
-    expect(only(await order())).toEqual([bakery, coffeePurchase, coffeeSurvey]);
+    const [surveys, others] = [await orders(true), await orders(false)];
+    for (const ids of [...surveys, ...others]) expect(ids).toHaveLength(3);
+    expect(new Set(surveys.map(String)).size).toBeGreaterThan(1);
+    for (const ids of others) expect(ids[0]).toBe(haoshiPurchase);
+  });
+
+  it("選了咖啡興趣後，合格的咖啡任務每次都排在不相關的任務前面", async () => {
+    await publishCoffeeTasks();
     await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] });
-    const res = await recommend();
-    const tasks = (res.body.tasks as { id: string; matched: boolean }[]).filter((t) => watched.includes(t.id));
-    expect(tasks.map((t) => t.id)).toEqual([coffeePurchase, coffeeSurvey, bakery]);
-    expect(tasks.map((t) => t.matched)).toEqual([true, true, false]);
-    expect((res.body.tasks as { id: string }[]).slice(0, 2).map((t) => t.id)).toEqual([coffeePurchase, coffeeSurvey]);
-    expect(tasks[0]).toMatchObject({ reasons: ["符合你的興趣「咖啡」"] });
-    expect(res.body.hasHabits).toBe(false);
+    for (const ids of await orders(true)) expect(ids[0]).toBe(coffeeSurvey);
+    for (const ids of await orders(false)) expect(ids.slice(0, 2)).toEqual([haoshiPurchase, coffeePurchase]);
   });
 
-  it("沒選興趣時依使用紀錄排序：完成任務、兌換、核銷都算，並寫出原因", async () => {
-    const reasonsOf = async (id: string) =>
-      ((await recommend()).body.tasks as { id: string; reasons: string[] }[]).find((t) => t.id === id)?.reasons;
-    const haoshiPurchase = "campaign-haoshi-purchase";
-    expect((await order())[0]).not.toBe(haoshiPurchase);
-    const answers = [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "想吃咖哩" }];
-    expect((await call("POST", "/api/member/tasks/campaign-haoshi-survey/survey", { answers })).status).toBe(201);
-    expect((await order())[0]).toBe(haoshiPurchase);
-    expect(await reasonsOf(haoshiPurchase)).toEqual(["你最近有 1 次「餐飲」的紀錄"]);
-
-    credit(200);
-    const { ticketId } = (await redeem({ itemId: "redemption-haoshi-bento", expectedPoints: 80 })).body;
-    expect(await reasonsOf(haoshiPurchase)).toEqual(["你最近有 2 次「餐飲」的紀錄"]);
-    const storeId = db.prepare("SELECT store_id FROM ticket_stores WHERE ticket_id = ?").pluck().get(ticketId);
-    db.prepare("INSERT INTO ticket_uses (id, ticket_id, store_id, at) VALUES ('use-1', ?, ?, '2026-12-20T10:00:00')").run(ticketId, storeId);
-    expect(await reasonsOf(haoshiPurchase)).toEqual(["你最近有 3 次「餐飲」的紀錄"]);
-  });
-
-  it("其他會員的紀錄不影響推薦", async () => {
-    // 示範資料有 18 位模擬會員完成過雲豆咖啡的問卷
+  it("沒選興趣時依使用習慣優先推薦：完成任務與兌換都算，其他會員的紀錄不算", async () => {
+    // 示範資料有 18 位模擬會員完成過雲豆咖啡的問卷，不影響這位會員
     await publishCoffeeTasks();
-    const res = await recommend();
-    expect(res.body.hasHabits).toBe(false);
-    expect((res.body.tasks as { reasons: string[] }[]).every((t) => t.reasons.length === 0)).toBe(true);
+    expect((await orders(true)).some((ids) => ids[0] !== coffeeSurvey)).toBe(true);
+    credit(200);
+    await redeem();
+    for (const ids of await orders(true)) expect(ids[0]).toBe(coffeeSurvey);
+
+    const answers = [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "少糖" }];
+    expect((await call("POST", "/api/member/tasks/campaign-sunnytea-survey/survey", { answers })).status).toBe(201);
+    for (const ids of await orders(false)) expect(ids.slice(1).sort()).toEqual([coffeePurchase, "campaign-sunnytea-purchase"].sort());
+  });
+
+  it("推薦不回傳推薦原因", async () => {
+    const [task] = (await recommend()).body.tasks;
+    expect(Object.keys(task).sort()).toEqual(["brand", "copy", "eligibility", "id", "isSurvey", "name", "requirement", "reward"]);
+  });
+
+  it("點鑽人員可以把活動的版位指定為「為你推薦」", async () => {
+    const templates = (await call("GET", "/api/templates")).body;
+    expect(templates.placements).toContainEqual({ id: "recommended", name: "為你推薦" });
+    const id = await createDraft({ placement: "recommended" });
+    await act(id, "submit");
+    await act(id, "approve-and-publish");
+    for (const ids of await orders(true)) expect(ids[0]).toBe(id);
   });
 
   it("推薦的任務附上資格、條件與獎勵", async () => {
     await publishCoffeeTasks();
+    await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] });
     const purchase = (await recommend()).body.tasks.find((t: { id: string }) => t.id === coffeePurchase);
     expect(purchase).toMatchObject({ eligibility: "eligible", reward: 30, brand: { name: "雲豆咖啡", category: "咖啡" } });
     expect(purchase.requirement).toContain("150");
@@ -1533,6 +1538,7 @@ describe("任務推薦（#8）", () => {
 
   it("推薦的任務標明是不是問卷，讓會員端分到 U 問卷或活動", async () => {
     await publishCoffeeTasks();
+    await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] });
     const tasks = (await recommend()).body.tasks as { id: string; isSurvey: boolean }[];
     expect(tasks.find((t) => t.id === coffeeSurvey)?.isSurvey).toBe(true);
     expect(tasks.find((t) => t.id === coffeePurchase)?.isSurvey).toBe(false);
@@ -1540,8 +1546,9 @@ describe("任務推薦（#8）", () => {
 
   it("推薦卡上的完成條件和任務頁完全相同（由任務模板提供）", async () => {
     await publishCoffeeTasks();
+    await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] });
     const tasks = (await recommend()).body.tasks as { id: string; requirement: string }[];
-    for (const id of [coffeeSurvey, coffeePurchase, bakery]) {
+    for (const id of [coffeeSurvey, coffeePurchase]) {
       const detail = (await call("GET", `/api/member/tasks/${id}`)).body;
       expect(tasks.find((t) => t.id === id)?.requirement).toBe(detail.requirement);
     }
@@ -2161,7 +2168,7 @@ describe("示範商家與任務：累點與兌點", () => {
     return call("POST", `${taskPath(id)}/survey`, { answers });
   };
 
-  it("飲料、餐飲、生活零售各有一個品牌，活動已發布並分在兩個版位", async () => {
+  it("飲料、餐飲、生活零售各有一個品牌，活動已發布並分在不同版位", async () => {
     for (const category of ["drinks", "dining", "retail"]) {
       const ids = (await call("GET", `/api/member/home?category=${category}`)).body.campaigns.map((c: { id: string }) => c.id);
       expect(ids.length).toBeGreaterThan(0);
@@ -2170,7 +2177,7 @@ describe("示範商家與任務：累點與兌點", () => {
     const placementOf = (id: string) => home.find((c) => c.id === id)?.placement;
     expect(placementOf(tea.survey)).toBe("home-featured");
     expect(placementOf(daily.survey)).toBe("home-featured");
-    expect(placementOf(diner.purchase)).toBe("task-center-top");
+    expect(placementOf(diner.purchase)).toBe("recommended");
     for (const brand of [tea.brand, diner.brand, daily.brand]) {
       expect((await call("GET", `/api/member/brands/${brand}`)).body.stores.length).toBeGreaterThan(0);
     }

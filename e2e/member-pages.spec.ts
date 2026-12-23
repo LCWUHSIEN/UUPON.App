@@ -93,7 +93,7 @@ test("只用鍵盤：填問卷累點、兌換票券、到門市核銷", async ({
     throw new Error(`按 Tab 走不到「${name}」`);
   };
   await page.goto("/surveys");
-  await expect(page.getByTestId("recommendation-campaign-dailypick-survey")).toBeVisible();
+  await expect(page.getByRole("link", { name: "品牌問卷：日日選物環保習慣" })).toBeVisible();
   await tabTo("品牌問卷：日日選物環保習慣");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "提交問卷" })).toBeVisible();
