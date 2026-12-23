@@ -19,6 +19,16 @@ function readPending(id: string): RedemptionRequest | null {
   }
 }
 
+/** crypto.randomUUID 只在 HTTPS 或 localhost 提供；手機用區域網路網址開啟時自行產生 UUID v4 */
+function newRequestId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 function clearPending(id: string) {
   try {
     sessionStorage.removeItem(storageKey(id));
@@ -62,7 +72,7 @@ export function useRedemption({ id, pointCost, balance, quote }: {
 
   async function confirm() {
     if (sending.current || (!pending && (needFreshQuote || quoteError || notLoaded || shortfall > 0))) return;
-    const request = pending ?? (pointCost !== undefined ? { itemId: id, requestId: crypto.randomUUID(), expectedPoints: pointCost } : null);
+    const request = pending ?? (pointCost !== undefined ? { itemId: id, requestId: newRequestId(), expectedPoints: pointCost } : null);
     if (!request) return;
     try {
       sessionStorage.setItem(storageKey(id), JSON.stringify(request));
