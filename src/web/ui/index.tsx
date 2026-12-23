@@ -107,6 +107,12 @@ export function Text({ children, strong }: { children: ReactNode; strong?: boole
   return <AstryxText as="p" display="block" weight={strong ? "semibold" : undefined} className="ui-block-text">{children}</AstryxText>;
 }
 
+/** 一段短文案，每個逗點後換行，讓每行是一個完整的句子片段。太長的片段仍會自動換行。 */
+export function ClauseText({ children }: { children: string }) {
+  const clauses = children.match(/[^，]*，|[^，]+$/g) ?? [];
+  return <Text>{clauses.map((clause, i) => <span key={i} className="ui-clause">{clause}</span>)}</Text>;
+}
+
 /** UUPON 商標。放在標題裡時，報讀器唸「UUPON」。 */
 export function Logo() {
   return <img src={logoUrl} alt="UUPON" width={380} height={111} className="ui-logo" />;
@@ -284,12 +290,11 @@ export function Shelf({ children }: { children: ReactNode }) {
   return <ul className="ui-shelf">{children}</ul>;
 }
 
-/** 商品架上的商品：商標疊在圖片左上角，名稱一行、超過截斷，整塊可點。label 是完整名稱，給報讀器用。 */
-export function ShelfItem({ to, label, image, logo, title, points }: {
+/** 商品架上的商品：名稱一行、超過截斷，整塊可點。label 是完整名稱，給報讀器用。 */
+export function ShelfItem({ to, label, image, title, points }: {
   to: string;
   label: string;
   image?: string;
-  logo?: string;
   title: string;
   points: ReactNode;
 }) {
@@ -297,7 +302,6 @@ export function ShelfItem({ to, label, image, logo, title, points }: {
     <li className="ui-shelf-item">
       <div className="ui-shelf-media">
         {image && <img src={image} alt="" loading="lazy" width={560} height={560} />}
-        {logo && <img src={logo} alt="" width={40} height={40} className="ui-shelf-logo" />}
       </div>
       <Link to={to} aria-label={label} className="ui-shelf-title">{title}</Link>
       {points}

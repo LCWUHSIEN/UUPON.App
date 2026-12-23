@@ -61,6 +61,22 @@ test("活動圖卡不會讓頁面左右捲動", async ({ page }) => {
   }
 });
 
+test("熱門兌換商品的圖片上不疊商標；活動卡的說明在逗點後換行", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const items = page.getByRole("region", { name: "熱門兌換商品" }).getByRole("listitem");
+  await expect(items).toHaveCount(4);
+  // 每個商品只有商品圖和點數圖示
+  for (const item of await items.all()) await expect(item.locator("img")).toHaveCount(2);
+
+  const card = page.getByTestId("campaign-campaign-haoshi-survey");
+  const [first, second] = [card.getByText("告訴我們你的口味，", { exact: true }), card.getByText("完成送 30 點", { exact: true })];
+  await expect(first).toBeVisible();
+  const [above, below] = [(await first.boundingBox())!, (await second.boundingBox())!];
+  expect(below.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
+  expect(below.x).toBeCloseTo(above.x, 0);
+});
+
 test("熱門兌換商品：手機一排兩個，點商品到商品頁，查看全部到商城", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

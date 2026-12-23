@@ -3,6 +3,8 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 /* Astryx 的標題與段落沒有外距；卡片裡直接接著表格或說明時要留一點距離 */
 .ui-block-text { margin-block-end: var(--spacing-2); }
 [data-direction="horizontal"] > .ui-block-text { margin-block-end: 0; }
+/* 短文案的一個片段，各佔一行 */
+.ui-clause { display: block; }
 
 /* 整張可點的卡片：Astryx 的連結只有 1px，靠點擊事件換頁。這裡把連結鋪滿卡片，
    讓長按、中鍵開新分頁等瀏覽器原本的連結功能也能用；卡片裡的其他連結與按鈕疊在它上面。 */
@@ -56,15 +58,13 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-brand-mark img, .ui-brand-initial { flex: none; object-fit: cover; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-full); }
 .ui-brand-initial { display: grid; place-items: center; background: var(--uupon-color-gold-muted); color: var(--color-text-yellow); }
 
-/* 首頁的商品架：比商品卡精簡，商標在圖片左上角，名稱與點數在框外 */
+/* 首頁的商品架：比商品卡精簡，名稱與點數在框外 */
 .ui-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(8rem, 34%)), 1fr)); gap: var(--spacing-4) var(--spacing-3); margin: 0; padding: 0; list-style: none; }
 @media (width >= 640px) { .ui-shelf { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .ui-shelf-item { position: relative; display: flex; flex-direction: column; gap: var(--spacing-1); min-width: 0; }
 .ui-shelf-media { position: relative; aspect-ratio: 1; overflow: hidden; margin-block-end: var(--spacing-1);
   border: 2px solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-surface); }
 .ui-shelf-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.ui-shelf-media .ui-shelf-logo { position: absolute; inset-block-start: var(--spacing-2); inset-inline-start: var(--spacing-2); width: 2.5rem; height: 2.5rem;
-  border: 2px solid var(--color-background-surface); border-radius: var(--radius-full); }
 .ui-shelf-title { overflow: hidden; color: inherit; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 /* 連結鋪滿整塊；焦點框也畫在整塊上（名稱會截斷，畫在名稱上會被切掉） */
 :is(.ui-shelf-title, .ui-banner-title)::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
