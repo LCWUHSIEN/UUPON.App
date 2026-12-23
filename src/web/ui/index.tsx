@@ -300,6 +300,30 @@ export function Modal({ title, isOpen, busy, onClose, children }: {
   );
 }
 
+/** 選擇圖片檔的按鈕。選完就清空，所以重選同一個檔案也會觸發。 */
+export function ImageFileButton({ label, onPick }: { label: string; onPick: (file: File) => void }) {
+  return (
+    <label className="ui-file-button">
+      <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file) onPick(file);
+      }} />
+      {label}
+    </label>
+  );
+}
+
+/** 圖片在會員端的樣子：商標（圓形）、商城商品卡、任務圖卡的直版與寬版。裁切與淡出和實際卡片相同。 */
+export function ImagePreview({ src, shape, caption }: { src: string; shape: "logo" | "tile" | "card-narrow" | "card-wide"; caption: string }) {
+  return (
+    <figure className="ui-image-preview">
+      <img src={src} alt={`${caption}預覽`} className={`ui-crop ui-crop--${shape}`} />
+      <figcaption><Muted>{caption}</Muted></figcaption>
+    </figure>
+  );
+}
+
 /* 按鈕與連結 */
 
 export type ButtonVariant = "default" | "primary" | "danger";

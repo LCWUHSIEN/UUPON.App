@@ -18,10 +18,12 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-card--balance .ui-points { color: inherit; }
 
 /* 有商品圖的卡片。圖片疊在最底層，連結（z-index 1）仍蓋住整張卡片。
-   直版的文字寬度與淡出位置一起決定對比：調整任一個，或換成新的圖片，都要重新確認文字對比至少 4.5:1 */
+   直版的文字寬度與淡出位置一起決定對比：調整任一個都要用全黑的圖片重新確認文字對比至少 4.5:1 */
 .ui-photo-card { overflow: hidden; }
 .ui-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 58%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center;
-  mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.14) 26%, #000 62%); }
+  }
+/* 文字最多蓋到圖片左邊 28%。這一段圖片最多 7% 不透明，所以不管上傳什麼圖片，文字對比都至少 4.5:1 */
+.ui-photo, .ui-crop--card-narrow { mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.07) 28%, #000 64%); }
 .ui-photo-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-2); margin-block-end: var(--spacing-1); }
 .ui-photo-card--image .ui-photo-corner { padding: var(--spacing-0-5) var(--spacing-2); border-radius: var(--radius-full); background: var(--color-background-surface); }
 .ui-photo-card--image .ui-photo-body { max-width: 58%; }
@@ -51,8 +53,21 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 /* 對話框的標題和內容對齊 */
 .ui-modal .astryx-layout-header > div { padding: 0; }
 .ui-brand-mark { display: flex; align-items: center; gap: var(--spacing-1); min-width: 0; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
-.ui-brand-mark img, .ui-brand-initial { flex: none; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-full); }
+.ui-brand-mark img, .ui-brand-initial { flex: none; object-fit: cover; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-full); }
 .ui-brand-initial { display: grid; place-items: center; background: var(--uupon-color-gold-muted); color: var(--color-text-yellow); }
+
+/* 上傳圖片：按鈕與預覽 */
+.ui-file-button { position: relative; display: inline-flex; align-items: center; width: max-content; max-width: 100%; min-height: var(--size-element-md); padding-inline: var(--spacing-3);
+  border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-element); background: var(--color-background-surface); cursor: pointer; }
+.ui-file-button input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.ui-file-button:focus-within { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 2px; }
+.ui-image-preview { display: grid; gap: var(--spacing-1); margin: 0; max-width: 100%; }
+.ui-crop { display: block; max-width: 100%; object-fit: cover; }
+.ui-crop--logo { width: 4rem; height: 4rem; border-radius: var(--radius-full); }
+.ui-crop--tile { width: 10rem; height: 10rem; border-radius: var(--radius-element); }
+/* 尺寸比例與任務圖卡相同：直版約 13:15、右側對齊；寬版高 9rem */
+.ui-crop--card-narrow { width: 13rem; height: 15rem; object-position: 82% center; }
+.ui-crop--card-wide { width: 20rem; height: 9rem; border-radius: var(--radius-element); object-position: center 62%; }
 
 .ui-logo { display: block; width: auto; height: 2.75rem; max-width: 100%; }
 /* 圖示跟著點數字級縮放 */

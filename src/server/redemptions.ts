@@ -17,26 +17,32 @@ import {
 } from "../shared/redemption";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
+import { imageUrl } from "./images";
 import { appendPointTransaction, pointBalance } from "./points";
 import { displayDate, wallClock } from "./settings";
 
 const itemQuery = `SELECT i.id, i.kind, i.title, i.point_cost AS pointCost, i.ticket_expires_on AS expiresOn,
-                           i.active, p.description, b.id AS brandId, b.name AS brandName
+                           i.active, p.description, b.id AS brandId, b.name AS brandName,
+                           p.photo_image_id AS photoImageId, b.logo_image_id AS logoImageId
                     FROM redemption_items i JOIN products p ON p.id = i.product_id
                     JOIN brands b ON b.id = p.brand_id`;
 
-interface ItemRow extends Omit<RedemptionItem, "brand" | "stores"> {
+interface ItemRow extends Omit<RedemptionItem, "brand" | "stores" | "photoUrl"> {
   active: 0 | 1;
   brandId: string;
   brandName: string;
+  photoImageId: string | null;
+  logoImageId: string | null;
 }
 
-function catalogItem(db: Db, { brandId, brandName, active, ...item }: ItemRow) {
+function catalogItem(db: Db, { brandId, brandName, photoImageId, logoImageId, active, ...item }: ItemRow) {
   const stores = db.prepare(
     `SELECT s.id, s.name, s.brand_id AS brandId FROM redemption_item_stores m
      JOIN stores s ON s.id = m.store_id WHERE m.item_id = ? ORDER BY s.id`,
   ).all(item.id) as RedemptionItem["stores"];
-  return { active: active === 1, item: { ...item, brand: { id: brandId, name: brandName }, stores } };
+  return { active: active === 1, item: {
+    ...item, photoUrl: imageUrl(photoImageId), brand: { id: brandId, name: brandName, logoUrl: imageUrl(logoImageId) }, stores,
+  } };
 }
 
 export function redemptionItems(db: Db, category: string | undefined, featuredOnly = false): RedemptionItem[] {

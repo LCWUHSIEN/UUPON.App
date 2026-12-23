@@ -1,0 +1,16 @@
+/** 上傳圖片的大小上限（位元組）。管理端會先縮小再上傳，正常不會碰到。 */
+export const MAX_IMAGE_BYTES = 1_000_000;
+
+const startsWith = (bytes: Uint8Array, signature: number[], offset = 0) =>
+  signature.every((b, i) => bytes[offset + i] === b);
+const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0));
+
+export type ImageType = "image/png" | "image/jpeg" | "image/webp";
+
+/** 看檔案內容判斷格式，不相信副檔名或瀏覽器給的類型。不接受 SVG，因為它可以夾帶程式碼。 */
+export function detectImageType(bytes: Uint8Array): ImageType | null {
+  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
+  if (startsWith(bytes, [0xff, 0xd8, 0xff])) return "image/jpeg";
+  if (startsWith(bytes, ascii("RIFF")) && startsWith(bytes, ascii("WEBP"), 8)) return "image/webp";
+  return null;
+}

@@ -23,7 +23,9 @@ export interface RedemptionItem {
   description: string;
   pointCost: number;
   expiresOn: string | null;
-  brand: NamedLink;
+  /** 上傳的商品圖網址；沒有上傳時是 null */
+  photoUrl: string | null;
+  brand: NamedLink & { logoUrl: string | null };
   stores: ApplicableStore[];
 }
 
@@ -77,7 +79,7 @@ export interface AdminRedemption {
   usedStoreName: string | null;
 }
 
-type Offer = Pick<RedemptionItem, "pointCost" | "expiresOn" | "brand" | "stores"> & { active: boolean };
+type Offer = Pick<RedemptionItem, "pointCost" | "expiresOn" | "stores"> & { brand: NamedLink; active: boolean };
 
 export const redemptionRejectionLabels = {
   "item-unavailable": "此項目目前無法兌換。",

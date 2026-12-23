@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { placements } from "./campaign";
+import { detectImageType, MAX_IMAGE_BYTES } from "./images";
 import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, radiusOptions, testLocations, type TestLocationId } from "./search";
 import { MAX_SURVEY_QUESTIONS } from "./templates";
 
@@ -50,6 +51,11 @@ const hoursOfDay = z
   .object({ open: z.string().regex(/^\d{2}:\d{2}$/), close: z.string().regex(/^\d{2}:\d{2}$/) })
   .refine((h) => h.close > h.open, "打烊時間必須晚於開店時間（首版不支援跨夜營業）")
   .nullable();
+
+/** 上傳的圖片內容 */
+export const imageUploadSchema = z.instanceof(Uint8Array)
+  .refine((bytes) => bytes.byteLength <= MAX_IMAGE_BYTES, { error: "圖片太大，上限是 1 MB", abort: true })
+  .refine((bytes) => detectImageType(bytes) !== null, "圖片格式只接受 JPG、PNG 或 WebP");
 
 export const brandSchema = z.object({
   name: z.string().trim().min(1, "請填寫品牌名稱"),

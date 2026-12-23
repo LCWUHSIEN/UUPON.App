@@ -1319,7 +1319,14 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
       });
       expect((await submit(surveyPath("legacy-survey"), validAnswers)).status).toBe(201);
-      expect((await submit(redemptionPath, receipt({ itemId: "legacy-offer" }))).status).toBe(201);
+      // 兌換項目的查詢會用到之後的 migration 新增的圖片欄位，所以舊的兌換資料直接用 SQL 建立
+      oldDb.exec(`INSERT INTO point_transactions (id, member_id, source_kind, source_id, delta, at)
+          VALUES ('legacy-debit', 'demo-member', 'redemption', 'legacy-redemption', -40, '2026-12-20T10:05:00');
+        INSERT INTO redemptions (id, member_id, item_id, brand_id, request_id, point_transaction_id, points_spent, item_name, at)
+          VALUES ('legacy-redemption', 'demo-member', 'legacy-offer', 'legacy-brand', 'legacy-request', 'legacy-debit', 40,
+            '既有咖啡券', '2026-12-20T10:05:00');
+        INSERT INTO tickets (id, redemption_id, expires_on) VALUES ('legacy-ticket', 'legacy-redemption', '2027-01-31');
+        INSERT INTO ticket_stores (ticket_id, store_id) VALUES ('legacy-ticket', 'legacy-store');`);
 
       const preservedTables = [
         "members", "survey_responses", "task_verifications", "point_transactions", "redemptions", "tickets", "ticket_stores",
@@ -2073,5 +2080,81 @@ describe("已完成的任務", () => {
 
     expect((await setTime("2027-02-15T10:00")).status).toBe(200);
     expect((await completed()).map((t) => t.id)).toEqual(["campaign-sunnytea-survey", "campaign-haoshi-purchase"]);
+  });
+});
+
+describe("品牌與產品的圖片", () => {
+  const png = (tail: number, size = 64) => {
+    const bytes = new Uint8Array(size);
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    bytes[size - 1] = tail;
+    return bytes;
+  };
+  const upload = async (path: string, body: Uint8Array | string) => {
+    const res = await app.request(`/api/admin/${path}`, { method: "PUT", body: body as BodyInit });
+    return { status: res.status, body: await res.json() };
+  };
+  const homeBrand = async () => (await call("GET", "/api/member/home")).body.campaigns
+    .find((c: { brand: { id: string } }) => c.brand.id === "brand-dailypick").brand;
+  const latte = async () => (await call("GET", "/api/member/redemption-items")).body.items
+    .find((i: { id: string }) => i.id === "redemption-cloudbean-latte");
+  const storedImages = () => (db.prepare("SELECT COUNT(*) AS n FROM images").get() as { n: number }).n;
+
+  it("沒有上傳時是 null，會員端自行顯示示意圖", async () => {
+    expect(await homeBrand()).toMatchObject({ logoUrl: null, photoUrl: null });
+    expect(await latte()).toMatchObject({ photoUrl: null, brand: { logoUrl: null } });
+  });
+
+  it("上傳商標與活動圖後，管理端與會員端都拿到網址，讀出來的內容相同", async () => {
+    const logo = await upload("brands/brand-dailypick/logo", png(1));
+    expect(logo.status).toBe(200);
+    const { logoUrl, photoUrl } = (await upload("brands/brand-dailypick/photo", png(2))).body.item;
+    expect(logoUrl).toBe(logo.body.item.logoUrl);
+    expect(await homeBrand()).toMatchObject({ logoUrl, photoUrl });
+    const res = await app.request(photoUrl);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(png(2));
+  });
+
+  it("產品的商品圖出現在兌換項目", async () => {
+    const { photoUrl } = (await upload("products/product-cloudbean-latte/photo", png(3))).body.item;
+    expect(photoUrl).toMatch(/^\/api\/images\//);
+    expect(await latte()).toMatchObject({ photoUrl });
+  });
+
+  it("換圖後網址不同、舊圖刪除；移除後回到沒有圖片", async () => {
+    const first = (await upload("brands/brand-dailypick/logo", png(1))).body.item.logoUrl;
+    const second = (await upload("brands/brand-dailypick/logo", png(2))).body.item.logoUrl;
+    expect(second).not.toBe(first);
+    expect((await app.request(first)).status).toBe(404);
+    expect(storedImages()).toBe(1);
+    expect((await call("DELETE", "/api/admin/brands/brand-dailypick/logo")).body.item.logoUrl).toBeNull();
+    expect((await call("DELETE", "/api/admin/brands/brand-dailypick/logo")).status).toBe(200);
+    expect(storedImages()).toBe(0);
+  });
+
+  it("修改品牌文字不影響圖片", async () => {
+    const { item } = (await upload("brands/brand-dailypick/logo", png(1))).body;
+    const { id, ...body } = item;
+    const saved = await call("PUT", `/api/admin/brands/${id}`, { ...body, description: "新的簡介" });
+    expect(saved.body.item).toMatchObject({ description: "新的簡介", logoUrl: item.logoUrl });
+  });
+
+  it("不接受不是圖片的內容、過大的檔案與不存在的對象", async () => {
+    expect((await upload("brands/brand-dailypick/logo", "<svg/>")).body.error).toContain("JPG、PNG 或 WebP");
+    const large = await upload("brands/brand-dailypick/photo", png(1, 1_000_001));
+    expect(large).toMatchObject({ status: 422, body: { error: expect.stringContaining("1 MB") } });
+    expect((await upload("brands/no-such-brand/logo", png(1))).status).toBe(404);
+    // 產品沒有商標
+    expect((await app.request("/api/admin/products/product-cloudbean-latte/logo", { method: "PUT", body: png(1) })).status).toBe(404);
+    expect(storedImages()).toBe(0);
+  });
+
+  it("重建示範資料會清掉上傳的圖片", async () => {
+    await upload("brands/brand-dailypick/logo", png(1));
+    seedDemo(db);
+    expect(storedImages()).toBe(0);
+    expect(await homeBrand()).toMatchObject({ logoUrl: null });
   });
 });

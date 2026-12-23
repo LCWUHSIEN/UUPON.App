@@ -11,15 +11,11 @@ export class ApiError extends Error {
 
 export const SERVER_UNREACHABLE = "無法連線到伺服器，請確認伺服器已啟動後再試一次。";
 
-export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   let res: Response;
   let data: { error?: string; violations?: Violation[] };
   try {
-    res = await fetch(`/api${path}`, {
-      method: init?.method ?? "GET",
-      headers: { "content-type": "application/json" },
-      body: init?.body === undefined ? undefined : JSON.stringify(init.body),
-    });
+    res = await fetch(`/api${path}`, init);
     data = await res.json();
   } catch {
     // 連不上或回應不是 JSON（例如後端停止、代理伺服器回錯誤頁）
@@ -29,9 +25,20 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   return data as T;
 }
 
+export const api = <T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> =>
+  send(path, {
+    method: init?.method ?? "GET",
+    headers: { "content-type": "application/json" },
+    body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+
+/** 上傳圖片：請求內容就是圖片檔 */
+export const uploadImage = <T>(path: string, image: Blob): Promise<T> =>
+  send(path, { method: "PUT", headers: { "content-type": image.type }, body: image });
+
 export interface Category { id: string; name: string }
-export interface Brand { id: string; name: string; categoryId: string; description: string }
-export interface Product { id: string; brandId: string; name: string; description: string }
+export interface Brand { id: string; name: string; categoryId: string; description: string; logoUrl: string | null; photoUrl: string | null }
+export interface Product { id: string; brandId: string; name: string; description: string; photoUrl: string | null }
 export interface Audience { id: string; name: string; description: string }
 export interface Store { id: string; brandId: string; name: string; address: string; lat: number | null; lng: number | null; hours: WeeklyHours }
 export interface TemplateInfo { id: string; name: string; maxDays: number; minReward: number; maxReward: number; fields: TemplateField[] }
@@ -47,7 +54,7 @@ export interface Campaign extends CampaignDraft {
 export interface LogEntry { at: string; actor: string; action: string; detail: string }
 export interface CampaignDetail { campaign: Campaign; violations: Violation[]; log: LogEntry[] }
 
-export interface MemberBrand { id: string; name: string; category: Category; description: string }
+export interface MemberBrand { id: string; name: string; category: Category; description: string; logoUrl: string | null; photoUrl: string | null }
 export interface MemberCampaign {
   id: string;
   name: string;
