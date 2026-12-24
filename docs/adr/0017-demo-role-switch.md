@@ -17,5 +17,5 @@
 
 ## 後果
 
-- **這不是安全控管**：任何人都能切換角色，也能自己改標頭。線上展示仍靠全站共用密碼保護（[ADR 0014](0014-online-demo-single-service-with-shared-password.md)）。
+- **這不是安全控管**：任何人都能切換角色，也能自己改標頭。線上展示的共用密碼改為選用後，任何有網址的人都能操作管理端（[ADR 0014](0014-online-demo-single-service-with-shared-password.md)）。
 - 接上登入時，把 `src/server/app.ts` 的 `roleOf` 與 `operator` 改成從登入狀態取得，並拒絕沒有角色的請求；權限表與畫面可以沿用。

@@ -8,7 +8,8 @@ import { createSite, sitePasswordFromEnv } from "./site";
 
 loadLocalEnv();
 // --site：線上展示，由同一個網址提供畫面與 API（npm start）
-const sitePassword = process.argv.includes("--site") ? sitePasswordFromEnv(process.env) : null;
+const isSite = process.argv.includes("--site");
+const sitePassword = isSite ? sitePasswordFromEnv(process.env) : null;
 const ai = aiProvidersFromEnv(process.env);
 const file = process.env.UUPON_DB ?? "data/uupon.db";
 if (file !== ":memory:") mkdirSync("data", { recursive: true });
@@ -18,9 +19,9 @@ if (isEmpty) seedDemo(db);
 
 const port = Number(process.env.PORT ?? 8787);
 const api = createApp(db, undefined, ai);
-const app = sitePassword === null ? api : createSite(api, { dist: "dist", password: sitePassword });
+const app = isSite ? createSite(api, { dist: "dist", password: sitePassword }) : api;
 serve({ fetch: app.fetch, port }, () => {
-  if (sitePassword !== null) console.log(`UUPON 線上展示：連接埠 ${port}（需要共用密碼）`);
+  if (isSite) console.log(`UUPON 線上展示：連接埠 ${port}（${sitePassword === null ? "不需要密碼，任何有網址的人都能開啟管理端" : "需要共用密碼"}）`);
   console.log(`UUPON API：http://localhost:${port}/api（資料庫 ${file}${isEmpty ? "，已建立示範資料" : ""}）`);
   console.log(`AI：${ai.searchIntent ? `Gemini（${ai.searchIntent.name}、${ai.surveySummary?.name}）` : "模擬 AI（只驗證操作流程）"}`);
 });

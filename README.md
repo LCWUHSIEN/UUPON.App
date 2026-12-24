@@ -37,12 +37,14 @@ API 在 `http://localhost:8787/api`，開發時由 Vite 轉送 `/api/`。所有�
 
 1. 到 [Render](https://render.com) 用 GitHub 帳號註冊，並允許它讀取這個專案。
 2. 選 **New → Blueprint**，選擇這個專案。
-3. 在 `UUPON_SITE_PASSWORD` 填入自己想的共用密碼（至少 12 個字），然後建立。
-4. 完成後開啟 Render 給的網址；管理端在網址後面加 `/admin`。瀏覽器詢問時，使用者名稱隨意填，密碼填剛才設定的那組。
+3. 直接建立，不必填密碼。
+4. 完成後開啟 Render 給的網址；管理端在網址後面加 `/admin`。
+
+**預設不需要密碼**，任何有網址的人都能開啟會員端與管理端，請不要放真實資料。需要保護時，在 Render 的 **Environment** 加上 `UUPON_SITE_PASSWORD`（至少 12 個字）；要取消就刪除這個變數，再重新部署。設了密碼後，LINE 等 App 內建的瀏覽器可能不會跳出密碼視窗，直接點連結會顯示 `Unauthorized`，要改用 Chrome 或 Safari 開啟。
 
 之後 `main` 更新且 CI 通過，網站會自動更新。閒置 15 分鐘會休眠，再開約等 1 分鐘；每次休眠或更新後，資料都會回到示範狀態。所有人共用同一個示範會員。
 
-在自己的電腦試跑：設定環境變數 `UUPON_SITE_PASSWORD`，再執行 `npm run build` 和 `npm start`，網址是 `http://localhost:8787/`。
+在自己的電腦試跑：執行 `npm run build` 和 `npm start`，網址是 `http://localhost:8787/`。
 
 **展示時間**在點鑽管理端上方設定，平台以它判斷活動期間與門市營業狀態；示範資料預設為 2026-12-20 10:00。首版不做登入，操作者名稱在管理端上方的「展示控制」填寫，只用於活動紀錄。
 

@@ -13,5 +13,4 @@ services:
     envVars:
       - key: UUPON_AI
         value: mock
-      - key: UUPON_SITE_PASSWORD
-        sync: false # 建立時在 Render 填寫，不進版控
+      # 不設密碼。需要保護時，在 Render 的 Environment 自行加上 UUPON_SITE_PASSWORD（至少 12 個字）
