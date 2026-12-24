@@ -71,6 +71,7 @@ import { memberInterests, memberRecommendations, setMemberInterests } from "./re
 import { summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
 import { memberAiSearch, memberNearby, memberSearch } from "./search";
 import { displayDate, getDisplayTime, setDisplayTime } from "./settings";
+import { submitCheckIn } from "./check-ins";
 import { submitTicketTask } from "./ticket-tasks";
 import { campaignParticipation, campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
@@ -177,7 +178,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/categories", (c) => c.json({ categories: catalog.categories() }));
   app.get("/templates", (c) =>
     c.json({
-      templates: Object.values(taskTemplates).map(({ checkFields: _, survey: _survey, purchase: _purchase, ticket: _ticket, ...t }) => t),
+      templates: Object.values(taskTemplates).map(({ checkFields: _, survey: _survey, purchase: _purchase, ticket: _ticket, checkIn: _checkIn, ...t }) => t),
       placements: Object.entries(placements).map(([id, name]) => ({ id, name })),
     }),
   );
@@ -356,6 +357,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     const { transactionId } = await parse(c, purchaseSubmissionSchema);
     return c.json(submitPurchase(db, member(c), c.req.param("id"), transactionId), 201);
   });
+  app.post("/member/tasks/:id/check-in", (c) => c.json(submitCheckIn(db, member(c), c.req.param("id")), 201));
   app.post("/member/tasks/:id/ticket", async (c) => {
     const { recordId } = await parse(c, ticketTaskSubmissionSchema);
     return c.json(submitTicketTask(db, member(c), c.req.param("id"), recordId), 201);

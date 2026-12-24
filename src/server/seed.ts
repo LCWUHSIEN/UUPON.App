@@ -23,6 +23,7 @@ export function seedDemo(db: Db): void {
   db.transaction(() => {
     for (const table of [
       "notification_reads",
+      "check_ins",
       "ticket_gifts",
       "ticket_uses",
       "ticket_stores",
@@ -159,7 +160,7 @@ export function seedDemo(db: Db): void {
   })();
 }
 
-/** 離峰消費、好久不見、用券回饋、好友同享各一個已發布的活動，以及一個已排程的活動 */
+/** 離峰消費、好久不見、用券回饋、好友同享、每日簽到各一個已發布的活動，以及一個已排程的活動 */
 function seedStickinessTasks(db: Db, now: string) {
   const campaign = db.prepare(
     `INSERT INTO campaigns (id, status, name, brand_id, template_id, template_fields, copy, publish_date, start_date, end_date,
@@ -180,6 +181,9 @@ function seedStickinessTasks(db: Db, now: string) {
     { id: "campaign-sunnytea-gift-share", name: "晴茶飲請好友喝茶", brandId: "brand-sunnytea", templateId: "gift-share",
       fields: {}, copy: "送好友一杯茶",
       reward: 10, quota: 200, budget: 2000, storeId: "store-sunnytea-shilin" },
+    { id: "campaign-sunnytea-check-in", name: "晴茶飲每日簽到", brandId: "brand-sunnytea", templateId: "check-in",
+      fields: { requiredDays: 3 }, copy: "天天來簽到，集滿送點數",
+      reward: 20, quota: 200, budget: 4000, storeId: "store-sunnytea-shilin" },
     { id: "campaign-wheatfield-new-year", name: "麥穗烘焙所新年早餐", brandId: "brand-wheatfield", templateId: "off-peak",
       fields: { minSpend: 80, days: [1, 2, 3, 4, 5, 6, 0], from: "08:00", to: "10:30" }, copy: "新年第一份早餐",
       reward: 30, quota: 100, budget: 3000, storeId: "store-wheatfield-zhongshan", publishDate: "2026-12-28", startDate: "2027-01-01" },
@@ -187,6 +191,10 @@ function seedStickinessTasks(db: Db, now: string) {
     campaign.run({ publishDate: null, startDate: "2026-12-10", ...c, fields: JSON.stringify(c.fields), now });
     db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, ?)").run(c.id, storeId);
     db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, '示範資料', 'approve-and-publish', '由 seed 建立')").run(c.id, now);
+  }
+  // 小安已簽到兩天，展示當天再簽到一次就集滿
+  for (const date of ["2026-12-17", "2026-12-19"]) {
+    db.prepare("INSERT INTO check_ins (member_id, campaign_id, date, at) VALUES (?, 'campaign-sunnytea-check-in', ?, ?)").run(DEMO_MEMBER_ID, date, now);
   }
 }
 

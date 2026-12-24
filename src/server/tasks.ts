@@ -8,6 +8,7 @@ import {
   taskDecisionLabels,
   type CampaignParticipation,
   type CampaignTaskRecords,
+  type CheckInTaskDetail,
   type SurveyCompletion,
   type TaskDetail,
   type TicketTaskDetail,
@@ -15,6 +16,7 @@ import {
   type VerificationRecord,
 } from "../shared/task-verification";
 import { getTaskTemplate, type SurveyAnswer } from "../shared/templates";
+import { memberCheckIns } from "./check-ins";
 import { findCampaign } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
@@ -23,8 +25,8 @@ import { memberPosTransactions } from "./purchases";
 import { memberTicketRecords } from "./ticket-tasks";
 import { getDisplayTime, wallClock } from "./settings";
 
-export function memberTask(db: Db, memberId: string, campaignId: string): TaskDetail | PurchaseTaskDetail | TicketTaskDetail {
-  return db.transaction((): TaskDetail | PurchaseTaskDetail | TicketTaskDetail => {
+export function memberTask(db: Db, memberId: string, campaignId: string): TaskDetail | PurchaseTaskDetail | TicketTaskDetail | CheckInTaskDetail {
+  return db.transaction((): TaskDetail | PurchaseTaskDetail | TicketTaskDetail | CheckInTaskDetail => {
     const campaign = findCampaign(db, campaignId);
     const usage = grantUsage(db, memberId, campaign);
     const eligibility = taskGrantEligibility(campaign, getDisplayTime(db).slice(0, 10), usage);
@@ -56,6 +58,12 @@ export function memberTask(db: Db, memberId: string, campaignId: string): TaskDe
         requirement: template.requirement(campaign.templateFields),
         balance: pointBalance(db, memberId),
         records: memberTicketRecords(db, memberId, campaign, template.ticket.activity),
+      };
+    }
+    if (template?.checkIn) {
+      return { ...common, kind: "check-in",
+        requirement: template.requirement(campaign.templateFields),
+        checkIn: memberCheckIns(db, memberId, campaign, template.checkIn.requiredDays(campaign.templateFields)),
       };
     }
     throw new HttpError(404, "找不到可參與的任務");

@@ -68,6 +68,8 @@ export interface TaskTemplate {
   purchase?: PurchaseTemplate;
   /** 以票券紀錄驗證的任務：核銷票券，或好友領取贈送的票券 */
   ticket?: { activity: TicketActivity };
+  /** 每天簽到一次，活動期間內集滿天數才發點 */
+  checkIn?: { requiredDays(fields: Record<string, unknown>): number };
 }
 
 export const MAX_SURVEY_QUESTIONS = 10;
@@ -263,8 +265,32 @@ const giftShare: TaskTemplate = {
   ticket: { activity: "gift" },
 };
 
+const MIN_CHECK_IN_DAYS = 2;
+const MAX_CHECK_IN_DAYS = 30;
+
+const checkIn: TaskTemplate = {
+  id: "check-in",
+  name: "每日簽到",
+  maxDays: 90,
+  minReward: 1,
+  maxReward: 100,
+  fields: [{ key: "requiredDays", label: `要簽到幾天（${MIN_CHECK_IN_DAYS}–${MAX_CHECK_IN_DAYS} 天，不必連續）`, kind: "number" }],
+  checkFields: ({ requiredDays: n }) =>
+    typeof n === "number" && Number.isInteger(n) && n >= MIN_CHECK_IN_DAYS && n <= MAX_CHECK_IN_DAYS
+      ? [] : [`每日簽到的天數須為 ${MIN_CHECK_IN_DAYS}–${MAX_CHECK_IN_DAYS} 天`],
+  checkPeriod(fields, startDate, endDate) {
+    const days = periodDays(startDate, endDate);
+    return Number(fields.requiredDays) > days ? [`活動期間只有 ${days} 天，會員無法簽到滿 ${String(fields.requiredDays)} 天`] : [];
+  },
+  suggestedReward: 20,
+  draftFields: ({ constraints }) => ({ requiredDays: Number(constraints.match(/滿\s*(\d+)\s*天/)?.[1] ?? 7) }),
+  requirement: (fields) =>
+    `活動期間每天可以簽到一次，累計滿 ${String(fields.requiredDays)} 天就取得點數，不必連續。名額有限，先集滿先得。`,
+  checkIn: { requiredDays: (fields) => Number(fields.requiredDays) },
+};
+
 export const taskTemplates: Record<string, TaskTemplate> = Object.fromEntries(
-  [survey, purchase, offPeak, winBack, ticketUse, giftShare].map((t) => [t.id, t]),
+  [survey, purchase, offPeak, winBack, ticketUse, giftShare, checkIn].map((t) => [t.id, t]),
 );
 
 export function getTaskTemplate(id: string | null): TaskTemplate | undefined {

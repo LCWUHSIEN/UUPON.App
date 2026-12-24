@@ -1528,7 +1528,7 @@ describe("任務推薦（#8）", () => {
 
     const answers = [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "少糖" }];
     expect((await call("POST", "/api/member/tasks/campaign-sunnytea-survey/survey", { answers })).status).toBe(201);
-    const preferred = [coffeePurchase, "campaign-sunnytea-purchase", "campaign-sunnytea-off-peak", "campaign-sunnytea-gift-share"];
+    const preferred = [coffeePurchase, "campaign-sunnytea-purchase", "campaign-sunnytea-off-peak", "campaign-sunnytea-gift-share", "campaign-sunnytea-check-in"];
     for (const ids of await orders(false)) expect(preferred).toEqual(expect.arrayContaining(ids.slice(1)));
   });
 
@@ -3202,5 +3202,47 @@ describe("離峰消費、好久不見、用券回饋、好友同享（ADR 0024�
     const { body } = await call("GET", "/api/admin/campaigns/campaign-wheatfield-new-year");
     expect(body.campaign.displayStatus).toBe("scheduled");
     expect(await homeCampaignIds()).not.toContain("campaign-wheatfield-new-year");
+  });
+});
+
+describe("每日簽到集滿才發點（ADR 0025）", () => {
+  const setNow = (displayTime: string) => call("PUT", "/api/settings/display-time", { displayTime });
+  const publish = async (overrides: Record<string, unknown> = {}) => {
+    const id = await createDraft({ templateId: "check-in", templateFields: { requiredDays: 2 }, ...overrides });
+    expect((await act(id, "approve-and-publish")).status).toBe(200);
+    return id;
+  };
+  const checkIn = (id: string) => call("POST", `/api/member/tasks/${id}/check-in`);
+  const grants = (id: string) => db.prepare("SELECT COUNT(*) FROM point_transactions WHERE campaign_id = ?").pluck().get(id);
+
+  it("同一天重複簽到只算一次；不必連續，集滿那天發一次點", async () => {
+    const id = await publish();
+    expect(await checkIn(id)).toMatchObject({ status: 201, body: { completion: null, checkIn: { dates: ["2026-12-20"], checkedToday: true } } });
+    expect((await checkIn(id)).body.checkIn.dates).toHaveLength(1);
+    expect(grants(id)).toBe(0);
+    await setNow("2026-12-23T08:00");
+    expect((await call("GET", `/api/member/tasks/${id}`)).body).toMatchObject({ kind: "check-in", eligibility: "eligible", checkIn: { checkedToday: false } });
+    expect((await checkIn(id)).body).toMatchObject({ balance: 50, completion: { transaction: { delta: 50 } }, checkIn: { dates: ["2026-12-20", "2026-12-23"] } });
+    await setNow("2026-12-24T08:00");
+    expect(await checkIn(id)).toMatchObject({ status: 409, body: { violations: [{ code: "already-claimed" }] } });
+    expect(grants(id)).toBe(1);
+  });
+
+  it("名額用完後不能再簽到，不留下簽到紀錄，但留下未通過的原因", async () => {
+    const id = await publish({ quota: 1 });
+    const friend = () => app.request(`/api/member/tasks/${id}/check-in`, { method: "POST", headers: { "x-member": "demo-friend" } });
+    await checkIn(id);
+    expect((await friend()).status).toBe(201);
+    await setNow("2026-12-21T08:00");
+    await checkIn(id);
+    expect((await friend()).status).toBe(409);
+    expect(db.prepare("SELECT COUNT(*) FROM check_ins WHERE campaign_id = ? AND member_id = 'demo-friend'").pluck().get(id)).toBe(1);
+    expect((await call("GET", `/api/admin/campaigns/${id}/participation`)).body).toMatchObject({ passed: 1, rejections: [{ reason: "quota-exhausted", count: 1 }] });
+  });
+
+  it("預告期間不能簽到，其他任務不能用簽到完成", async () => {
+    const id = await publish({ publishDate: "2026-12-20", startDate: "2026-12-22" });
+    expect((await checkIn(id)).body.violations[0].code).toBe("not-started");
+    expect((await checkIn("campaign-haoshi-purchase")).status).toBe(404);
   });
 });

@@ -1,6 +1,7 @@
 import type { CampaignDraft } from "./campaign";
 import { isUpcoming, isVisibleToMembers, type StoredStatus } from "./lifecycle";
 import type { PointGrantRecord, PointTransaction } from "./points";
+import type { CheckInProgress } from "./check-in";
 import { purchaseDecisionLabels, type PosTransactionOption, type PurchaseRejection } from "./purchase";
 import type { Schedule } from "./schedule";
 import { ticketDecisionLabels, type TicketRecordOption, type TicketRejection } from "./ticket-task";
@@ -85,10 +86,22 @@ export interface TicketTaskDetail extends Omit<TaskDetail, "questions"> {
   records: TicketRecordOption[];
 }
 
+export interface CheckInTaskDetail extends Omit<TaskDetail, "questions"> {
+  kind: "check-in";
+  checkIn: CheckInProgress;
+}
+
 export interface TaskCompletion {
   progress: "completed";
   balance: number;
   transaction: PointTransaction;
+}
+
+/** 簽到的結果；completion 只有集滿的那一次才有 */
+export interface CheckInResult {
+  checkIn: CheckInProgress;
+  balance: number;
+  completion: TaskCompletion | null;
 }
 
 export type SurveyCompletion = TaskCompletion;
