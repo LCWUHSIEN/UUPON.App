@@ -1923,6 +1923,40 @@ describe("兌換助理", () => {
     expect((await ask("想吃便當")).body.message).toBe("推薦便當。");
   });
 
+  it("把提問拆成條件：下一步看得到，漏填的時間與保留點數由平台補上", async () => {
+    const request = { goal: "換咖啡和帶回家的東西", wants: ["咖啡", "帶回家的東西"], at: "2026-12-21T15:00", place: "大安區", reservePoints: 80, sameStore: true };
+    const lines = (other: string) => [{ itemId: latte, quantity: 1 }, { itemId: other, quantity: 1 }];
+    const seen = script({ ...calculate(lines("redemption-dailypick-tote")), request },
+      { action: "answer", message: "拿鐵加購物袋共 90 點。", comboIds: ["combo-1"] }, calculate(lines(beans)),
+      { action: "answer", message: "拿鐵加單品豆共 100 點，都在信義店。", comboIds: ["combo-2"] });
+    const { body } = await ask("明天下午三點我在大安區，想換咖啡和帶回家的東西，同一家店，至少留 80 點");
+    expect(seen[0].understood).toBeNull();
+    expect(seen[1].understood).toMatchObject({ reservePoints: 80, sameStore: true });
+    expect(seen[1].toolLog[0].call).toMatchObject({ at: "2026-12-21T15:00", reservePoints: 80 });
+    expect(result(seen[1])).toMatchObject({ weekday: "一", combos: [{ available: 120 }] });
+    expect(seen[2].problem).toContain("同一家店領齊");
+    expect(body.combos).toMatchObject([{ total: 100, sameStores: ["雲豆咖啡 信義店"] }]);
+  });
+
+  it("會員一次要好幾樣卻沒有算組合時，提醒一次", async () => {
+    const card = { itemId: latte, storeId: "store-cloudbean-xinyi" };
+    const seen = script({ action: "answer", message: "推薦拿鐵。", cards: [card], request: { goal: "換兩樣", wants: ["咖啡", "帶回家的東西"] } },
+      calculate([{ itemId: latte, quantity: 1 }, { itemId: beans, quantity: 1 }]), { action: "answer", message: "一共 100 點。", comboIds: ["combo-1"] });
+    expect((await ask("咖啡和帶回家的東西")).body.combos).toHaveLength(1);
+    expect(seen[1].problem).toContain("一次想要 2 樣東西（咖啡、帶回家的東西）");
+    // 說沒有一家店能領齊時，附上門市實際有的品項
+    const next = script({ action: "answer", message: "沒有一家店能領齊。", request: { goal: "同一家店", sameStore: true } });
+    await ask("改成同一家店");
+    expect(next[1].problem).toMatch(/雲豆咖啡 信義店（(?=[^）]*季節單品豆 60 點)(?=[^）]*燕麥拿鐵兌換券 40 點)/);
+  });
+
+  it("推薦的組合用到會員要保留的點數時，提醒一次", async () => {
+    const answer = { action: "answer", message: "便當 80 點。", comboIds: ["combo-1"] };
+    const seen = script(calculate([{ itemId: bento, quantity: 1 }]), { ...answer, request: { goal: "留 150 點", reservePoints: 150 } }, answer);
+    await ask("留 150 點");
+    expect(seen[2].problem).toContain("保留 150 點");
+  });
+
   it("文字推薦了多個品項卻沒有附上卡片或組合時，提醒一次", async () => {
     const seen = script({ action: "answer", message: "信義店可以換雲豆咖啡的季節單品豆與燕麥拿鐵。" });
     expect((await ask("同一家店拿齊")).status).toBe(200);

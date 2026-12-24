@@ -228,7 +228,12 @@ function assistantTools(db: Db, memberId: string, location: Location, previous: 
     const options = (items.get(itemId)?.stores ?? []).flatMap((s) => offerAt(itemId, s.id) ?? []);
     return options.find((o) => preferred.includes(o.store.name)) ?? options.sort((a, b) => a.store.distanceKm - b.store.distanceKm)[0];
   };
-  return { run, nearby, items, balance, now, categories, combos, offerAt, offerFor, limits, proposed, shortages };
+  /** 有兩種以上品項的門市，供「同一家店領齊」對照 */
+  const oneStop = () => storeRows.flatMap((s) => {
+    const here = [...items.values()].filter((i) => i.stores.some((x) => x.id === s.id));
+    return here.length > 1 ? [`${s.name}（${here.map((i) => `${i.title} ${i.pointCost} 點`).join("、")}）`] : [];
+  }).join("；");
+  return { run, oneStop, nearby, items, balance, now, categories, combos, offerAt, offerFor, limits, proposed, shortages };
 }
 
 /** 一次提問：AI 逐步決定查什麼，平台執行唯讀工具並檢查回答。失敗時丟出 503，畫面退回關鍵字搜尋。 */
@@ -252,7 +257,7 @@ export async function askAssistant(
     pointBalance: tools.balance,
     nearby: tools.nearby(),
     categories: tools.categories,
-    toolLog: [], callsLeft: ASSISTANT_MAX_CALLS, problem: null,
+    understood: null, toolLog: [], callsLeft: ASSISTANT_MAX_CALLS, problem: null,
   };
   const asked = [question, ...history.map((t) => t.question)].flatMap(numbersIn);
 
@@ -264,11 +269,16 @@ export async function askAssistant(
     const parsed = assistantStepSchema.safeParse(output);
     if (!parsed.success) return { error: invalidOutput(parsed.error) };
     const step = parsed.data;
+    input.understood = step.request ?? input.understood;
     const refuse = (detail: string) => ({ error: new AiError("invalid-output", detail) });
     if (step.action === "tools") {
       if (step.toolCalls.length === 0) return refuse("toolCalls：選擇使用工具，但沒有指定工具");
       if (input.callsLeft === 1) return refuse("action：已經到步數上限，只能回答或反問");
-      input.toolLog = [...input.toolLog, ...step.toolCalls.map((call) => ({ call, result: tools.run(call) }))];
+      input.toolLog = [...input.toolLog, ...step.toolCalls.map((original) => {
+        // 拆解出的時間與保留點數每次查詢都適用，AI 漏填時補上
+        const call = { ...original, at: original.at ?? input.understood?.at ?? null, reservePoints: original.reservePoints || (input.understood?.reservePoints ?? 0) };
+        return { call, result: tools.run(call) };
+      })];
       return null;
     }
     if (!step.message) return refuse("message：沒有內容");
@@ -300,8 +310,14 @@ export async function askAssistant(
     // 規則都符合，但可能漏了對會員有用的資訊：提醒一次，要不要改由 AI 決定
     // 名稱去掉品牌與「兌換券」再比對，「雲豆咖啡的季節單品豆」也算提到
     const mentioned = [...tools.items.values()].filter((i) => step.message.includes(i.title.replace(i.brand.name, "").replace("兌換券", "")));
+    const wanted = input.understood;
     const reminders = answer && !reminded && input.callsLeft > 1 ? [
       ...(tools.proposed.size > 0 && step.comboIds.length === 0 ? ["算出了點數足夠的組合，但 comboIds 是空的。如果 message 推薦了組合，請填上；沒有推薦就維持空的。"] : []),
+      ...(wanted?.sameStore && combos.length === 0 ? [`會員要在同一家店領齊，但沒有推薦組合。能一次領兩種以上品項的門市：${tools.oneStop()}。依會員的原話重新判斷有沒有合適的搭配，用 calculate 確認；確定沒有才維持原樣。`] : []),
+      ...((wanted?.wants.length ?? 0) > 1 && combos.length === 0 && tools.proposed.size === 0 && tools.shortages.length === 0
+        ? [`會員一次想要 ${wanted!.wants.length} 樣東西（${wanted!.wants.join("、")}），但沒有推薦組合。先用 calculate 比較幾種搭配，同一品牌的不同品項也可以；確定沒有合適的才維持原樣。`] : []),
+      ...(wanted?.reservePoints && combos.some((c) => c.balanceAfter < wanted.reservePoints!) ? [`會員要保留 ${wanted.reservePoints} 點，但推薦的組合兌換後不到這個點數。`] : []),
+      ...(wanted?.sameStore && combos.some((c) => c.sameStores.length === 0) ? ["會員要在同一家店領齊，但推薦的組合要跑不同門市。換成同一家店的組合；做不到時在 message 說明。"] : []),
       ...(mentioned.length > 1 && step.cards.length === 0 && step.comboIds.length === 0 ? ["message 提到多個品項，但 cards 與 comboIds 都是空的，會員沒有東西可以按。推薦一起換時，先用 calculate 算出組合再填 comboIds；只是分別推薦就填 cards；沒有推薦就維持原樣。"] : []),
       ...(history.at(-1)?.combos.length && step.cards.length > 1 && step.comboIds.length === 0 && tools.proposed.size === 0 ? ["上一輪推薦的是組合，這次只有個別品項。如果是要會員一起換，先用 calculate 算出組合再填 comboIds；不是就維持原樣。"] : []),
       ...(tools.shortages.length > 0 && tools.proposed.size === 0 && step.comboIds.length === 0 ? ["會員要的組合點數不夠，但沒有推薦替代的組合。calculate 結果的 alternatives 或其他換法符合需求時，填上 comboIds；確定沒有就維持原樣。"] : []),

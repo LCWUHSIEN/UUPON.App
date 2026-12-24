@@ -5,6 +5,9 @@ import type { assistantStepSchema } from "../../shared/schemas";
 type Step = z.input<typeof assistantStepSchema>;
 export type AssistantToolCall = z.infer<typeof assistantStepSchema>["toolCalls"][number];
 
+/** AI 把提問依語意拆出的條件 */
+export type AssistantRequest = z.infer<typeof assistantStepSchema>["request"];
+
 /** 每一步交給 AI 的內容。不含會員身分、座標與票券編號。 */
 export interface AssistantStepInput {
   question: string;
@@ -22,6 +25,8 @@ export interface AssistantStepInput {
     stores: { storeId: string; name: string; address: string; distanceKm: number; openNow: boolean; hours: string }[];
   };
   categories: string[];
+  /** 這次提問最近一次拆解出的條件；第一步是 null */
+  understood: AssistantRequest;
   /** 這次提問到目前為止用過的工具與結果 */
   toolLog: { call: AssistantToolCall; result: unknown }[];
   /** 含這一次，還能呼叫幾次 AI；剩 1 次時只能回答或反問 */

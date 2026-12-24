@@ -139,7 +139,20 @@ export const assistantQuestionSchema = z.strictObject({
 });
 
 /** 兌換助理每一步的 AI 輸出：使用工具、反問或回答。不符合這個格式就要求修正，修正不了視為 AI 失敗 */
+const visitTimeSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null);
+
 export const assistantStepSchema = z.strictObject({
+  // 放在最前面：模型依欄位順序輸出，先拆解需求再決定動作
+  request: z.strictObject({
+    goal: z.string().max(200).describe("會員想達成什麼，一句話"),
+    wants: z.array(z.string().max(100)).max(8).default([]).describe("想要的每一樣東西或每一份，分開寫"),
+    people: z.number().int().min(1).nullable().default(null).describe("人數；沒說就 null"),
+    at: visitTimeSchema.describe("要去的時間，YYYY-MM-DDTHH:MM；沒說就 null"),
+    place: z.string().max(100).nullable().default(null).describe("要去的地區或門市；沒說就 null"),
+    reservePoints: z.number().int().min(0).nullable().default(null).describe("要保留幾點；沒說就 null"),
+    sameStore: z.boolean().default(false).describe("是否要求同一家店領齊"),
+    others: z.array(z.string().max(100)).max(8).default([]).describe("其他條件，例如口味、預算、送禮對象"),
+  }).nullable().default(null).describe("把會員的提問依語意拆成條件，包含前幾輪仍適用的條件"),
   action: z.enum(["tools", "ask", "answer"]),
   toolCalls: z.array(z.strictObject({
     tool: z.enum(assistantTools),
@@ -148,7 +161,7 @@ export const assistantStepSchema = z.strictObject({
     keywords: z.array(z.string().trim().min(1).max(30)).max(5).default([]),
     maxPoints: z.number().int().min(0).nullable().default(null),
     maxKm: z.number().positive().nullable().default(null),
-    at: z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null),
+    at: visitTimeSchema,
     combos: z.array(z.strictObject({ lines: comboLinesSchema })).max(6).default([]),
     reservePoints: z.number().int().min(0).default(0),
   })).max(5).default([]),
