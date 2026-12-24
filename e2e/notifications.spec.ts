@@ -54,6 +54,25 @@ test("新活動與推薦活動會通知；設定興趣後，符合的排在前�
   await page.screenshot({ path: evidence("notifications/3-campaigns.png"), fullPage: true });
 });
 
+test("生日當月從通知領取生日禮，點數入帳後通知消失", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/notifications");
+  await page.getByRole("link", { name: "生日快樂！送你 50 點" }).click();
+  await expect(page.getByText("領取期限：2026-12-31（含當日），每年一次。")).toBeVisible();
+  await page.screenshot({ path: evidence("notifications/4-birthday.png") });
+  await page.getByRole("button", { name: "領取 50 點" }).click();
+  await expect(page.getByText("已領取，點數餘額 50 點。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "領取 50 點" })).toHaveCount(0);
+  await page.screenshot({ path: evidence("notifications/5-birthday-claimed.png") });
+  await page.getByRole("link", { name: "點數紀錄" }).click();
+  await expect(page.getByText("生日禮")).toBeVisible();
+  await page.goto("/notifications");
+  await expect(page.getByTestId(/^notice-campaign:/).first()).toBeVisible();
+  await expect(page.getByTestId(/^notice-birthday-gift/)).toHaveCount(0);
+  await page.goto("/birthday");
+  await expect(page.getByText("你已經領取今年的生日禮。")).toBeVisible();
+});
+
 test("各寬度的通知頁都沒有左右捲動", async ({ page }) => {
   await page.goto("/notifications");
   await expect(page.getByRole("heading", { level: 1, name: "通知" })).toBeVisible();

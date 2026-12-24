@@ -6,7 +6,7 @@ import { Alert, Badge, ButtonLink, Card, Empty, Heading, Loading, Muted, Row, St
 import type { MemberOutletContext } from "./taskKind";
 
 const pathOf = ({ target }: Notification) =>
-  target.type === "tickets" ? "/tickets" : `/${target.type === "task" ? "tasks" : "tickets"}/${encodeURIComponent(target.id)}`;
+  "id" in target ? `/${target.type === "task" ? "tasks" : "tickets"}/${encodeURIComponent(target.id)}` : `/${target.type}`;
 
 /** 通知：打開就全部算已讀，未讀數字歸零；這次才看到的仍標示「新」 */
 export function NotificationsPage() {

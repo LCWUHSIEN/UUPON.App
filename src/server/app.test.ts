@@ -1363,9 +1363,9 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
       expect(oldDb.prepare("SELECT name FROM sqlite_schema WHERE name = 'pos_transactions'").get()).toBeUndefined();
 
       migrateDatabase(oldDb);
-      // 既有內容原樣保留；011 新增第二位示範會員，並補上票券的持有人與編號
+      // 既有內容原樣保留；011 新增第二位示範會員，並補上票券的持有人與編號；013 新增生日月份
       const [members, ...others] = original;
-      const upgraded = [[...members, { id: "demo-friend" }], ...others.map((rows, index) =>
+      const upgraded = [[...members, { id: "demo-friend" }].map((m) => ({ ...(m as object), birth_month: null })), ...others.map((rows, index) =>
         preservedTables[index + 1] === "tickets"
           ? (rows as object[]).map((row) => ({ ...row, holder_id: "demo-member", code: "legacy-ticket" })) : rows)];
       expect(snapshot()).toEqual(upgraded);
@@ -2837,6 +2837,41 @@ describe("展示用角色的權限", () => {
     expect((await as("engineer", "GET", "/api/admin/operations")).status).toBe(200);
     expect((await as("engineer", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" })).status).toBe(200);
     expect((await as("boss", "POST", "/api/admin/audiences", { name: "x" })).status).toBe(422);
+  });
+});
+
+describe("生日禮", () => {
+  const as = async (memberId: string, method = "GET", path = "") => {
+    const res = await app.request(`/api/member/birthday-gift${path}`, { method, headers: { "x-member": memberId } });
+    return { status: res.status, body: await res.json() };
+  };
+  const claim = (memberId = "demo-member") => as(memberId, "POST", "/claim");
+  const noticed = async () => ((await call("GET", "/api/member/notifications")).body.notifications as { kind: string }[]).some((n) => n.kind === "birthday-gift");
+
+  it("生日當月領取 50 點並留下紀錄，通知隨之消失；同一年不能再領，隔年可以", async () => {
+    expect((await as("demo-member")).body.gift).toEqual({ points: 50, rejection: null, expiresOn: "2026-12-31" });
+    expect(await noticed()).toBe(true);
+    const before = (await points()).body.balance;
+    expect(await claim()).toMatchObject({ status: 200, body: { balance: before + 50, gift: { rejection: "birthday-gift-claimed" } } });
+    expect((await points()).body.transactions[0]).toMatchObject({ delta: 50, sourceLabel: "生日禮" });
+    expect(await noticed()).toBe(false);
+    expect(await claim()).toMatchObject({ status: 409, body: { violations: [{ code: "birthday-gift-claimed" }] } });
+    expect((await points()).body.balance).toBe(before + 50);
+    await setTime("2027-12-01T10:00");
+    expect((await claim()).status).toBe(200);
+  });
+
+  it("不是生日當月不能領取，回應也不透露生日月份", async () => {
+    expect((await as("demo-friend")).body.gift).toEqual({ points: 50, rejection: "not-birthday-month", expiresOn: null });
+    expect(await claim("demo-friend")).toMatchObject({ status: 409, body: { violations: [{ code: "not-birthday-month" }] } });
+  });
+
+  it("今年的份數發完後不能領取", async () => {
+    const insert = db.prepare(`INSERT INTO point_transactions (id, member_id, source_kind, source_id, delta, at)
+      VALUES (?, 'demo-friend', 'birthday-gift', ?, 50, '2026-12-01T00:00:00')`);
+    for (let i = 0; i < 1000; i++) insert.run(`b${i}`, `other-${i}:2026`);
+    expect(await claim()).toMatchObject({ status: 409, body: { violations: [{ code: "birthday-gift-exhausted" }] } });
+    expect(await noticed()).toBe(false);
   });
 });
 

@@ -51,7 +51,7 @@ export function seedDemo(db: Db): void {
       db.prepare(`DELETE FROM ${table}`).run();
     }
 
-    for (const { id } of demoMembers) db.prepare("INSERT INTO members (id) VALUES (?)").run(id);
+    for (const { id, birthMonth } of demoMembers) db.prepare("INSERT INTO members (id, birth_month) VALUES (?, ?)").run(id, birthMonth);
     db.prepare("INSERT INTO settings (key, value) VALUES ('display_time', ?)").run(DEMO_DISPLAY_TIME);
     // 小樂一開始就有點數，用來示範兌換助理的點數組合；小安從 0 點開始走累點主線
     appendPointTransaction(db, {

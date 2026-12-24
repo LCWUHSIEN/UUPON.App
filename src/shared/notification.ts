@@ -1,3 +1,4 @@
+import type { BirthdayGift } from "./birthday";
 import type { Placement } from "./campaign";
 import { isGiftOpen, type StoredGiftStatus } from "./gift";
 import type { TicketStatus } from "./redemption";
@@ -19,6 +20,7 @@ export const CAMPAIGN_NOTICE_LIMIT = 5;
 export const CLAIMED_NOTICE_LIMIT = 5;
 
 export const notificationKinds = {
+  "birthday-gift": "生日禮",
   "ticket-expiring": "票券到期",
   "campaign-ending": "活動即將結束",
   "gift-expired": "贈送過期",
@@ -35,7 +37,7 @@ export interface Notification {
   title: string;
   body: string;
   /** 點通知後前往的內容 */
-  target: { type: "task" | "ticket"; id: string } | { type: "tickets" };
+  target: { type: "task" | "ticket"; id: string } | { type: "tickets" | "birthday" };
 }
 export interface MemberNotification extends Notification { read: boolean }
 export interface MemberNotifications { notifications: MemberNotification[]; unread: number }
@@ -48,6 +50,7 @@ export interface NotificationSources {
   /** 會員的興趣與使用習慣的類別 */
   preferredCategoryIds: string[];
   tickets: { id: string; title: string; status: TicketStatus; expiresOn: string | null }[];
+  birthday: BirthdayGift;
   /** 會員送出的贈送，最近的在前 */
   gifts: { id: string; ticketId: string; title: string; to: string | null; status: StoredGiftStatus; expiresAt: string }[];
 }
@@ -55,9 +58,15 @@ export interface NotificationSources {
 const daysUntil = (date: string, today: string) => Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
 const remaining = (days: number) => (days === 0 ? "今天是最後一天" : `還有 ${days} 天`);
 
-/** 依急迫程度排列：快到期、即將結束、贈送，最後是活動 */
-export function memberNotices({ now, tasks, preferredCategoryIds, tickets, gifts }: NotificationSources): Notification[] {
+/** 依急迫程度排列：生日禮、快到期、即將結束、贈送，最後是活動 */
+export function memberNotices({ now, tasks, preferredCategoryIds, tickets, birthday, gifts }: NotificationSources): Notification[] {
   const today = now.slice(0, 10);
+
+  // 領取後就不再通知；代號含年份，每年各通知一次
+  const birthdayNotices: Notification[] = birthday.rejection ? [] : [{
+    key: `birthday-gift:${today.slice(0, 4)}`, kind: "birthday-gift", title: `生日快樂！送你 ${birthday.points} 點`,
+    body: `${birthday.expiresOn}（含當日）前可以領取。`, target: { type: "birthday" },
+  }];
 
   const expiring = tickets.flatMap((t): (Notification & { days: number })[] => {
     if (t.status !== "unused" || !t.expiresOn) return [];
@@ -99,5 +108,5 @@ export function memberNotices({ now, tasks, preferredCategoryIds, tickets, gifts
       body: `${t.brand.name}｜${reward(t.reward)}，活動到 ${t.endDate}。`, target: { type: "task", id: t.id },
     }));
 
-  return [...expiring, ...ending, ...expiredGifts, ...claimedGifts, ...fresh];
+  return [...birthdayNotices, ...expiring, ...ending, ...expiredGifts, ...claimedGifts, ...fresh];
 }

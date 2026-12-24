@@ -1,5 +1,6 @@
 import { memberName } from "../shared/members";
 import { memberNotices, type MemberNotifications, type NotificationSources } from "../shared/notification";
+import { memberBirthdayGift } from "./birthday";
 import type { Db } from "./db";
 import { eligibleTasks, preferredCategoryIds } from "./recommendations";
 import { memberTickets } from "./redemptions";
@@ -19,7 +20,7 @@ export function memberNotifications(db: Db, memberId: string): MemberNotificatio
     const read = new Set(db.prepare("SELECT key FROM notification_reads WHERE member_id = ?").pluck().all(memberId) as string[]);
     const notifications = memberNotices({
       now: getDisplayTime(db), tasks: eligibleTasks(db, memberId), preferredCategoryIds: preferredCategoryIds(db, memberId),
-      tickets: memberTickets(db, memberId), gifts: sentGiftHistory(db, memberId),
+      tickets: memberTickets(db, memberId), birthday: memberBirthdayGift(db, memberId), gifts: sentGiftHistory(db, memberId),
     }).map((n) => ({ ...n, read: read.has(n.key) }));
     return { notifications, unread: notifications.filter((n) => !n.read).length };
   })();

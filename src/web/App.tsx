@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
+import { BirthdayPage } from "./member/BirthdayPage";
 import { BrandDirectory } from "./member/BrandDirectory";
 import { BrandPage } from "./member/BrandPage";
 import { GiftPage } from "./member/GiftPage";
@@ -39,6 +40,7 @@ export function App() {
         <Route path="rewards/:id/stores" element={<RedemptionStoresPage />} />
         <Route path="rewards/:id" element={<RedemptionConfirm />} />
         <Route path="search" element={<SearchPage />} />
+        <Route path="birthday" element={<BirthdayPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="tickets" element={<TicketsPage />} />
         <Route path="tickets/:id" element={<TicketDetail />} />

@@ -49,6 +49,7 @@ import { HttpError } from "./errors";
 import { imageSlots, readImage, replaceImage } from "./images";
 import { MAX_IMAGE_BYTES } from "../shared/images";
 import { DEMO_MEMBER_ID, isDemoMember } from "../shared/members";
+import { claimBirthdayGift, memberBirthdayGift } from "./birthday";
 import { cancelGift, claimGift, createGift, giftPreview, sentGifts } from "./gifts";
 import { brandDirectory, brandPage, memberCompletedTasks, memberHome, storePage } from "./member";
 import { listIssues, listOperations, logOperation, recordIssue } from "./operations";
@@ -314,6 +315,8 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   // 用 POST：會員的座標不放在網址上，才不會留在主機的連線紀錄
   app.post("/member/nearby", async (c) => c.json(memberNearby(db, member(c), await parse(c, nearbySchema))));
   // 兌換助理：AI 只能使用唯讀工具，兌換仍由會員從 /member/redemptions 確認
+  app.get("/member/birthday-gift", (c) => c.json({ gift: memberBirthdayGift(db, member(c)) }));
+  app.post("/member/birthday-gift/claim", (c) => c.json(claimBirthdayGift(db, member(c))));
   app.get("/member/notifications", (c) => c.json(memberNotifications(db, member(c))));
   app.post("/member/notifications/read", async (c) =>
     c.json(readNotifications(db, member(c), (await parse(c, readNotificationsSchema)).keys)));

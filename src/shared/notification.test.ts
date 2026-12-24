@@ -7,10 +7,15 @@ const ticket = (expiresOn: string | null, status: "unused" | "used" | "expired" 
 const gift = (more: Partial<NotificationSources["gifts"][number]> = {}) =>
   ({ id: "g1", ticketId: "t1", title: "拿鐵券", to: null, status: "pending" as const, expiresAt: "2026-12-20T09:00", ...more });
 const notices = (sources: Partial<NotificationSources>) =>
-  memberNotices({ now: "2026-12-20T10:00", tasks: [], preferredCategoryIds: [], tickets: [], gifts: [], ...sources });
+  memberNotices({ now: "2026-12-20T10:00", tasks: [], preferredCategoryIds: [], tickets: [], gifts: [], birthday: { points: 50, rejection: "not-birthday-month", expiresOn: null }, ...sources });
 const keys = (sources: Partial<NotificationSources>) => notices(sources).map((n) => n.key);
 
 describe("App 內通知", () => {
+  it("生日禮可以領取時排在最前面，領取後消失", () => {
+    const birthday = { points: 50, rejection: null, expiresOn: "2026-12-31" };
+    expect(keys({ birthday, tickets: [ticket("2026-12-21")] })).toEqual(["birthday-gift:2026", "ticket-expiring:t1:1"]);
+    expect(keys({ birthday: { ...birthday, rejection: "birthday-gift-claimed" } })).toEqual([]);
+  });
   it("票券到期前 7 天與前 1 天各提醒一次；到期當天仍提醒", () => {
     expect(keys({ tickets: [ticket("2026-12-28")] })).toEqual([]);
     expect(keys({ tickets: [ticket("2026-12-27")] })).toEqual(["ticket-expiring:t1:7"]);
