@@ -29,16 +29,16 @@ export function RedemptionsPage() {
           : { title: "沒有符合的兌換紀錄。", action: <Button onClick={() => setFilter("all")}>看全部紀錄</Button> }}>
         {(r) => (
           <TableRow key={r.redemptionId}>
-            <TableCell nowrap>{time(r.at)}</TableCell>
+            <TableCell>{time(r.at)}</TableCell>
             <TableCell nowrap>{r.memberId}</TableCell>
             <TableCell>{r.brandName}</TableCell>
             <TableCell wide>{r.itemName}</TableCell>
             <TableCell>{r.pointsSpent} 點</TableCell>
             <TableCell><Badge tone={statusTone[r.status]}>{ticketStatusLabels[r.status]}</Badge></TableCell>
-            <TableCell nowrap>{r.usedAt ? time(r.usedAt) : "—"}</TableCell>
+            <TableCell>{r.usedAt ? time(r.usedAt) : "—"}</TableCell>
             <TableCell>{r.usedStoreName ?? "—"}</TableCell>
             <TableCell wide>{r.gift ? `${time(r.gift.at)} 由 ${r.gift.toMemberId} 領取` : "—"}</TableCell>
-            <TableCell nowrap><code>{r.code}</code></TableCell>
+            <TableCell wide><code>{r.code}</code></TableCell>
           </TableRow>
         )}
       </DataTable>

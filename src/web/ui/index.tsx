@@ -7,8 +7,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type AnchorHTMLAttributes,
   type ChangeEvent,
+  type CSSProperties,
   type MouseEventHandler,
   type ReactElement,
   type ReactNode,
@@ -614,6 +616,22 @@ export function Alert({ tone, children, items }: { tone: keyof typeof bannerStat
 }
 
 /** 表格。畫面太窄時表格本身左右捲動，不把欄位內容擠成一字一行。children 是 TableRow。 */
+/** 螢幕比這個寬度窄時，表格改成卡片；欄位越多越早換。兩欄的表格在手機上也放得下，不換。 */
+const cardsBelow = (columns: number) => (columns >= 10 ? 1200 : columns >= 7 ? 1024 : columns >= 3 ? 768 : 0);
+
+function useNarrowerThan(width: number): boolean {
+  const query = `(width < ${width}px)`;
+  return useSyncExternalStore((onChange) => {
+    const media = window.matchMedia(query);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, () => window.matchMedia(query).matches);
+}
+
+/**
+ * 表格。螢幕放不下時（例如直式的手機與平板），每一列改成一張卡片，欄位名稱寫在內容旁邊，不必左右捲動。
+ * 改變 display 會讓瀏覽器丟掉表格的語意，所以明寫 role。
+ */
 export function Table({ head, numbered, pinLast, children }: {
   head: string[];
   /** 第一欄是編號，用最小寬度 */
@@ -622,23 +640,26 @@ export function Table({ head, numbered, pinLast, children }: {
   pinLast?: boolean;
   children: ReactNode;
 }) {
+  const cards = useNarrowerThan(cardsBelow(head.length));
+  // 欄位名稱交給樣式，寫在每一格前面
+  const labels = Object.fromEntries(head.map((h, i) => [`--ui-col-${i + 1}`, JSON.stringify(h)])) as CSSProperties;
   return (
-    <AstryxTable density="compact" verticalAlign="top" className={["ui-table", numbered && "ui-table--numbered", pinLast && "ui-table--pin-last"].filter(Boolean).join(" ")}>
-      <TableHeader>
-        <AstryxTableRow isHeaderRow>{head.map((h) => <TableHeaderCell key={h} scope="col">{h}</TableHeaderCell>)}</AstryxTableRow>
+    <AstryxTable role="table" style={labels} density="compact" verticalAlign="top" className={["ui-table", cards && "ui-table--cards", numbered && "ui-table--numbered", pinLast && "ui-table--pin-last"].filter(Boolean).join(" ")}>
+      <TableHeader role="rowgroup">
+        <AstryxTableRow isHeaderRow role="row">{head.map((h) => <TableHeaderCell key={h} scope="col" role="columnheader">{h}</TableHeaderCell>)}</AstryxTableRow>
       </TableHeader>
-      <TableBody>{children}</TableBody>
+      <TableBody role="rowgroup">{children}</TableBody>
     </AstryxTable>
   );
 }
 
 export function TableRow({ children, testId }: { children: ReactNode; testId?: string }) {
-  return <AstryxTableRow data-testid={testId}>{children}</AstryxTableRow>;
+  return <AstryxTableRow role="row" data-testid={testId}>{children}</AstryxTableRow>;
 }
 
 /** nowrap 用在日期、時間與編號，窄螢幕時不折行；wide 用在名稱與說明等較長的文字 */
 export function TableCell({ children, nowrap, wide }: { children?: ReactNode; nowrap?: boolean; wide?: boolean }) {
-  return <AstryxTableCell className={nowrap ? "ui-nowrap" : wide ? "ui-cell-wide" : undefined}>{children}</AstryxTableCell>;
+  return <AstryxTableCell role="cell" className={nowrap ? "ui-nowrap" : wide ? "ui-cell-wide" : undefined}>{children}</AstryxTableCell>;
 }
 
 /** 圓角標籤樣式的勾選項，外觀與 Chips 一致，可以複選。 */
