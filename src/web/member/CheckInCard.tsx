@@ -4,7 +4,7 @@ import { api } from "../api";
 import { Alert, Button, Card, Heading, Muted, Row, Stack, Stamps } from "../ui";
 import { useLoad } from "../useLoad";
 
-/** 每日簽到，首頁與個人共用。onEarned：集滿發點後，讓頁面重新讀取點數餘額。 */
+/** 每日簽到，放在「個人」。onEarned：集滿發點後，讓頁面重新讀取點數餘額。 */
 export function CheckInCard({ onEarned }: { onEarned: () => void }) {
   const loaded = useLoad(() => api<{ checkIn: CheckIn }>("/member/check-in"), []);
   const [result, setResult] = useState<CheckInResult>();

@@ -6,7 +6,6 @@ import { Alert, Button, ButtonLink, Card, Chips, Empty, Grid, Heading, Loading, 
 import { useLoad } from "../useLoad";
 import { BrandBanners } from "./BrandBanners";
 import { CampaignCard } from "./CampaignCard";
-import { CheckInCard } from "./CheckInCard";
 import { PointsBalance } from "./PointsBalance";
 import { PopularItem } from "./RedemptionCard";
 
@@ -24,7 +23,6 @@ export function MemberHome() {
     <Stack gap={16}>
       <Heading level={1}><Logo /></Heading>
       {!home.error && <PointsBalance balance={home.data?.balance} mascot />}
-      <CheckInCard onEarned={home.reload} />
       <Chips
         label="品牌類別"
         value={category}
