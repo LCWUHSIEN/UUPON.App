@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Placement } from "./campaign";
-import { compareCandidates, pickRecommendations, RECOMMENDATION_LIMIT } from "./recommendation";
+import { pickRecommendations, RECOMMENDATION_LIMIT } from "./recommendation";
 
-const task = (id: string, categoryId: string, extra: { placement?: Placement; isSurvey?: boolean; startDate?: string } = {}) =>
-  ({ id, startDate: "2026-12-20", placement: null, isSurvey: true, brand: { categoryId }, ...extra });
+const task = (id: string, categoryId: string, extra: { isSurvey?: boolean } = {}) =>
+  ({ id, isSurvey: true, brand: { categoryId }, ...extra });
 const ids = (list: { id: string }[]) => list.map((t) => t.id);
 const tasks = [task("bakery", "bakery"), task("coffee-1", "coffee"), task("coffee-2", "coffee"), task("dining", "dining"), task("retail", "retail")];
 /** 可重現的亂數，每個 seed 是一次不同的隨機結果 */
@@ -27,30 +26,10 @@ describe("任務推薦：挑選「為你推薦」的任務", () => {
     expect(new Set(results.map((r) => r[2]))).toEqual(new Set(["bakery", "dining", "retail"]));
   });
 
-  it("點鑽人員指定的任務固定在最前面，優先於會員的偏好", () => {
-    const list = [...tasks, task("assigned-late", "retail", { placement: "recommended" }), task("assigned-early", "retail", { placement: "recommended", startDate: "2026-12-01" })];
-    for (const seed of runs) {
-      const result = ids(pickRecommendations(list, ["coffee"], seeded(seed)));
-      expect(result.slice(0, 2)).toEqual(["assigned-early", "assigned-late"]);
-      expect(result[2]).toMatch(/^coffee-/);
-    }
-  });
-
   it("問卷與其他任務各自挑選，各最多 3 個", () => {
     const list = [...tasks, ...tasks.map((t) => ({ ...t, id: `buy-${t.id}`, isSurvey: false }))];
     const result = pickRecommendations(list, [], seeded(1));
     expect(result.filter((t) => t.isSurvey)).toHaveLength(3);
     expect(result.filter((t) => !t.isSurvey)).toHaveLength(3);
-  });
-});
-
-describe("任務推薦：原始順序", () => {
-  it("可參與的任務依活動開始日排列；同一天開始時依活動編號，不受中文排序影響", () => {
-    const list = [
-      { id: "campaign-b", name: "新品問卷", startDate: "2026-12-20" },
-      { id: "campaign-a", name: "指定消費", startDate: "2026-12-20" },
-      { id: "campaign-z", name: "麵包問卷", startDate: "2026-12-01" },
-    ];
-    expect([...list].sort(compareCandidates).map((t) => t.id)).toEqual(["campaign-z", "campaign-a", "campaign-b"]);
   });
 });

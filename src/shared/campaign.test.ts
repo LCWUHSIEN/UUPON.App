@@ -78,9 +78,12 @@ describe("審核規則", () => {
       ["獎勵點數", { reward: null }],
       ["名額", { quota: null }],
       ["預算", { budget: null }],
-      ["版位", { placement: null }],
     ] as const)("缺少%s時不能通過", (_label, overrides) => {
       expect(codes(surveyCampaign(overrides))).toContain("missing-field");
+    });
+
+    it("版位是選填，不指定也能通過", () => {
+      expect(codes(surveyCampaign({ placement: null }))).toEqual([]);
     });
 
     it("沒有選任何適用門市時不能通過", () => {
@@ -168,15 +171,6 @@ describe("審核規則", () => {
         expect(codes(surveyCampaign({ templateId, templateFields: {} }))).toEqual([]);
         expect(codes(surveyCampaign({ templateId, templateFields: {}, reward: 51, budget: 5100 }))).toEqual(["template-violation"]);
       }
-    });
-
-    it("每日簽到的天數須為 2–30，而且不能超過活動天數", () => {
-      const checkIn = (requiredDays: unknown, endDate = "2027-01-31") =>
-        surveyCampaign({ templateId: "check-in", templateFields: { requiredDays }, endDate });
-      for (const ok of [2, 30]) expect(codes(checkIn(ok))).toEqual([]);
-      for (const bad of [1, 31, null, 2.5]) expect(codes(checkIn(bad))).toContain("template-violation");
-      expect(codes(checkIn(7, "2027-01-07"))).toEqual([]);
-      expect(codes(checkIn(7, "2027-01-06"))).toEqual(["template-violation"]);
     });
   });
 });

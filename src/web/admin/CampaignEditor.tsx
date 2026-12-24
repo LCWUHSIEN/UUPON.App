@@ -499,15 +499,16 @@ export function CampaignEditor() {
                   <Heading level={2}>期間與版位</Heading>
                   <CampaignPeriod value={draft} onChange={update} templateId={draft.templateId} quota={draft.quota} today={refs.data.today} />
                   <FieldRow>
-                    <Field label="版位">
+                    <Field label="版位（選填）">
                       <Select
-                        placeholder="請選擇"
+                        placeholder="不指定"
                         value={draft.placement ?? ""}
                         onChange={(e) => update({ placement: (e.target.value || null) as Placement | null })}
                         options={placements.map((p) => ({ value: p.id, label: p.name }))}
                       />
                     </Field>
                   </FieldRow>
+                  <Muted>首頁精選會出現在首頁，列表置頂會排在活動或 U 問卷清單的最上方。不指定時仍會列在清單；「為你推薦」由系統依會員的興趣與使用習慣挑選。</Muted>
                 </Stack>
               </Card>
               <Card>

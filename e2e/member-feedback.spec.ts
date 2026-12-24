@@ -30,7 +30,8 @@ async function completeTasks(page: Page) {
 
 test("點任務卡片會進入任務；完成的任務移到「已完成」頁，最近完成的在前", async ({ page }) => {
   await page.goto("/tasks");
-  const card = page.getByTestId(`recommendation-${purchase}`);
+  // 推薦是隨機的，任務可能在推薦區或下方清單，但只會出現一次
+  const card = page.getByTestId(new RegExp(`^(campaign|recommendation)-${purchase}$`));
   await expect(card.getByRole("heading", { name: "好食堂午餐" })).toBeVisible();
   await card.getByText("好食堂午餐").click({ force: true });
   await expect(page.getByRole("heading", { level: 1, name: "好食堂午餐" })).toBeVisible();

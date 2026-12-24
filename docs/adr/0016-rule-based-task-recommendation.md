@@ -2,6 +2,8 @@
 
 已採用（2026-12-23）。原本的任務推薦（#8）把會員選的興趣與可參與的任務交給 AI 排序。維護者決定推薦改成**隨機挑選，但點鑽人員可以指定**，不需要 AI。
 
+「點鑽人員可以指定」已由 [ADR 0027](0027-placement-is-optional-recommendation-is-automatic.md) 取消（2026-12-24）：推薦完全由系統挑選，其他決定仍有效。
+
 ## 決定
 
 - **挑選規則放在 `src/shared/recommendation.ts` 的 `pickRecommendations`**。活動與 U 問卷各自挑選，各最多 3 個：

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CAMPAIGN_NOTICE_LIMIT, memberNotices, type NotificationSources } from "./notification";
 
 const task = (id: string, more: Partial<NotificationSources["tasks"][number]> = {}) =>
-  ({ id, name: id, brand: { name: "品牌", categoryId: "coffee" }, reward: 30, startDate: "2026-12-20", endDate: "2027-01-31", placement: null, ...more });
+  ({ id, name: id, brand: { name: "品牌", categoryId: "coffee" }, reward: 30, startDate: "2026-12-20", endDate: "2027-01-31", ...more });
 const ticket = (expiresOn: string | null, status: "unused" | "used" | "expired" | "gifting" = "unused") => ({ id: "t1", title: "拿鐵券", status, expiresOn });
 const gift = (more: Partial<NotificationSources["gifts"][number]> = {}) =>
   ({ id: "g1", ticketId: "t1", title: "拿鐵券", to: null, status: "pending" as const, expiresAt: "2026-12-20T09:00", ...more });
@@ -29,11 +29,11 @@ describe("App 內通知", () => {
     expect(keys({ tickets: [ticket("2026-12-21", "gifting")] })).toEqual([]);
     expect(keys({ tickets: [ticket(null)] })).toEqual([]);
   });
-  it("開始 7 天內的活動算新活動；符合興趣或指定推薦的是推薦活動，排在前面", () => {
+  it("開始 7 天內的活動算新活動；符合興趣的是推薦活動，排在前面", () => {
     const tasks = [task("new", { startDate: "2026-12-13" }), task("old", { startDate: "2026-12-12" }),
-      task("liked", { startDate: "2026-12-15", brand: { name: "品牌", categoryId: "bakery" } }), task("picked", { startDate: "2026-12-14", placement: "recommended" })];
+      task("liked", { startDate: "2026-12-15", brand: { name: "品牌", categoryId: "bakery" } })];
     expect(notices({ tasks, preferredCategoryIds: ["bakery"] }).map((n) => [n.key, n.kind])).toEqual([
-      ["campaign:liked", "campaign-recommended"], ["campaign:picked", "campaign-recommended"], ["campaign:new", "campaign-new"],
+      ["campaign:liked", "campaign-recommended"], ["campaign:new", "campaign-new"],
     ]);
   });
   it("活動 3 天內結束時改為提醒即將結束，不重複通知；活動通知有上限", () => {

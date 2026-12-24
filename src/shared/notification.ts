@@ -1,5 +1,4 @@
 import type { BirthdayGift } from "./birthday";
-import type { Placement } from "./campaign";
 import { isGiftOpen, type StoredGiftStatus } from "./gift";
 import type { TicketStatus } from "./redemption";
 
@@ -46,7 +45,7 @@ export interface NotificationSources {
   /** 展示時間 */
   now: string;
   /** 會員目前可以參與、還沒完成的任務 */
-  tasks: { id: string; name: string; brand: { name: string; categoryId: string }; reward: number | null; startDate: string; endDate: string; placement: Placement | null }[];
+  tasks: { id: string; name: string; brand: { name: string; categoryId: string }; reward: number | null; startDate: string; endDate: string }[];
   /** 會員的興趣與使用習慣的類別 */
   preferredCategoryIds: string[];
   tickets: { id: string; title: string; status: TicketStatus; expiresOn: string | null }[];
@@ -97,7 +96,7 @@ export function memberNotices({ now, tasks, preferredCategoryIds, tickets, birth
     key: `gift-claimed:${g.id}`, kind: "gift-claimed", title: `${g.to ?? "好友"}領取了你送的票券`, body: g.title, target: { type: "tickets" },
   }));
 
-  const recommended = (t: NotificationSources["tasks"][number]) => t.placement === "recommended" || preferredCategoryIds.includes(t.brand.categoryId);
+  const recommended = (t: NotificationSources["tasks"][number]) => preferredCategoryIds.includes(t.brand.categoryId);
   const fresh = tasks
     .filter((t) => !isEnding(t.endDate) && daysUntil(today, t.startDate) <= RECENT_DAYS)
     .sort((a, b) => Number(recommended(b)) - Number(recommended(a)) || b.startDate.localeCompare(a.startDate) || (a.id < b.id ? -1 : 1))

@@ -71,7 +71,7 @@ import { memberInterests, memberRecommendations, setMemberInterests } from "./re
 import { summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
 import { memberAiSearch, memberNearby, memberSearch } from "./search";
 import { displayDate, getDisplayTime, setDisplayTime } from "./settings";
-import { submitCheckIn } from "./check-ins";
+import { checkInToday, memberCheckIn } from "./check-ins";
 import { submitTicketTask } from "./ticket-tasks";
 import { campaignParticipation, campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
@@ -178,7 +178,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/categories", (c) => c.json({ categories: catalog.categories() }));
   app.get("/templates", (c) =>
     c.json({
-      templates: Object.values(taskTemplates).map(({ checkFields: _, survey: _survey, purchase: _purchase, ticket: _ticket, checkIn: _checkIn, ...t }) => t),
+      templates: Object.values(taskTemplates).map(({ checkFields: _, survey: _survey, purchase: _purchase, ticket: _ticket, ...t }) => t),
       placements: Object.entries(placements).map(([id, name]) => ({ id, name })),
     }),
   );
@@ -322,6 +322,8 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   // 用 POST：會員的座標不放在網址上，才不會留在主機的連線紀錄
   app.post("/member/nearby", async (c) => c.json(memberNearby(db, member(c), await parse(c, nearbySchema))));
   // 兌換助理：AI 只能使用唯讀工具，兌換仍由會員從 /member/redemptions 確認
+  app.get("/member/check-in", (c) => c.json({ checkIn: memberCheckIn(db, member(c)) }));
+  app.post("/member/check-in", (c) => c.json(checkInToday(db, member(c))));
   app.get("/member/birthday-gift", (c) => c.json({ gift: memberBirthdayGift(db, member(c)) }));
   app.post("/member/birthday-gift/claim", (c) => c.json(claimBirthdayGift(db, member(c))));
   app.get("/member/notifications", (c) => c.json(memberNotifications(db, member(c))));
@@ -357,7 +359,6 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     const { transactionId } = await parse(c, purchaseSubmissionSchema);
     return c.json(submitPurchase(db, member(c), c.req.param("id"), transactionId), 201);
   });
-  app.post("/member/tasks/:id/check-in", (c) => c.json(submitCheckIn(db, member(c), c.req.param("id")), 201));
   app.post("/member/tasks/:id/ticket", async (c) => {
     const { recordId } = await parse(c, ticketTaskSubmissionSchema);
     return c.json(submitTicketTask(db, member(c), c.req.param("id"), recordId), 201);

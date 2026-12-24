@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BIRTHDAY_GIFT_SOURCE } from "../shared/birthday";
+import { CHECK_IN_SOURCE } from "../shared/check-in";
 import { DEMO_OPENING_SOURCE, TASK_GRANT_SOURCE, type PointGrantRecord, type PointSummary, type PointTransaction } from "../shared/points";
 import { REDEMPTION_SOURCE } from "../shared/redemption";
 import type { GrantUsage } from "../shared/task-verification";
@@ -44,7 +45,7 @@ interface PointEntry extends Omit<PointTransaction, "id" | "campaignName" | "tem
   verificationId?: number;
 }
 
-const sourceLabels: Record<string, string> = { [DEMO_OPENING_SOURCE]: "示範點數", [BIRTHDAY_GIFT_SOURCE]: "生日禮" };
+const sourceLabels: Record<string, string> = { [DEMO_OPENING_SOURCE]: "示範點數", [BIRTHDAY_GIFT_SOURCE]: "生日禮", [CHECK_IN_SOURCE]: "每日簽到" };
 
 /** 由呼叫端在同一筆交易內驗證資格並寫入相關資料。 */
 export function appendPointTransaction(db: Db, entry: PointEntry): string {

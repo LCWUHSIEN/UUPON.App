@@ -117,7 +117,8 @@ test("手機寬度下，首頁類別標籤與興趣選項都完整顯示", async
   await expect(page.getByRole("button", { name: "生活零售" })).toBeVisible();
   await expectInsideViewport(page, page.getByRole("group", { name: "品牌類別" }).getByRole("button"));
   await page.goto("/me");
-  await expect(page.getByLabel("生活零售", { exact: true })).toBeAttached();
+  await page.getByRole("button", { name: /感興趣的類別/ }).click();
+  await expect(page.getByLabel("生活零售", { exact: true })).toBeVisible();
   await expectInsideViewport(page, page.getByRole("group", { name: "選擇你有興趣的類別" }).locator("label"));
 });
 

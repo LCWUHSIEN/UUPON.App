@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { evidence } from "./evidence";
 import { fact } from "./facts";
 
-/* 排程發布（ADR 0023）與新任務模板（ADR 0024、0025） */
+/* 排程發布（ADR 0023）與新任務模板（ADR 0024） */
 
 function resetDemoDatabase() {
   execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
@@ -154,22 +154,5 @@ test("用券回饋與好友同享：核銷或好友領取後，選擇紀錄領�
   await page.getByRole("button", { name: "領取點數" }).click();
   await expect(page.getByText("已取得 10 點。")).toBeVisible();
   await page.screenshot({ path: evidence("new-tasks/5-gift-share.png"), fullPage: true });
-  await noSideScroll(page);
-});
-
-test("每日簽到：一天一次，集滿天數才取得點數", async ({ page, request }) => {
-  await page.setViewportSize(portrait);
-  await setNow(request, "2026-12-19T10:00");
-  await page.goto("/tasks/campaign-sunnytea-check-in");
-  await expect(fact(page, "簽到進度")).toHaveText("2 / 3 天");
-  await expect(page.getByRole("button", { name: "今天已簽到" })).toBeDisabled();
-  await expect(page.getByText("再簽到 1 天就能領取點數，明天再來。")).toBeVisible();
-  await page.screenshot({ path: evidence("new-tasks/6-check-in-progress.png"), fullPage: true });
-  await setNow(request, "2026-12-20T10:00");
-  await page.reload();
-  await page.getByRole("button", { name: "今天簽到" }).click();
-  await expect(page.getByText("簽到集滿 3 天，已取得 20 點，點數餘額 20 點。")).toBeVisible();
-  await expect(fact(page, "資格")).toHaveText("已領取點數");
-  await page.screenshot({ path: evidence("new-tasks/7-check-in-done.png"), fullPage: true });
   await noSideScroll(page);
 });

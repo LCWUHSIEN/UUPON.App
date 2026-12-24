@@ -235,5 +235,5 @@ export const aiDraftProposalSchema = z.strictObject({
   // 數值合不合理交給審核規則判斷（列出違規供修正），這裡只檢查格式
   reward: z.number().int().min(0),
   quota: z.number().int().min(0),
-  placement: z.enum(Object.keys(placements) as [keyof typeof placements]),
+  placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable(),
 });

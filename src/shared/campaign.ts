@@ -1,10 +1,10 @@
 import { periodDays, type Schedule } from "./schedule";
 import { getTaskTemplate } from "./templates";
 
+/** 官方安排的版位，選填。「為你推薦」由系統挑選，不是版位（ADR 0027）。 */
 export const placements = {
   "home-featured": "首頁精選",
   "task-center-top": "列表置頂",
-  "recommended": "為你推薦",
 } as const;
 export type Placement = keyof typeof placements;
 
@@ -23,6 +23,7 @@ export interface CampaignDraft {
   reward: number | null;
   quota: number | null;
   budget: number | null;
+  /** null 表示不指定，活動仍列在任務清單 */
   placement: Placement | null;
 }
 
@@ -72,7 +73,6 @@ export function reviewCampaign(draft: CampaignDraft, ctx: ReviewContext): Violat
     ["獎勵點數", draft.reward === null],
     ["名額", draft.quota === null],
     ["預算", draft.budget === null],
-    ["版位", draft.placement === null],
   ];
   for (const [label, missing] of required) {
     if (missing) add("missing-field", `缺少${label}`);

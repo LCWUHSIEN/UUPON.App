@@ -16,7 +16,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Badge as AstryxBadge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button as AstryxButton } from "@astryxdesign/core/Button";
@@ -785,6 +785,15 @@ const tabIcons = {
 
 const bellIcon = "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4";
 
+/** 集點格：total 格，前 count 格打勾 */
+export function Stamps({ count, total, label }: { count: number; total: number; label: string }) {
+  return (
+    <div className="ui-stamps" role="img" aria-label={label}>
+      {Array.from({ length: total }, (_, i) => <span key={i} data-done={i < count || undefined}>{i < count ? "✓" : i + 1}</span>)}
+    </div>
+  );
+}
+
 /**
  * 會員端外框。1024px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
  * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
@@ -796,6 +805,8 @@ export function MemberFrame({ children, tabs, notifications }: {
   notifications: { to: string; unread: number; current: boolean };
 }) {
   const { to, unread, current } = notifications;
+  const navigate = useNavigate();
+  const opened = (useLocation().state as { bell?: boolean } | null)?.bell === true;
   return (
     <>
       <nav className="ui-tabbar" aria-label="會員端導覽">
@@ -807,7 +818,10 @@ export function MemberFrame({ children, tabs, notifications }: {
         ))}
       </nav>
       <main className="ui-member">
-        <Link className="ui-bell" to={to} aria-current={current ? "page" : undefined} aria-label={unread ? `通知，${unread} 則未讀` : "通知"}>
+        {/* 在通知頁再按一次就關閉：回到打開通知之前的頁面；直接開啟通知網址時沒有上一頁，回首頁 */}
+        <Link className="ui-bell" to={current ? "/" : to} state={current ? undefined : { bell: true }} aria-current={current ? "page" : undefined}
+          onClick={(e) => { if (current && opened) { e.preventDefault(); navigate(-1); } }}
+          aria-label={current ? "關閉通知" : unread ? `通知，${unread} 則未讀` : "通知"}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={bellIcon} /></svg>
           {unread > 0 && <span aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}
         </Link>
