@@ -4,11 +4,11 @@ import type { CampaignDraft, Placement } from "../../shared/campaign";
 import {
   actionLabels,
   actionsRequiringReason,
-  availableActions,
   canEdit,
   hasBeenPublished,
   type CampaignAction,
 } from "../../shared/lifecycle";
+import { availableActions, can, roles, type Role } from "../../shared/roles";
 import { getTaskTemplate, type TemplateField } from "../../shared/templates";
 import { api, ApiError, type Brand, type CampaignDetail, type Store, type TemplateInfo } from "../api";
 import { logActionLabel, placementName, statusLabel, statusTone, taskTemplateName } from "../labels";
@@ -98,9 +98,19 @@ function TemplateFieldInput({ field, fields, onChange }: {
 }
 
 /** 側欄的一句話：現在該做什麼。可做的動作只看 availableActions。 */
-function nextStep({ campaign, violations, log }: CampaignDetail, actions: CampaignAction[]): string {
+function nextStep({ campaign, violations, log }: CampaignDetail, actions: CampaignAction[], role: Role): string {
   const passed = violations.length === 0;
+  if (campaign.status === "draft" && actions.includes("submit")) {
+    return passed ? "已通過所有檢查，可以送審，由審核者或管理者核准並發布。" : "請先修正未通過的規則，再送審。";
+  }
+  if (campaign.status === "draft" && actions.length === 0) {
+    return can(role, "campaign-review") ? "編輯送審後，才能審核這個活動。" : "活動還在編輯，會員看不到。";
+  }
+  if (campaign.status === "pending" && !actions.includes("approve-and-publish")) {
+    return "等待審核者或管理者核准並發布，或退回修改。";
+  }
   if (campaign.status === "pending") {
+    if (!passed && !can(role, "campaign-edit")) return "還有規則未通過，請退回給編輯修改。";
     const source = log.some((l) => l.action === "ai-draft") ? "這是 AI 產生的活動，" : "";
     return source + (passed ? "請審核內容，再核准並發布或退回。" : "還有規則未通過。請修改內容，或退回成草稿。");
   }
@@ -218,7 +228,10 @@ export function CampaignEditor() {
   }, [id]);
 
   const status = detail?.campaign.status ?? "draft";
-  const editable = canEdit(status);
+  const mayEdit = can(op.role, "campaign-edit");
+  const editable = canEdit(status) && mayEdit;
+  // 切換到不能修改的角色時，還沒儲存的修改不影響審核（審核的是已儲存的內容）
+  const unsaved = dirty && editable;
   const update = (patch: Partial<CampaignDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
     setDirty(true);
@@ -233,12 +246,13 @@ export function CampaignEditor() {
     setActionMessage(null);
     try {
       if (!detail) {
-        const created = await api<CampaignDetail>("/admin/campaigns", { method: "POST", body: { actor: op.name, draft } });
+        const created = await api<CampaignDetail>("/admin/campaigns", { method: "POST", operator: op, body: { actor: op.name, draft } });
         setSaveMessage({ tone: "ok", text: "已建立草稿" });
         navigate(`/admin/campaigns/${created.campaign.id}`);
       } else {
         const updated = await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}`, {
           method: "PUT",
+          operator: op,
           body: { actor: op.name, draft },
         });
         setDetail(updated);
@@ -256,10 +270,12 @@ export function CampaignEditor() {
     try {
       const updated = await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}/actions`, {
         method: "POST",
+        operator: op,
         body: { actor: op.name, action, reason },
       });
       setDetail(updated);
       setDraft(toDraft(updated.campaign));
+      setDirty(false);
       setReason("");
       setPendingReasonAction(null);
       setActionMessage({ tone: "ok", text: `已${actionLabels[action]}` });
@@ -274,7 +290,7 @@ export function CampaignEditor() {
   const { brands, stores, templates, placements } = refs.data;
   const brandStores = stores.filter((s) => s.brandId === draft.brandId);
   const template = templates.find((t) => t.id === draft.templateId);
-  const actions = detail ? availableActions(status) : [];
+  const actions = detail ? availableActions(status, op.role) : [];
   // 狀態改變後若已不能做這個動作，就收起原因欄位
   const reasonAction = pendingReasonAction && actions.includes(pendingReasonAction) ? pendingReasonAction : null;
   const savedTemplate = detail ? getTaskTemplate(detail.campaign.templateId) : undefined;
@@ -289,7 +305,7 @@ export function CampaignEditor() {
               <Text strong>狀態</Text>
               <Badge tone={statusTone[detail.campaign.displayStatus]}>{statusLabel(detail.campaign.displayStatus)}</Badge>
             </Row>
-            <Text>{nextStep(detail, actions)}</Text>
+            <Text>{nextStep(detail, actions, op.role)}</Text>
             {actionMessage && <MessageAlert message={actionMessage} />}
             {detail.campaign.status === "draft" && detail.campaign.returnReason && (
               <Alert tone="warn">退回原因：{detail.campaign.returnReason}</Alert>
@@ -309,15 +325,15 @@ export function CampaignEditor() {
         )}
         {actions.length > 0 && (
           <>
-            <Heading level={2}>操作（{op.name}）</Heading>
-            {dirty && <Muted>請先儲存修改，再進行操作。</Muted>}
+            <Heading level={2}>操作（{op.name}／{roles[op.role].label}）</Heading>
+            {unsaved && <Muted>請先儲存修改，再進行操作。</Muted>}
             {reasonAction ? (
               <Stack>
                 <Field label={`${actionLabels[reasonAction]}原因`}>
                   <Input value={reason} autoFocus onChange={(e) => setReason(e.target.value)} />
                 </Field>
                 <Row>
-                  <Button variant={actionVariant[reasonAction]} disabled={dirty || reason.trim() === ""}
+                  <Button variant={actionVariant[reasonAction]} disabled={unsaved || reason.trim() === ""}
                     onClick={() => run(reasonAction)}>
                     確認{actionLabels[reasonAction]}
                   </Button>
@@ -327,7 +343,7 @@ export function CampaignEditor() {
             ) : (
               <Row>
                 {actions.map((a) => (
-                  <Button key={a} variant={actionVariant[a]} disabled={dirty}
+                  <Button key={a} variant={actionVariant[a]} disabled={unsaved}
                     onClick={() => (actionsRequiringReason.includes(a) ? setPendingReasonAction(a) : run(a))}>
                     {actionLabels[a]}
                   </Button>
@@ -347,7 +363,7 @@ export function CampaignEditor() {
         <Stack gap={16}>
           {detail && !editable ? (
             <>
-              <Alert tone="info">{`${statusLabel(detail.campaign.displayStatus)}的活動不能修改。`}</Alert>
+              <Alert tone="info">{canEdit(status) ? `${roles[op.role].label}只能查看活動內容，不能修改。` : `${statusLabel(detail.campaign.displayStatus)}的活動不能修改。`}</Alert>
               <CampaignFacts draft={toDraft(detail.campaign)} refs={refs.data} />
             </>
           ) : (

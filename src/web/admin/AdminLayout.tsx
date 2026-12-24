@@ -1,26 +1,22 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { can, roleIds, roles, type Role } from "../../shared/roles";
 import { api } from "../api";
-import { AdminFrame, Alert, Button, Checkbox, InlineField, Input, Stack } from "../ui";
+import { AdminFrame, Button, InlineField, Input, Select } from "../ui";
 import { OperatorProvider, useOperator } from "./operator";
 
 function AdminShell({ onDisplayTimeChange, children }: { onDisplayTimeChange: () => void; children: ReactNode }) {
   const op = useOperator();
+  const mayDemo = can(op.role, "demo-settings");
   const { pathname } = useLocation();
   const [displayTime, setDisplayTime] = useState("");
-  const [aiFailure, setAiFailure] = useState(false);
   useEffect(() => {
-    api<{ displayTime: string; aiFailure: boolean }>("/settings").then((s) => {
+    api<{ displayTime: string }>("/settings").then((s) => {
       setDisplayTime(s.displayTime);
-      setAiFailure(s.aiFailure);
     });
   }, []);
-  const toggleAiFailure = (enabled: boolean) => {
-    setAiFailure(enabled);
-    api("/settings/ai-failure", { method: "PUT", body: { enabled }, operator: op.name }).catch(() => setAiFailure(!enabled));
-  };
   const apply = async () => {
-    await api("/settings/display-time", { method: "PUT", body: { displayTime }, operator: op.name });
+    await api("/settings/display-time", { method: "PUT", body: { displayTime }, operator: op });
     onDisplayTimeChange();
   };
   return (
@@ -31,33 +27,33 @@ function AdminShell({ onDisplayTimeChange, children }: { onDisplayTimeChange: ()
         { to: "/admin", text: "活動", current: pathname === "/admin" || pathname.startsWith("/admin/campaigns") },
         { to: "/admin/catalog", text: "品牌與門市", current: pathname === "/admin/catalog" },
         { to: "/admin/redemptions", text: "兌換紀錄", current: pathname === "/admin/redemptions" },
-        { to: "/admin/operations", text: "操作紀錄", current: pathname === "/admin/operations" },
-        { to: "/admin/issues", text: "系統問題", current: pathname === "/admin/issues" },
+        ...(can(op.role, "operations-view") ? [{ to: "/admin/operations", text: "操作紀錄", current: pathname === "/admin/operations" }] : []),
+        ...(can(op.role, "issues-view") ? [{ to: "/admin/issues", text: "系統問題", current: pathname === "/admin/issues" }] : []),
       ]}
       exit={{ to: "/", text: "前往會員端" }}
       controlsLabel="展示控制"
-      controlsSummary={op.name}
+      controlsSummary={`${op.name}｜${roles[op.role].label}`}
       controls={
         <>
           <InlineField label="操作者">
             <Input size="sm" value={op.name} onChange={(e) => op.setName(e.target.value)} />
           </InlineField>
-          <InlineField label="展示時間">
-            <Input type="datetime-local" value={displayTime} onChange={(e) => setDisplayTime(e.target.value)} />
+          <InlineField label="角色">
+            <Select value={op.role} onChange={(e) => op.setRole(e.target.value as Role)}
+              options={roleIds.map((id) => ({ value: id, label: roles[id].label }))} />
           </InlineField>
-          <Button onClick={apply}>套用</Button>
-          <Checkbox label="模擬 AI 失敗" checked={aiFailure} onChange={toggleAiFailure} />
+          {mayDemo && (
+            <>
+              <InlineField label="展示時間">
+                <Input type="datetime-local" value={displayTime} onChange={(e) => setDisplayTime(e.target.value)} />
+              </InlineField>
+              <Button onClick={apply}>套用</Button>
+            </>
+          )}
         </>
       }
     >
-      <Stack gap={16}>
-        {aiFailure && (
-          <Alert tone="warn">
-            展示用的「模擬 AI 失敗」已開啟：AI 功能會故意失敗，用來示範退路，不是真的故障。要恢復請在上方的展示控制關閉。
-          </Alert>
-        )}
-        {children}
-      </Stack>
+      {children}
     </AdminFrame>
   );
 }

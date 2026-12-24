@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { aiDialog, breakAi, draftFailed } from "./ai-failure";
 import { demoAnswers } from "./facts";
 
 /* 點鑽管理端其他頁（Prompt 5）：活動列表、AI 草稿、問卷摘要、品牌與門市、兌換紀錄。 */
@@ -53,7 +54,7 @@ test("AI 產生活動草稿：需求分組，說明自動發布的限制", async
   await expect(main(page).getByText("未通過時不會發布，停在待審核")).toBeVisible();
 });
 
-test("AI 失敗的說明與重試就在按鈕的位置，不用往上捲", async ({ page, request }) => {
+test("AI 失敗的說明與重試就在按鈕的位置，不用往上捲", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/admin/campaigns/generate");
   await page.getByLabel("品牌", { exact: true }).selectOption({ label: "雲豆咖啡" });
@@ -62,8 +63,9 @@ test("AI 失敗的說明與重試就在按鈕的位置，不用往上捲", async
   await page.getByLabel("開始日").fill("2026-12-20");
   await page.getByLabel("結束日").fill("2027-01-31");
   await page.getByLabel("預算（點）").fill("5000");
-  expect((await request.put("/api/settings/ai-failure", { data: { enabled: true } })).ok()).toBe(true);
+  await breakAi(page, "**/api/admin/campaign-draft", draftFailed, "quota");
   await page.getByRole("button", { name: "產生草稿" }).click();
+  await aiDialog(page).getByRole("button", { name: "知道了" }).click();
   await expect(page.getByRole("button", { name: "重試" })).toBeInViewport();
   await expect(page.getByRole("link", { name: "手動建立活動" })).toBeInViewport();
   await expect(page.getByRole("alert").filter({ hasText: "你填寫的內容已保留" })).toBeInViewport();

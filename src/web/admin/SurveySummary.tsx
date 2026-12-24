@@ -5,6 +5,7 @@ import {
 } from "../../shared/survey-summary";
 import { api } from "../api";
 import { Alert, Badge, Button, Card, Chips, Disclosure, Heading, Muted, Row, Stack, Table, TableCell, TableRow } from "../ui";
+import { AiFailureDialog } from "../AiFailureDialog";
 import { useLoad } from "../useLoad";
 import { Pager } from "./Pager";
 
@@ -121,6 +122,7 @@ function SummaryResult({ campaignId, refresh, onRefresh }: { campaignId: string;
 
   return (
     <Stack>
+      <AiFailureDialog error={summary.failure} />
       <Card testId="survey-summary">
         <Stack>
           <Row align="between">

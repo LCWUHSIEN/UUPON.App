@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { aiDialog, breakAi, summaryFailed, shootDialog } from "./ai-failure";
 import { evidence } from "./evidence";
 import { fact } from "./facts";
 
 const autumn = "campaign-cloudbean-autumn-survey";
 
 function resetDemoDatabase() {
-  // 專案只用一個 worker，這個資料庫只給 E2E 使用；重建時也會關閉「模擬 AI 失敗」。
+  // 專案只用一個 worker，這個資料庫只給 E2E 使用。
   execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
     env: { ...process.env, UUPON_DB: "data/e2e.db" },
   });
@@ -69,10 +70,14 @@ test("摘要重點可以依意見性質篩選，也可以重新產生", async ({
   await expect(points).toHaveCount(6);
 });
 
-test("摘要失敗時提示，點鑽人員仍能查看全部問卷原文", async ({ page, request }) => {
-  expect((await request.put("/api/settings/ai-failure", { data: { enabled: true } })).ok()).toBe(true);
+test("摘要失敗時提示，點鑽人員仍能查看全部問卷原文", async ({ page }) => {
+  await breakAi(page, "**/api/admin/campaigns/*/survey-summary*", summaryFailed, "quota");
   await page.goto(`/admin/campaigns/${autumn}`);
-  await expect(page.getByTestId("survey-summary")).toContainText("摘要暫時無法產生，請直接查看下方的問卷原文。");
+  await expect(aiDialog(page)).toContainText("原因：API 額度用完或請求太頻繁");
+  await shootDialog(page, evidence("mvp-09/2-summary-failed-dialog.png"));
+  await page.keyboard.press("Escape");
+  await expect(aiDialog(page)).toBeHidden();
+  await expect(page.getByTestId("survey-summary")).toContainText(summaryFailed);
   await expect(page.getByTestId("survey-summary").locator("[data-testid^=summary-point-]")).toHaveCount(0);
   // 摘要失敗時原文直接展開
   await expect(page.getByTestId("survey-response-1")).toBeVisible();

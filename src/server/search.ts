@@ -15,8 +15,8 @@ import type { Db } from "./db";
 import { pointBalance } from "./points";
 import { memberTickets, redemptionItems } from "./redemptions";
 import type { SearchIntentProvider } from "./ai/search-intent";
-import { AiError, failAi, invalidOutput, simulatedFailure } from "./ai/failure";
-import { getAiFailure, getDisplayTime } from "./settings";
+import { AiError, failAi, invalidOutput } from "./ai/failure";
+import { getDisplayTime } from "./settings";
 
 interface StoreRow {
   id: string;
@@ -80,7 +80,6 @@ export function memberSearch(db: Db, memberId: string, query: SearchQuery, categ
 
 async function parseQuestion(db: Db, provider: SearchIntentProvider, question: string): Promise<SearchIntent> {
   try {
-    if (getAiFailure(db)) throw simulatedFailure();
     const categories = db.prepare("SELECT name FROM categories ORDER BY sort_order").pluck().all() as string[];
     const parsed = searchIntentSchema.safeParse(await provider.parse(question, { categories }));
     if (!parsed.success) throw invalidOutput(parsed.error);

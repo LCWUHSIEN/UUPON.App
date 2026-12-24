@@ -1,10 +1,12 @@
 import type { CampaignDraft, Violation } from "../shared/campaign";
 import type { DisplayStatus, StoredStatus } from "../shared/lifecycle";
 import type { WeeklyHours } from "../shared/hours";
+import type { Role } from "../shared/roles";
+import type { AiFailureReason } from "../shared/system-issues";
 import type { TemplateField } from "../shared/templates";
 
 export class ApiError extends Error {
-  constructor(message: string, readonly violations: Violation[] = [], readonly status?: number) {
+  constructor(message: string, readonly violations: Violation[] = [], readonly status?: number, readonly aiReason?: AiFailureReason) {
     super(message);
   }
 }
@@ -13,7 +15,7 @@ export const SERVER_UNREACHABLE = "無法連線到伺服器，請確認伺服器
 
 async function send<T>(path: string, init: RequestInit): Promise<T> {
   let res: Response;
-  let data: { error?: string; violations?: Violation[] };
+  let data: { error?: string; violations?: Violation[]; aiReason?: AiFailureReason };
   try {
     res = await fetch(`/api${path}`, init);
     data = await res.json();
@@ -21,15 +23,18 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     // 連不上或回應不是 JSON（例如後端停止、代理伺服器回錯誤頁）
     throw new ApiError(SERVER_UNREACHABLE);
   }
-  if (!res.ok) throw new ApiError(data.error ?? "發生錯誤", data.violations ?? [], res.status);
+  if (!res.ok) throw new ApiError(data.error ?? "發生錯誤", data.violations ?? [], res.status, data.aiReason);
   return data as T;
 }
 
-/** 操作者名稱用標頭傳送，寫入操作紀錄；標頭不能放中文，所以先編碼 */
-const operatorHeader = (operator?: string): Record<string, string> =>
-  operator === undefined ? {} : { "x-operator": encodeURIComponent(operator) };
+/** 管理端的操作者與展示用角色 */
+export interface OperatorIdentity { name: string; role: Role }
 
-export const api = <T>(path: string, init?: { method?: string; body?: unknown; operator?: string }): Promise<T> =>
+/** 用標頭傳送，供權限判斷與操作紀錄使用；標頭不能放中文，所以名稱先編碼 */
+const operatorHeader = (operator?: OperatorIdentity): Record<string, string> =>
+  operator === undefined ? {} : { "x-operator": encodeURIComponent(operator.name), "x-role": operator.role };
+
+export const api = <T>(path: string, init?: { method?: string; body?: unknown; operator?: OperatorIdentity }): Promise<T> =>
   send(path, {
     method: init?.method ?? "GET",
     headers: { "content-type": "application/json", ...operatorHeader(init?.operator) },
@@ -37,7 +42,7 @@ export const api = <T>(path: string, init?: { method?: string; body?: unknown; o
   });
 
 /** 上傳圖片：請求內容就是圖片檔 */
-export const uploadImage = <T>(path: string, image: Blob, operator: string): Promise<T> =>
+export const uploadImage = <T>(path: string, image: Blob, operator: OperatorIdentity): Promise<T> =>
   send(path, { method: "PUT", headers: { "content-type": image.type, ...operatorHeader(operator) }, body: image });
 
 export interface Category { id: string; name: string }

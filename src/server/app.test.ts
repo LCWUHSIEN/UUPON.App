@@ -28,6 +28,15 @@ async function call(method: string, path: string, body?: unknown) {
   return { status: res.status, body: await res.json() };
 }
 
+/** 每次都失敗的 AI，用來測試退路 */
+const brokenAi = () => {
+  const fail = async (): Promise<never> => { throw new Error("AI 壞了"); };
+  const info = { name: "broken", simulated: true };
+  return createApp(db, undefined, {
+    searchIntent: { ...info, parse: fail }, surveySummary: { ...info, summarize: fail }, campaignDraft: { ...info, generate: fail },
+  });
+};
+
 const validDraft = {
   name: "冬季新品問卷",
   brandId: "brand-cloudbean",
@@ -1122,14 +1131,13 @@ describe("折抵搜尋（AI 搜尋，模擬 AI：規則對照）", () => {
     expect((await ask("   ")).status).toBe(422);
   });
 
-  it("管理端開啟「模擬 AI 失敗」時，AI 搜尋回 503，關鍵字搜尋仍可使用", async () => {
-    expect((await call("PUT", "/api/settings/ai-failure", { enabled: true })).status).toBe(200);
-    expect((await call("GET", "/api/settings")).body.aiFailure).toBe(true);
+  it("AI 失敗時，AI 搜尋回 503，關鍵字搜尋仍可使用", async () => {
+    app = brokenAi();
     const res = await ask(fullQuestion);
     expect(res.status).toBe(503);
     expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
     expect((await call("GET", "/api/member/search?q=拿鐵&location=xinyi&radius=3")).status).toBe(200);
-    await call("PUT", "/api/settings/ai-failure", { enabled: false });
+    app = createApp(db);
     expect((await ask(fullQuestion)).status).toBe(200);
   });
 
@@ -1565,8 +1573,8 @@ describe("任務推薦（#8）", () => {
     expect(await order()).not.toContain(coffeeSurvey);
   });
 
-  it("推薦不靠 AI：開啟「模擬 AI 失敗」時照常提供", async () => {
-    await call("PUT", "/api/settings/ai-failure", { enabled: true });
+  it("推薦不靠 AI：AI 失敗時照常提供", async () => {
+    app = brokenAi();
     expect((await recommend()).status).toBe(200);
   });
 });
@@ -1651,8 +1659,8 @@ describe("問卷摘要與原文回查（#9）", () => {
     expect(res.body.points.map((p: { title: string }) => p.title).join("")).toContain("甜度");
   });
 
-  it("摘要失敗（模擬 AI 失敗開關）時回 503，原文仍可查看", async () => {
-    await call("PUT", "/api/settings/ai-failure", { enabled: true });
+  it("摘要失敗時回 503，原文仍可查看", async () => {
+    app = brokenAi();
     const res = await summary(autumn);
     expect(res.status).toBe(503);
     expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
@@ -1757,7 +1765,7 @@ describe("附近可兌換", () => {
     const ai = await nearby({ location: "xinyi", mode: "ai", text: "附近哪裡可以用點數折抵咖啡？" });
     expect(ai.body.ai).toMatchObject({ simulated: true, understood: true });
     expect(ids(ai).sort()).toEqual([beans, latte].sort());
-    await call("PUT", "/api/settings/ai-failure", { enabled: true });
+    app = brokenAi();
     expect((await nearby({ location: "xinyi", mode: "ai", text: "咖啡" })).status).toBe(503);
     expect(ids(await nearby({ location: "xinyi", mode: "keyword", text: "拿鐵" }))).toEqual([latte]);
   });
@@ -2016,7 +2024,7 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
     expect(campaignCount()).toBe(before);
   });
 
-  it("AI 失敗（開關、丟錯、輸出無效、他牌門市）時回 503，不建立活動，可再試", async () => {
+  it("AI 失敗（丟錯、輸出無效、他牌門市）時回 503，不建立活動，可再試", async () => {
     const before = campaignCount();
     const bad: unknown[] = [null, { name: "x" }, {
       name: "活動", copy: "文案", storeIds: ["store-wheatfield-zhongshan"], templateFields: {}, reward: 50, quota: 10, placement: "home-featured",
@@ -2027,11 +2035,8 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
     }
     app = createApp(db, "demo-member", { campaignDraft: { name: "boom", simulated: true, generate: async () => { throw new Error("x"); } } });
     expect((await generate()).status).toBe(503);
-    app = createApp(db);
-    await call("PUT", "/api/settings/ai-failure", { enabled: true });
-    expect((await generate()).status).toBe(503);
     expect(campaignCount()).toBe(before);
-    await call("PUT", "/api/settings/ai-failure", { enabled: false });
+    app = createApp(db);
     expect((await generate()).status).toBe(201);
   });
 
@@ -2405,19 +2410,10 @@ describe("操作紀錄", () => {
 
 describe("系統問題", () => {
   const issues = async () => (await call("GET", "/api/admin/issues")).body.items;
-  const summary = () => call("GET", "/api/admin/campaigns/campaign-dailypick-survey/survey-summary");
   const ask = () => call("GET", `/api/member/search/ai?question=${encodeURIComponent("附近的咖啡")}&location=xinyi&radius=3`);
   const failing = (error: unknown): JsonModel => ({ generate: async () => { throw error; } });
   const models = { fast: "fast-model", smart: "smart-model" };
   const status = (code: number, message = "x") => Object.assign(new Error(message), { status: code });
-
-  it("開啟「模擬 AI 失敗」：訊息與紀錄都標明是示範，不是真的故障", async () => {
-    await call("PUT", "/api/settings/ai-failure", { enabled: true });
-    const res = await summary();
-    expect(res.status).toBe(503);
-    expect(res.body.error).toContain("原因：已開啟「模擬 AI 失敗」");
-    expect((await issues())[0]).toMatchObject({ source: "survey-summary", reason: "simulated" });
-  });
 
   it.each([
     ["額度用完", status(429), "quota"],
@@ -2434,6 +2430,7 @@ describe("系統問題", () => {
     const res = await ask();
     expect(res.status).toBe(503);
     expect(res.body.error).toBe("AI 搜尋暫時無法使用，請改用關鍵字搜尋。");
+    expect(res.body.aiReason).toBeUndefined();
     expect((await issues())[0]).toMatchObject({ source: "ai-search", reason, provider: "gemini:fast-model" });
   });
 
@@ -2453,6 +2450,7 @@ describe("系統問題", () => {
       startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
     });
     expect(res.body.error).toContain("原因：API 額度用完或請求太頻繁");
+    expect(res.body.aiReason).toBe("quota");
     expect((await issues())[0]).toMatchObject({ source: "campaign-draft", reason: "quota" });
   });
 
@@ -2465,5 +2463,65 @@ describe("系統問題", () => {
     const [issue] = await issues();
     expect(issue).toMatchObject({ source: "server", reason: "server-error", provider: null });
     expect(issue.detail).toContain("GET /api/admin/audiences");
+  });
+});
+
+describe("展示用角色的權限", () => {
+  const as = async (role: string, method: string, path: string, body?: unknown) => {
+    const res = await app.request(path, {
+      method,
+      headers: { "content-type": "application/json", "x-role": role, "x-operator": encodeURIComponent("小美") },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const action = (role: string, id: string, name: string, reason?: string) =>
+    as(role, "POST", `/api/admin/campaigns/${id}/actions`, { actor: "小美", action: name, reason });
+  const brief = {
+    actor: "小美", brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品", startDate: "2026-12-20",
+    endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "",
+  };
+
+  it("編輯建立並送審，審核者核准並發布；紀錄寫明角色", async () => {
+    const created = await as("editor", "POST", "/api/admin/campaigns", { actor: "小美", draft: validDraft });
+    expect(created.status).toBe(201);
+    const id = created.body.campaign.id;
+    expect((await action("reviewer", id, "approve-and-publish")).status).toBe(403);
+    expect((await action("editor", id, "approve-and-publish")).status).toBe(403);
+    expect((await action("editor", id, "submit")).body.campaign.status).toBe("pending");
+    expect((await action("editor", id, "approve-and-publish")).body.error).toBe("編輯不能對待審核的活動執行「核准並發布」。");
+    expect(await homeCampaignIds()).not.toContain(id);
+    const published = await action("reviewer", id, "approve-and-publish");
+    expect(published.body.campaign.status).toBe("published");
+    expect(published.body.log.map((l: { actor: string }) => l.actor)).toEqual(["小美（編輯）", "小美（編輯）", "小美（審核者）"]);
+  });
+
+  it("編輯不能用自動發布繞過審核", async () => {
+    const before = (await call("GET", "/api/admin/campaigns")).body.campaigns.length;
+    expect((await as("editor", "POST", "/api/admin/campaign-draft", { ...brief, autoPublish: true })).status).toBe(403);
+    expect((await call("GET", "/api/admin/campaigns")).body.campaigns).toHaveLength(before);
+    expect((await as("editor", "POST", "/api/admin/campaign-draft", { ...brief, autoPublish: false })).body.campaign.status).toBe("pending");
+  });
+
+  it.each([
+    ["reviewer", "PUT", "/api/admin/campaigns/campaign-cloudbean-survey", { actor: "小美", draft: validDraft }],
+    ["engineer", "POST", "/api/admin/campaigns", { actor: "小美", draft: validDraft }],
+    ["reviewer", "POST", "/api/admin/audiences", { name: "x" }],
+    ["engineer", "PUT", "/api/admin/brands/brand-cloudbean", { name: "x", categoryId: "coffee" }],
+    ["engineer", "DELETE", "/api/admin/brands/brand-cloudbean/logo", undefined],
+    ["reviewer", "PUT", "/api/admin/brands/brand-cloudbean/logo", {}],
+    ["editor", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" }],
+    ["reviewer", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" }],
+    ["editor", "GET", "/api/admin/operations", undefined],
+    ["reviewer", "GET", "/api/admin/issues", undefined],
+  ])("%s 不能 %s %s", async (role, method, path, body) => {
+    expect((await as(role, method, path, body)).status).toBe(403);
+  });
+
+  it("工程人員可以看系統問題與操作紀錄、調整展示設定；不存在的角色會被拒絕", async () => {
+    expect((await as("engineer", "GET", "/api/admin/issues")).status).toBe(200);
+    expect((await as("engineer", "GET", "/api/admin/operations")).status).toBe(200);
+    expect((await as("engineer", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" })).status).toBe(200);
+    expect((await as("boss", "POST", "/api/admin/audiences", { name: "x" })).status).toBe(422);
   });
 });

@@ -3,6 +3,7 @@ import { placements } from "./campaign";
 import { detectImageType, MAX_IMAGE_BYTES } from "./images";
 import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, radiusOptions, testLocations, type TestLocationId } from "./search";
 import { operationGroupIds } from "./operation-log";
+import { roleIds } from "./roles";
 import { opinionKinds } from "./survey-summary";
 import { MAX_SURVEY_QUESTIONS } from "./templates";
 
@@ -46,6 +47,8 @@ export const campaignDraftSchema = z.object({
 });
 
 export const actorSchema = z.string().trim().min(1, "請填寫操作者名稱");
+
+export const roleSchema = z.enum(roleIds, { error: "不存在的角色" });
 
 export const displayTimeSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "格式為 YYYY-MM-DDTHH:MM");
 
@@ -128,9 +131,6 @@ export const searchIntentSchema = z.strictObject({
   category: z.string().trim().min(1).max(20).nullable(),
   keywords: z.array(z.string().trim().min(1).max(30)).max(5),
 });
-
-/** 管理端「模擬 AI 失敗」開關 */
-export const aiFailureSchema = z.object({ enabled: z.boolean() });
 
 /** 會員選擇的興趣（品牌類別） */
 export const interestsSchema = z.object({

@@ -8,8 +8,7 @@ import type { SurveySummaryProvider } from "./ai/survey-summary";
 import { findCampaign } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
-import { AiError, failAi, invalidOutput, simulatedFailure } from "./ai/failure";
-import { getAiFailure } from "./settings";
+import { AiError, failAi, invalidOutput } from "./ai/failure";
 
 function surveyCampaign(db: Db, campaignId: string) {
   const campaign = findCampaign(db, campaignId);
@@ -76,7 +75,6 @@ export async function summarizeSurvey(db: Db, campaignId: string, provider: Surv
   const fail = (error: unknown) => failAi(db, error, {
     source: "survey-summary", provider: provider.name, reasonFor: "admin", message: "摘要暫時無法產生，請直接查看下方的問卷原文。",
   });
-  if (getAiFailure(db)) fail(simulatedFailure());
 
   // 交給 AI 的是短編號：輸出較短，回應較快，模型也比較不會抄錯
   const idByAlias = new Map(responses.map((r) => [`r${r.number}`, r.id]));

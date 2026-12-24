@@ -1,13 +1,12 @@
 /** AI 失敗的原因 */
 export const aiFailureReasons = [
-  "simulated", "timeout", "quota", "connection", "auth", "unavailable", "no-answer", "invalid-output", "unknown",
+  "timeout", "quota", "connection", "auth", "unavailable", "no-answer", "invalid-output", "unknown",
 ] as const;
 export type AiFailureReason = (typeof aiFailureReasons)[number];
 export type IssueReason = AiFailureReason | "server-error";
 
 /** 原因的名稱與建議處理方式 */
 export const issueReasons: Record<IssueReason, { label: string; hint: string }> = {
-  simulated: { label: "已開啟「模擬 AI 失敗」（展示用，不是真的故障）", hint: "在展示控制關閉「模擬 AI 失敗」。" },
   timeout: { label: "AI 逾時沒有回應", hint: "稍後重試；常發生時檢查資料量是否太大，或換回應較快的模型。" },
   quota: { label: "API 額度用完或請求太頻繁", hint: "等一分鐘再試；仍失敗就到 AI Studio 檢查每日額度。" },
   connection: { label: "連不上 AI 服務", hint: "檢查伺服器的對外網路、防火牆與代理設定。" },

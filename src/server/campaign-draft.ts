@@ -4,11 +4,10 @@ import { getTaskTemplate } from "../shared/templates";
 import type { z } from "zod";
 import type { campaignBriefSchema } from "../shared/schemas";
 import type { CampaignDraftProvider } from "./ai/campaign-draft";
-import { AiError, failAi, invalidOutput, simulatedFailure } from "./ai/failure";
+import { AiError, failAi, invalidOutput } from "./ai/failure";
 import { createCampaign, findCampaign, logCampaignEvent, performAction, reviewStored, withDisplayStatus } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
-import { getAiFailure } from "./settings";
 
 export const SYSTEM_ACTOR = "系統（自動發布）";
 export const AI_ACTOR = "AI";
@@ -17,7 +16,6 @@ type Brief = z.infer<typeof campaignBriefSchema>;
 
 async function propose(db: Db, provider: CampaignDraftProvider, input: Parameters<CampaignDraftProvider["generate"]>[0]) {
   try {
-    if (getAiFailure(db)) throw simulatedFailure();
     const parsed = aiDraftProposalSchema.safeParse(await provider.generate(input));
     if (!parsed.success) throw invalidOutput(parsed.error);
     const own = new Set(input.stores.map((s) => s.id));

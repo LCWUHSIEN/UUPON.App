@@ -4,6 +4,7 @@ import { api } from "../api";
 import { logActionLabel } from "../labels";
 import { Button, Chips, Heading, Muted, Stack, TableCell, TableRow, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
+import { useOperator } from "./operator";
 import { DataTable } from "./DataTable";
 import { Pager } from "./Pager";
 
@@ -15,13 +16,14 @@ const filters: { value: Filter; label: string }[] = [
 
 /** 管理端所有操作的紀錄：誰、什麼時候、對什麼做了什麼。只能查閱，不能修改。 */
 export function OperationsPage() {
+  const operator = useOperator();
   const [{ filter, page }, setView] = useState<{ filter: Filter; page: number }>({ filter: "all", page: 1 });
   const { data, error } = useLoad(
-    () => api<LogPage<Operation>>(`/admin/operations?page=${page}${filter === "all" ? "" : `&group=${filter}`}`), [filter, page]);
+    () => api<LogPage<Operation>>(`/admin/operations?page=${page}${filter === "all" ? "" : `&group=${filter}`}`, { operator }), [filter, page]);
   return (
     <Stack gap={16}>
       <Heading level={1}>操作紀錄</Heading>
-      <Muted>時間是操作當下的實際時間，不是展示時間。首版沒有登入，操作者是展示控制填寫的名稱。</Muted>
+      <Muted>時間是操作當下的實際時間，不是展示時間。首版沒有登入，操作者與角色是在展示控制選的，不能證明是本人。</Muted>
       <Chips label="動作" value={filter} onChange={(f) => setView({ filter: f, page: 1 })} items={filters} />
       <DataTable head={["時間（實際時間）", "操作者", "動作", "對象", "說明"]} items={data?.items} error={error}
         empty={filter === "all"

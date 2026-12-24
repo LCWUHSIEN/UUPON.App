@@ -11,18 +11,17 @@ export class AiError extends Error {
   }
 }
 
-export const simulatedFailure = () => new AiError("simulated", "展示控制的「模擬 AI 失敗」已開啟，沒有呼叫 AI");
-
 /** AI 輸出不符合格式：只列出欄位與檢查項目，不附上輸出內容 */
 export const invalidOutput = (error: z.ZodError) =>
   new AiError("invalid-output", error.issues.slice(0, 5).map((i) => `${i.path.join(".") || "（整體）"}：${i.code}`).join("；"));
 
-/** 記下 AI 失敗的原因，再回 503。reasonFor 為 admin 時訊息附上原因；會員只看到退路提示。 */
+/** 記下 AI 失敗的原因，再回 503。reasonFor 為 admin 時訊息附上原因，畫面用視窗說明；會員只看到退路提示，回應也不含原因。 */
 export function failAi(db: Db, error: unknown, context: {
   source: IssueSource; provider: string; message: string; reasonFor: "admin" | "member";
 }): never {
   const reason = error instanceof AiError ? error.reason : "unknown";
   recordIssue(db, { source: context.source, reason, provider: context.provider, detail: error instanceof Error ? error.message : String(error) });
-  const message = context.reasonFor === "admin" ? `${context.message}原因：${issueReasons[reason].label}。` : context.message;
-  throw new HttpError(503, message, [{ code: "ai-unavailable", message }]);
+  const admin = context.reasonFor === "admin";
+  const message = admin ? `${context.message}原因：${issueReasons[reason].label}。` : context.message;
+  throw new HttpError(503, message, [{ code: "ai-unavailable", message }], admin ? reason : undefined);
 }

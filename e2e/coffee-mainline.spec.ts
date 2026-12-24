@@ -61,7 +61,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   // 活動紀錄依序記下修改、核准並發布
   await expect(page.getByRole("heading", { name: "活動紀錄" })).toBeVisible();
   for (const [actor, action] of [["小美", "修改"], ["阿明", "核准並發布"]]) {
-    await expect(page.getByRole("row", { name: new RegExp(`${actor} ${action}`) })).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(`${actor}（管理者） ${action}`) })).toBeVisible();
   }
   await page.screenshot({ path: evidence("mvp-12/02-admin-published.png"), fullPage: true });
   await publish(page, purchase);

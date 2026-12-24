@@ -52,7 +52,8 @@ for (const [width, tall] of [[320, 700], [390, 844], [640, 900], [767, 900], [76
     }
     await operator.fill("阿明");
     await expect(controls(page).getByLabel("展示時間", { exact: true })).toBeVisible();
-    await expect(controls(page).getByRole("checkbox", { name: "模擬 AI 失敗" })).toBeVisible();
+    await expect(controls(page).getByLabel("角色", { exact: true })).toBeVisible();
+    await expect(controls(page).getByRole("checkbox")).toHaveCount(0);
     if (collapsed) await menu.click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await catalog.click();

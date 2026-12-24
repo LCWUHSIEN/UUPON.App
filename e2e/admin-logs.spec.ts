@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import Database from "better-sqlite3";
 import { expect, test } from "@playwright/test";
 import { evidence } from "./evidence";
 
@@ -32,21 +33,18 @@ test("修改品牌後，操作紀錄列出操作者與修改前後的內容，�
   await expect(row).toBeVisible();
 });
 
-test("模擬 AI 失敗：畫面說明是展示用，摘要寫出原因，系統問題留下紀錄", async ({ page }) => {
-  await page.goto("/admin");
-  await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith("/api/settings/ai-failure") && r.ok()),
-    page.getByLabel("模擬 AI 失敗", { exact: true }).check(),
-  ]);
-  await expect(page.getByText("不是真的故障。要恢復請在上方的展示控制關閉。")).toBeVisible();
-
-  await page.goto("/admin/campaigns/campaign-cloudbean-autumn-survey");
-  await expect(page.getByTestId("survey-summary")).toContainText("原因：已開啟「模擬 AI 失敗」");
-  await page.getByTestId("survey-summary").screenshot({ path: evidence("admin-logs/02-summary-reason.png") });
-
-  await page.getByRole("link", { name: "系統問題" }).click();
-  const row = page.getByRole("row", { name: /問卷摘要/ }).first();
-  await expect(row).toContainText("展示");
-  await expect(row).toContainText("在展示控制關閉「模擬 AI 失敗」。");
-  await page.screenshot({ path: evidence("admin-logs/03-issues.png"), fullPage: true });
+test("系統問題列出 AI 失敗的原因、建議處理與詳細內容", async ({ page }) => {
+  const db = new Database("data/e2e.db");
+  const insert = db.prepare("INSERT INTO system_issues (at, source, reason, provider, detail) VALUES (?, ?, ?, ?, ?)");
+  insert.run("2026-12-24T10:00:00", "survey-summary", "quota", "gemini:test-model", "ApiError: RESOURCE_EXHAUSTED");
+  // 舊版留下、已移除的原因也要能顯示
+  insert.run("2026-12-23T10:00:00", "campaign-draft", "simulated", "mock", "舊紀錄");
+  db.close();
+  await page.goto("/admin/issues");
+  const row = page.getByRole("row", { name: /問卷摘要/ });
+  for (const text of ["API 額度用完或請求太頻繁", "到 AI Studio 檢查每日額度", "gemini:test-model", "RESOURCE_EXHAUSTED"]) {
+    await expect(row).toContainText(text);
+  }
+  await expect(page.getByRole("row", { name: /舊紀錄/ })).toContainText("原因不明的 AI 錯誤");
+  await page.screenshot({ path: evidence("admin-logs/02-issues.png"), fullPage: true });
 });

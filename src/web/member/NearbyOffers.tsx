@@ -3,6 +3,7 @@ import type { NearbyResponse } from "../../shared/nearby";
 import { DEFAULT_LOCATION_ID } from "../../shared/search";
 import { api } from "../api";
 import { Alert, Button, Chips, Disclosure, Field, Input, Loading, Muted, Row, Stack, TileGrid } from "../ui";
+import { AiFailureDialog } from "../AiFailureDialog";
 import { useLoad } from "../useLoad";
 import { RedemptionCard } from "./RedemptionCard";
 import { intentText } from "./searchIntent";
@@ -112,6 +113,7 @@ export function NearbyOffers({ onRedeemed }: { onRedeemed: () => void }) {
           <Button onClick={showAll}>看全部附近商品</Button>
         </Row>
       )}
+      <AiFailureDialog error={nearby.failure}><Button variant="primary" onClick={searchByKeyword}>改用關鍵字搜尋</Button></AiFailureDialog>
       {error && (
         <Stack>
           <Alert tone="danger">{error}</Alert>

@@ -28,12 +28,3 @@ function setSetting(db: Db, key: string, value: string): void {
     "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   ).run(key, value);
 }
-
-/** 管理端的「模擬 AI 失敗」開關，用來展示 AI 失敗時退回關鍵字搜尋 */
-export function getAiFailure(db: Db): boolean {
-  return getSetting(db, "ai_failure_simulated") === "1";
-}
-
-export function setAiFailure(db: Db, enabled: boolean): void {
-  setSetting(db, "ai_failure_simulated", enabled ? "1" : "0");
-}

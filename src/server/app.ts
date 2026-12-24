@@ -2,7 +2,7 @@ import { bodyLimit } from "hono/body-limit";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { placements } from "../shared/campaign";
-import { campaignActions } from "../shared/lifecycle";
+import { actionLabels, campaignActions, statusLabels } from "../shared/lifecycle";
 import {
   actorSchema,
   audienceSchema,
@@ -15,18 +15,19 @@ import {
   operationQuerySchema,
   productSchema,
   purchaseSubmissionSchema,
-  aiFailureSchema,
   aiSearchQuerySchema,
   interestsSchema,
   redemptionRequestSchema,
   nearbySchema,
   responsePageSchema,
+  roleSchema,
   searchQuerySchema,
   storeSchema,
   ticketUseSchema,
   surveySubmissionSchema,
 } from "../shared/schemas";
 import { describeChanges } from "../shared/operation-log";
+import { can, mayPerform, roles, type Permission, type Role } from "../shared/roles";
 import { radiusOptions, testLocations } from "../shared/search";
 import { getTaskTemplate, taskTemplates } from "../shared/templates";
 import {
@@ -59,7 +60,7 @@ import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-su
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
 import { summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
 import { memberAiSearch, memberNearby, memberSearch } from "./search";
-import { getAiFailure, getDisplayTime, setAiFailure, setDisplayTime } from "./settings";
+import { getDisplayTime, setDisplayTime } from "./settings";
 import { campaignParticipation, campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
 const campaignWriteSchema = z.object({ actor: actorSchema, draft: campaignDraftSchema });
@@ -83,19 +84,32 @@ async function parse<T extends z.ZodType>(c: Context, schema: T): Promise<z.infe
 }
 
 /**
- * 操作者名稱放在 x-operator 標頭（URI 編碼，因為標頭不能放中文），圖片上傳的請求內容是檔案，不能放在內容裡。
- * 首版沒有登入，名稱由畫面提供，無法證明是本人。
+ * 展示用的角色，由畫面放在 x-role 標頭；沒有提供時視為管理者。
+ * 首版沒有登入，角色可以任意切換，只能示範分工，不能當作安全控管（ADR 0017）。
  */
+function roleOf(c: Context): Role {
+  return validate(roleSchema, c.req.header("x-role") ?? "admin");
+}
+
+function requirePermission(c: Context, permission: Permission): void {
+  const role = roleOf(c);
+  if (!can(role, permission)) throw new HttpError(403, `${roles[role].label}沒有這項權限。`);
+}
+
+/** 寫進紀錄的操作者：名稱加上當時的角色 */
+const signed = (c: Context, name: string) => (c.req.header("x-role") === undefined ? name : `${name}（${roles[roleOf(c)].label}）`);
+
+/** 操作者名稱放在 x-operator 標頭（URI 編碼，因為標頭不能放中文），圖片上傳的請求內容是檔案，不能放在內容裡。 */
 function operator(c: Context): string {
   const header = c.req.header("x-operator");
-  if (header === undefined) return "（未提供操作者）";
+  if (header === undefined) return signed(c, "（未提供操作者）");
   let name: string;
   try {
     name = decodeURIComponent(header);
   } catch {
     throw new HttpError(422, "操作者名稱的格式不正確");
   }
-  return validate(actorSchema, name);
+  return signed(c, validate(actorSchema, name));
 }
 
 export interface AppOptions {
@@ -117,7 +131,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
 
   app.onError((err, c) => {
     if (err instanceof HttpError) {
-      return c.json({ error: err.message, violations: err.violations }, err.status);
+      return c.json({ error: err.message, violations: err.violations, aiReason: err.aiReason }, err.status);
     }
     console.error(err);
     recordIssue(db, { source: "server", reason: "server-error", detail: `${c.req.method} ${c.req.path}：${err.name}: ${err.message}` });
@@ -125,22 +139,17 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   });
 
   // 共用設定
-  const changeSetting = (actor: string, id: string, label: string, before: string, after: string, write: () => void) =>
-    db.transaction(() => {
-      write();
-      if (before !== after) logOperation(db, actor, "edit", { kind: "setting", id, name: label }, describeChanges([{ label, before, after }]));
-    })();
-  app.get("/settings", (c) => c.json({ displayTime: getDisplayTime(db), aiFailure: getAiFailure(db) }));
-  app.put("/settings/ai-failure", async (c) => {
-    const { enabled } = await parse(c, aiFailureSchema);
-    const show = (on: boolean) => (on ? "開啟" : "關閉");
-    changeSetting(operator(c), "ai-failure", "模擬 AI 失敗", show(getAiFailure(db)), show(enabled), () => setAiFailure(db, enabled));
-    return c.json({ aiFailure: enabled });
-  });
+  app.get("/settings", (c) => c.json({ displayTime: getDisplayTime(db) }));
   app.put("/settings/display-time", async (c) => {
+    requirePermission(c, "demo-settings");
     const { displayTime } = await parse(c, z.object({ displayTime: displayTimeSchema }));
-    const show = (time: string) => time.replace("T", " ");
-    changeSetting(operator(c), "display-time", "展示時間", show(getDisplayTime(db)), show(displayTime), () => setDisplayTime(db, displayTime));
+    const label = "展示時間";
+    const [before, after] = [getDisplayTime(db), displayTime].map((time) => time.replace("T", " "));
+    const actor = operator(c);
+    db.transaction(() => {
+      setDisplayTime(db, displayTime);
+      if (before !== after) logOperation(db, actor, "edit", { kind: "setting", id: "display-time", name: label }, describeChanges([{ label, before, after }]));
+    })();
     return c.json({ displayTime });
   });
   app.get("/categories", (c) => c.json({ categories: catalog.categories() }));
@@ -160,10 +169,12 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   ] as const) {
     app.get(`/admin/${path}`, (c) => c.json({ items: catalog.list(kind) }));
     app.post(`/admin/${path}`, async (c) => {
+      requirePermission(c, "catalog-edit");
       const data = (await parse(c, schema as z.ZodType)) as Record<string, unknown>;
       return c.json({ item: catalog.create(kind, data, operator(c)) }, 201);
     });
     app.put(`/admin/${path}/:id`, async (c) => {
+      requirePermission(c, "catalog-edit");
       const data = (await parse(c, schema as z.ZodType)) as Record<string, unknown>;
       return c.json({ item: catalog.update(kind, c.req.param("id"), data, operator(c)) });
     });
@@ -174,11 +185,13 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     const path = `/admin/${target.path}/:id/${target.slot}`;
     const limit = bodyLimit({ maxSize: MAX_IMAGE_BYTES, onError: () => { throw new HttpError(422, "圖片太大，上限是 1 MB"); } });
     app.put(path, limit, async (c) => {
+      requirePermission(c, "catalog-edit");
       const bytes = validate(imageUploadSchema, new Uint8Array(await c.req.arrayBuffer()));
       replaceImage(db, target, c.req.param("id")!, bytes, operator(c));
       return c.json({ item: catalog.get(target.kind, c.req.param("id")!) });
     });
     app.delete(path, (c) => {
+      requirePermission(c, "catalog-edit");
       replaceImage(db, target, c.req.param("id")!, null, operator(c));
       return c.json({ item: catalog.get(target.kind, c.req.param("id")!) });
     });
@@ -202,8 +215,13 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     };
   };
   app.get("/admin/campaign-draft/options", (c) => c.json({ ai: { provider: draftProvider.name, simulated: draftProvider.simulated } }));
-  app.post("/admin/campaign-draft", async (c) =>
-    c.json(await generateCampaignDraft(db, await parse(c, campaignBriefSchema), draftProvider), 201));
+  app.post("/admin/campaign-draft", async (c) => {
+    requirePermission(c, "campaign-edit");
+    const brief = await parse(c, campaignBriefSchema);
+    // 自動發布等於核准，沒有審核權限的角色不能用它繞過審核
+    if (brief.autoPublish) requirePermission(c, "campaign-review");
+    return c.json(await generateCampaignDraft(db, { ...brief, actor: signed(c, brief.actor) }, draftProvider), 201);
+  });
   app.get("/admin/campaigns", (c) => {
     const counts = surveyResponseCounts(db);
     return c.json({ campaigns: listCampaigns(db).map((x) => ({
@@ -213,18 +231,25 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   });
   app.get("/admin/campaigns/:id", (c) => c.json(detail(c.req.param("id"))));
   app.post("/admin/campaigns", async (c) => {
+    requirePermission(c, "campaign-edit");
     const { actor, draft } = await parse(c, campaignWriteSchema);
-    const created = createCampaign(db, actor, draft);
+    const created = createCampaign(db, signed(c, actor), draft);
     return c.json(detail(created.id), 201);
   });
   app.put("/admin/campaigns/:id", async (c) => {
+    requirePermission(c, "campaign-edit");
     const { actor, draft } = await parse(c, campaignWriteSchema);
-    updateCampaign(db, c.req.param("id"), actor, draft);
+    updateCampaign(db, c.req.param("id"), signed(c, actor), draft);
     return c.json(detail(c.req.param("id")));
   });
   app.post("/admin/campaigns/:id/actions", async (c) => {
     const { actor, action, reason } = await parse(c, actionSchema);
-    performAction(db, c.req.param("id"), actor, action, reason);
+    const { status } = findCampaign(db, c.req.param("id"));
+    const role = roleOf(c);
+    if (!mayPerform(role, status, action)) {
+      throw new HttpError(403, `${roles[role].label}不能對${statusLabels[status]}的活動執行「${actionLabels[action]}」。`);
+    }
+    performAction(db, c.req.param("id"), signed(c, actor), action, reason);
     return c.json(detail(c.req.param("id")));
   });
 
@@ -235,8 +260,14 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/admin/campaigns/:id/survey-summary", async (c) =>
     c.json(await summarizeSurvey(db, c.req.param("id"), surveySummary, summaryCache, c.req.query("refresh") === "1")));
 
-  app.get("/admin/operations", (c) => c.json(listOperations(db, validate(operationQuerySchema, c.req.query()))));
-  app.get("/admin/issues", (c) => c.json(listIssues(db, validate(logPageSchema, c.req.query()).page)));
+  app.get("/admin/operations", (c) => {
+    requirePermission(c, "operations-view");
+    return c.json(listOperations(db, validate(operationQuerySchema, c.req.query())));
+  });
+  app.get("/admin/issues", (c) => {
+    requirePermission(c, "issues-view");
+    return c.json(listIssues(db, validate(logPageSchema, c.req.query()).page));
+  });
 
   app.get("/admin/redemptions", (c) => c.json({ redemptions: adminRedemptions(db) }));
 

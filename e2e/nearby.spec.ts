@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { aiDialog, breakAi, searchFailed } from "./ai-failure";
 import { evidence } from "./evidence";
 import { demoAnswers } from "./facts";
 
@@ -99,11 +100,12 @@ test("用一句話找：標明模擬 AI；AI 失敗時可改用關鍵字", async
   await page.getByRole("button", { name: "看全部附近商品" }).click();
   await expect(cards(page)).toHaveCount(5);
 
-  expect((await request.put("/api/settings/ai-failure", { data: { enabled: true } })).ok()).toBe(true);
+  await breakAi(page, "**/api/member/nearby", searchFailed);
   await page.getByLabel("想找什麼？").fill("拿鐵");
   await page.getByRole("button", { name: "搜尋", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("AI 搜尋暫時無法使用");
-  await page.getByRole("button", { name: "改用關鍵字搜尋" }).click();
+  await expect(aiDialog(page)).toContainText(searchFailed);
+  await aiDialog(page).getByRole("button", { name: "改用關鍵字搜尋" }).click();
+  await expect(aiDialog(page)).toBeHidden();
   await expect(cards(page)).toHaveCount(1);
 });
 
