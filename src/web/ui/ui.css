@@ -172,8 +172,11 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bo
   .ui-member { max-width: 640px; }
   .ui-member:has(.ui-grid) { max-width: 720px; }
 }
-/* 通知入口：靠右，數字疊在鈴鐺右上角 */
-.ui-bell { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: calc(-1 * var(--spacing-2)) 0 0 auto;
+/* 通知入口：和標題同一列、靠右，不佔高度；第一列留出鈴鐺的寬度。數字疊在鈴鐺右上角 */
+.ui-member { position: relative; }
+/* 有些頁面把返回連結、標題與說明包成一組，這時只縮短返回連結與標題 */
+.ui-bell + * > :first-child:not(:has(h1)), .ui-bell + * > :has(h1) > :is(:first-child, h1) { margin-inline-end: 52px; }
+.ui-bell { position: absolute; z-index: 1; top: var(--spacing-2); right: var(--spacing-4); display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;
   border-radius: var(--radius-full); color: var(--color-text-primary); }
 .ui-bell svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .ui-bell span { position: absolute; top: 2px; right: 0; min-width: 20px; padding-inline: 5px; border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent);

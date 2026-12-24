@@ -754,7 +754,7 @@ const bellIcon = "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4";
 export function MemberFrame({ children, tabs, notifications }: {
   children: ReactNode;
   tabs: { to: string; text: string; icon: keyof typeof tabIcons; current: boolean }[];
-  /** 內容右上方的通知入口；unread 是未讀則數 */
+  /** 右上方的通知入口，和頁面的第一列（標題或返回連結）並排；unread 是未讀則數 */
   notifications: { to: string; unread: number; current: boolean };
 }) {
   const { to, unread, current } = notifications;

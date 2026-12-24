@@ -81,3 +81,23 @@ test("各寬度的通知頁都沒有左右捲動", async ({ page }) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width}`).toBeLessThanOrEqual(0);
   }
 });
+
+test("鈴鐺和第一列並排，不壓到標題與返回連結", async ({ page }) => {
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ["/", "/tickets", "/brands/brand-cloudbean", "/stores/store-cloudbean-xinyi", "/tasks/campaign-dailypick-survey"]) {
+      await page.goto(path);
+      const title = page.getByRole("heading", { level: 1 });
+      await expect(title).toBeVisible();
+      const bell = (await page.getByRole("link", { name: /^通知/ }).boundingBox())!;
+      const first = title.or(page.getByRole("main").getByRole("link", { name: /^(←|返回)/ }));
+      for (const item of await first.all()) {
+        const box = (await item.boundingBox())!;
+        const apart = box.x + box.width <= bell.x || box.y >= bell.y + bell.height;
+        expect(apart, `${path} ${width}`).toBe(true);
+      }
+      // 沒有另外佔一列
+      expect((await first.first().boundingBox())!.y, `${path} ${width}`).toBeLessThan(bell.y + bell.height);
+    }
+  }
+});
