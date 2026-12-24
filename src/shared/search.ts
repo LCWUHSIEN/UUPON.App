@@ -1,5 +1,5 @@
 import { isOpenAt, type WeeklyHours } from "./hours";
-import { redemptionKindLabels, type RedemptionKind } from "./redemption";
+import { redemptionKindLabels, type RedemptionKind, type TicketStatus } from "./redemption";
 
 /** 折抵搜尋的測試位置：模擬會員目前所在的地點 */
 export const testLocations = [
@@ -55,7 +55,7 @@ export interface SearchOffer extends OfferContent {
 /** 會員持有的票券，內容為發券當下的快照（名稱、適用門市） */
 export interface SearchTicket extends OfferContent {
   id: string;
-  status: "unused" | "used" | "expired";
+  status: TicketStatus;
 }
 
 export interface SearchInput {

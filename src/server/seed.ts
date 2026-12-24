@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Db } from "./db";
 import { TASK_GRANT_SOURCE } from "../shared/points";
-import { DEMO_MEMBER_ID } from "./members";
+import { DEMO_MEMBER_ID, demoMembers } from "../shared/members";
 import { wallClock } from "./settings";
 
 type Hours = ({ open: string; close: string } | null)[];
@@ -21,6 +21,7 @@ export const DEMO_DISPLAY_TIME = "2026-12-20T10:00";
 export function seedDemo(db: Db): void {
   db.transaction(() => {
     for (const table of [
+      "ticket_gifts",
       "ticket_uses",
       "ticket_stores",
       "tickets",
@@ -48,7 +49,7 @@ export function seedDemo(db: Db): void {
       db.prepare(`DELETE FROM ${table}`).run();
     }
 
-    db.prepare("INSERT INTO members (id) VALUES (?)").run(DEMO_MEMBER_ID);
+    for (const { id } of demoMembers) db.prepare("INSERT INTO members (id) VALUES (?)").run(id);
     db.prepare("INSERT INTO settings (key, value) VALUES ('display_time', ?)").run(DEMO_DISPLAY_TIME);
 
     const brand = db.prepare("INSERT INTO brands (id, name, category_id, description) VALUES (?, ?, ?, ?)");

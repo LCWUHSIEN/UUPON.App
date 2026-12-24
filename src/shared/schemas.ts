@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GIFT_MESSAGE_MAX } from "./gift";
 import { placements } from "./campaign";
 import { detectImageType, MAX_IMAGE_BYTES } from "./images";
 import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, radiusOptions, testLocations, type TestLocationId } from "./search";
@@ -22,6 +23,9 @@ export const redemptionRequestSchema = z.strictObject({
   requestId: z.uuid(),
   expectedPoints: z.number().int().positive(),
 });
+
+/** 送給好友時附上的祝福，可以留空 */
+export const giftSchema = z.strictObject({ message: z.string().trim().max(GIFT_MESSAGE_MAX).default("") });
 
 export const ticketUseSchema = z.strictObject({
   storeId: z.string().min(1).max(128),

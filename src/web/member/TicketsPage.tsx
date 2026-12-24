@@ -1,18 +1,22 @@
 import { useParams } from "react-router-dom";
+import type { SentGift } from "../../shared/gift";
 import type { PointSummary } from "../../shared/points";
 import type { MemberTicket } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, ButtonLink, Card, Empty, Fact, Facts, Grid, Heading, Loading, Stack, Text, TextLink } from "../ui";
+import { Alert, ButtonLink, Card, Empty, Fact, Facts, Grid, Heading, Loading, Muted, Stack, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
+import { TicketGift } from "./TicketGift";
 import { PointsBalance } from "./PointsBalance";
 import { storeRedeemPath, TicketBadge, TicketCard } from "./TicketCard";
 
 export function TicketsPage() {
   const tickets = useLoad(() => api<{ tickets: MemberTicket[] }>("/member/tickets"), []);
   const points = useLoad(() => api<PointSummary>("/member/points"), []);
+  const sent = useLoad(() => api<{ gifts: SentGift[] }>("/member/sent-gifts"), []);
   const all = tickets.data?.tickets ?? [];
   const unused = all.filter((t) => t.status === "unused");
-  const past = all.filter((t) => t.status !== "unused");
+  const gifting = all.filter((t) => t.status === "gifting");
+  const past = all.filter((t) => t.status === "used" || t.status === "expired");
   return (
     <Stack gap={16}>
       <TextLink to="/me">← 個人</TextLink>
@@ -31,11 +35,38 @@ export function TicketsPage() {
           </Stack>
         </section>
       )}
+      {gifting.length > 0 && (
+        <section aria-labelledby="gifting-title">
+          <Stack>
+            <Heading level={2} id="gifting-title">贈送中的票券</Heading>
+            <Grid>{gifting.map((t) => <TicketCard key={t.id} ticket={t} />)}</Grid>
+          </Stack>
+        </section>
+      )}
       {past.length > 0 && (
         <section aria-labelledby="past-title">
           <Stack>
             <Heading level={2} id="past-title">已使用或失效的票券</Heading>
             <Grid>{past.map((t) => <TicketCard key={t.id} ticket={t} />)}</Grid>
+          </Stack>
+        </section>
+      )}
+      {sent.error && <Alert tone="danger">{sent.error}</Alert>}
+      {sent.data && sent.data.gifts.length > 0 && (
+        <section aria-labelledby="sent-title">
+          <Stack>
+            <Heading level={2} id="sent-title">已送出的票券</Heading>
+            <Grid>
+              {sent.data.gifts.map((g) => (
+                <Card key={g.id} testId={`sent-${g.id}`}>
+                  <Stack gap={4}>
+                    <Heading level={3}>{g.title}</Heading>
+                    <Muted>{g.brandName}</Muted>
+                    <Text>{g.to}已在 {g.claimedAt.replace("T", " ")} 領取</Text>
+                  </Stack>
+                </Card>
+              ))}
+            </Grid>
           </Stack>
         </section>
       )}
@@ -58,12 +89,14 @@ function TicketDetailView({ id }: { id: string }) {
               <TicketBadge status={ticket.status} />
               <Heading level={1}>{ticket.title}</Heading>
               {ticket.expiresOn && <Text strong>有效至 {ticket.expiresOn}（含當日）</Text>}
-              <Text strong>票券編號 <code>{ticket.id}</code></Text>
+              {ticket.received && <Text>{ticket.received.from}送的票券{ticket.received.message && `：「${ticket.received.message}」`}</Text>}
+              <Text strong>票券編號 <code>{ticket.code}</code></Text>
               {ticket.status === "unused" && (
-                <ButtonLink variant="primary" to={storeRedeemPath(ticket.id)}>前往門市核銷（展示）</ButtonLink>
+                <ButtonLink variant="primary" to={storeRedeemPath(ticket.code)}>前往門市核銷（展示）</ButtonLink>
               )}
             </Stack>
           </Card>
+          <TicketGift ticket={ticket} onChanged={result.reload} />
           <section aria-labelledby="ticket-stores">
             <Stack>
               <Heading level={2} id="ticket-stores">適用門市</Heading>
@@ -78,8 +111,8 @@ function TicketDetailView({ id }: { id: string }) {
           <Card>
             <Facts>
               <Fact label="品牌"><TextLink to={`/brands/${encodeURIComponent(ticket.brand.id)}`}>{ticket.brand.name}</TextLink></Fact>
-              <Fact label="兌換扣除">{ticket.pointsSpent} 點</Fact>
-              <Fact label="兌換時間">{ticket.at.replace("T", " ")}</Fact>
+              {ticket.pointsSpent !== null && <Fact label="兌換扣除">{ticket.pointsSpent} 點</Fact>}
+              <Fact label={ticket.received ? "領取時間" : "兌換時間"}>{ticket.at.replace("T", " ")}</Fact>
               {ticket.usedAt && ticket.usedStore && (
                 <Fact label="核銷紀錄">{ticket.usedAt.replace("T", " ")} 在 {ticket.usedStore.name} 核銷</Fact>
               )}

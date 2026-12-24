@@ -60,6 +60,7 @@ test("各角色只看得到自己的選單、按鈕與展示設定；重新整�
   await expect(page.getByRole("row").nth(1)).toBeVisible();
   await expect(page.getByRole("link", { name: "新增活動" })).toHaveCount(0);
   await nav(page).getByRole("link", { name: "品牌與門市" }).click();
+  await expect(page.getByRole("heading", { name: "品牌與門市", level: 1 })).toBeVisible();
   await expect(page.getByRole("row", { name: /好食堂/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(新增|編輯)/ })).toHaveCount(0);
   await nav(page).getByRole("link", { name: "系統問題" }).click();

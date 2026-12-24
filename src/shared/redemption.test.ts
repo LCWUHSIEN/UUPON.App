@@ -35,12 +35,14 @@ describe("票券狀態", () => {
     expect(ticketStatus("unused", "2027-01-31", "2027-02-01")).toBe("expired");
     expect(ticketStatus("unused", null, "2027-02-01")).toBe("unused");
     expect(ticketStatus("used", "2027-01-31", "2027-02-01")).toBe("used");
+    expect(ticketStatus("unused", "2027-01-31", "2027-01-31", true)).toBe("gifting");
+    expect(ticketStatus("unused", "2027-01-31", "2027-02-01", true)).toBe("expired");
   });
 });
 
 describe("門市核銷資格", () => {
   const ticket = {
-    status: "unused" as const, expiresOn: "2027-01-31", brandId: "coffee",
+    status: "unused" as const, expiresOn: "2027-01-31", gifting: false, brandId: "coffee",
     stores: [{ id: "xinyi", brandId: "coffee" }, { id: "daan", brandId: "bakery" }],
   };
 
@@ -53,6 +55,10 @@ describe("門市核銷資格", () => {
     expect(ticketUseRejection(ticket, "xinyi", "2027-02-01")).toBe("ticket-expired");
     expect(ticketUseRejection(ticket, "daan", "2027-01-01")).toBe("store-not-applicable");
     expect(ticketUseRejection(ticket, "other", "2027-01-01")).toBe("store-not-applicable");
+  });
+
+  it("贈送中的票券不能核銷", () => {
+    expect(ticketUseRejection({ ...ticket, gifting: true }, "xinyi", "2027-01-01")).toBe("ticket-gifting");
   });
 
   it("已使用優先於失效與門市不適用", () => {

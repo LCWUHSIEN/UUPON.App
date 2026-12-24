@@ -16,11 +16,12 @@ import {
   type StoredTicketStatus,
   type TicketUseResult,
 } from "../shared/redemption";
+import { memberName } from "../shared/members";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { imageUrl } from "./images";
 import { appendPointTransaction, pointBalance } from "./points";
-import { displayDate, wallClock } from "./settings";
+import { displayDate, getDisplayTime, wallClock } from "./settings";
 
 const itemQuery = `SELECT i.id, i.kind, i.title, i.point_cost AS pointCost, i.ticket_expires_on AS expiresOn,
                            i.active, p.description, b.id AS brandId, b.name AS brandName,
@@ -122,7 +123,8 @@ export function redeemItem(db: Db, memberId: string, request: RedemptionRequest)
         `INSERT INTO redemptions (id, member_id, item_id, brand_id, request_id, point_transaction_id, points_spent, item_name, at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(redemptionId, memberId, item.id, item.brand.id, request.requestId, pointTransactionId, item.pointCost, item.title, at);
-      db.prepare("INSERT INTO tickets (id, redemption_id, expires_on) VALUES (?, ?, ?)").run(ticketId, redemptionId, item.expiresOn);
+      db.prepare("INSERT INTO tickets (id, code, redemption_id, holder_id, expires_on) VALUES (?, ?, ?, ?, ?)")
+        .run(ticketId, ticketId, redemptionId, memberId, item.expiresOn);
       const attachStore = db.prepare("INSERT INTO ticket_stores (ticket_id, store_id) VALUES (?, ?)");
       for (const store of item.stores) attachStore.run(ticketId, store.id);
 
@@ -140,72 +142,108 @@ export function redeemItem(db: Db, memberId: string, request: RedemptionRequest)
   }
 }
 
-interface TicketRow extends Omit<MemberTicket, "brand" | "stores" | "status" | "usedStore"> {
+/** 等待領取的贈送；@displayTime 由呼叫端提供 */
+const OPEN_GIFT = "og.ticket_id = t.id AND og.status = 'pending' AND og.expires_at >= @displayTime";
+
+export function ticketStores(db: Db, ticketId: string): MemberTicket["stores"] {
+  return db.prepare(
+    `SELECT s.id, s.name, s.brand_id AS brandId FROM ticket_stores m JOIN stores s ON s.id = m.store_id
+     WHERE m.ticket_id = ? ORDER BY s.id`,
+  ).all(ticketId) as MemberTicket["stores"];
+}
+
+interface TicketRow extends Omit<MemberTicket, "brand" | "stores" | "status" | "usedStore" | "gift" | "received"> {
   brandId: string;
   brandName: string;
   usedStoreId: string | null;
   usedStoreName: string | null;
   status: StoredTicketStatus;
+  giftToken: string | null;
+  giftMessage: string;
+  giftExpiresAt: string;
+  giverId: string | null;
+  giverMessage: string;
 }
 
+/** 會員目前持有的票券：自己兌換的（還沒被領走）與好友送的 */
 export function memberTickets(db: Db, memberId: string, ticketId?: string): MemberTicket[] {
   return db.transaction(() => {
-    const today = displayDate(db);
+    const displayTime = getDisplayTime(db);
     const rows = db.prepare(
-      `SELECT t.id, t.status, t.expires_on AS expiresOn, r.id AS redemptionId, r.item_id AS itemId, r.item_name AS title,
-              r.points_spent AS pointsSpent, r.at, b.id AS brandId, b.name AS brandName,
-              u.at AS usedAt, u.store_id AS usedStoreId, us.name AS usedStoreName
+      `SELECT t.id, t.code, t.status, t.expires_on AS expiresOn, r.id AS redemptionId, r.item_id AS itemId, r.item_name AS title,
+              CASE WHEN cg.id IS NULL THEN r.points_spent END AS pointsSpent, COALESCE(cg.closed_at, r.at) AS at,
+              b.id AS brandId, b.name AS brandName, u.at AS usedAt, u.store_id AS usedStoreId, us.name AS usedStoreName,
+              og.token AS giftToken, og.message AS giftMessage, og.expires_at AS giftExpiresAt,
+              cg.from_member_id AS giverId, cg.message AS giverMessage
        FROM tickets t JOIN redemptions r ON r.id = t.redemption_id JOIN brands b ON b.id = r.brand_id
        LEFT JOIN ticket_uses u ON u.ticket_id = t.id LEFT JOIN stores us ON us.id = u.store_id
-       WHERE r.member_id = ? AND (? IS NULL OR t.id = ?) ORDER BY r.at DESC, r.id DESC`,
-    ).all(memberId, ticketId ?? null, ticketId ?? null) as TicketRow[];
-    const stores = db.prepare(
-      `SELECT s.id, s.name, s.brand_id AS brandId FROM ticket_stores m JOIN stores s ON s.id = m.store_id
-       WHERE m.ticket_id = ? ORDER BY s.id`,
-    );
-    return rows.map(({ brandId, brandName, status, usedStoreId, usedStoreName, ...ticket }) => ({
-      ...ticket, brand: { id: brandId, name: brandName },
-      usedStore: usedStoreId && usedStoreName ? { id: usedStoreId, name: usedStoreName } : null,
-      status: ticketStatus(status, ticket.expiresOn, today),
-      stores: stores.all(ticket.id) as MemberTicket["stores"],
-    }));
+       LEFT JOIN ticket_gifts og ON ${OPEN_GIFT}
+       LEFT JOIN ticket_gifts cg ON cg.ticket_id = t.id AND cg.status = 'claimed'
+       WHERE t.holder_id = @memberId AND (@ticketId IS NULL OR t.id = @ticketId) ORDER BY COALESCE(cg.closed_at, r.at) DESC, r.id DESC`,
+    ).all({ memberId, ticketId: ticketId ?? null, displayTime }) as TicketRow[];
+    return rows.map(({
+      brandId, brandName, status, usedStoreId, usedStoreName, giftToken, giftMessage, giftExpiresAt, giverId, giverMessage, ...ticket
+    }) => {
+      const current = ticketStatus(status, ticket.expiresOn, displayTime.slice(0, 10), giftToken !== null);
+      return {
+        ...ticket, brand: { id: brandId, name: brandName }, status: current,
+        usedStore: usedStoreId && usedStoreName ? { id: usedStoreId, name: usedStoreName } : null,
+        stores: ticketStores(db, ticket.id),
+        gift: current === "gifting" && giftToken ? { token: giftToken, message: giftMessage, expiresAt: giftExpiresAt } : null,
+        received: giverId ? { from: memberName(giverId), message: giverMessage } : null,
+      };
+    });
   })();
+}
+
+export function memberTicket(db: Db, memberId: string, ticketId: string): MemberTicket {
+  const [ticket] = memberTickets(db, memberId, ticketId);
+  if (!ticket) throw new HttpError(404, "找不到票券。");
+  return ticket;
 }
 
 export function adminRedemptions(db: Db): AdminRedemption[] {
   return db.transaction(() => {
-    const today = displayDate(db);
+    const displayTime = getDisplayTime(db);
     const rows = db.prepare(
-      `SELECT r.id AS redemptionId, t.id AS ticketId, r.member_id AS memberId, b.name AS brandName,
+      `SELECT r.id AS redemptionId, t.id AS ticketId, t.code, r.member_id AS memberId, b.name AS brandName,
               r.item_name AS itemName, r.points_spent AS pointsSpent, t.status, t.expires_on AS expiresOn, r.at,
-              u.at AS usedAt, us.name AS usedStoreName
+              u.at AS usedAt, us.name AS usedStoreName, og.id AS openGiftId,
+              cg.to_member_id AS toMemberId, cg.closed_at AS claimedAt
        FROM redemptions r JOIN tickets t ON t.redemption_id = r.id JOIN brands b ON b.id = r.brand_id
        LEFT JOIN ticket_uses u ON u.ticket_id = t.id LEFT JOIN stores us ON us.id = u.store_id
+       LEFT JOIN ticket_gifts og ON ${OPEN_GIFT}
+       LEFT JOIN ticket_gifts cg ON cg.ticket_id = t.id AND cg.status = 'claimed'
        ORDER BY r.at DESC, r.id DESC`,
-    ).all() as (Omit<AdminRedemption, "status"> & { status: StoredTicketStatus; expiresOn: string | null })[];
-    return rows.map(({ status, expiresOn, ...row }) => ({ ...row, status: ticketStatus(status, expiresOn, today) }));
+    ).all({ displayTime }) as (Omit<AdminRedemption, "status" | "gift"> & {
+      status: StoredTicketStatus; expiresOn: string | null; openGiftId: string | null; toMemberId: string | null; claimedAt: string;
+    })[];
+    return rows.map(({ status, expiresOn, openGiftId, toMemberId, claimedAt, ...row }) => ({
+      ...row, status: ticketStatus(status, expiresOn, displayTime.slice(0, 10), openGiftId !== null),
+      gift: toMemberId ? { toMemberId, at: claimedAt } : null,
+    }));
   })();
 }
 
-/** 門市核銷：在同一個交易內檢查資格、寫入核銷紀錄並把票券改為已使用。 */
-export function useTicket(db: Db, ticketId: string, storeId: string): TicketUseResult {
+/** 門市核銷：依票券編號找票券，在同一個交易內檢查資格、寫入核銷紀錄並把票券改為已使用。 */
+export function useTicket(db: Db, code: string, storeId: string): TicketUseResult {
   return db.transaction(() => {
     const store = db.prepare("SELECT id, name FROM stores WHERE id = ?").get(storeId) as { id: string; name: string } | undefined;
     if (!store) throw new HttpError(404, "找不到門市。");
     const ticket = db.prepare(
-      `SELECT t.status, t.expires_on AS expiresOn, r.brand_id AS brandId
-       FROM tickets t JOIN redemptions r ON r.id = t.redemption_id WHERE t.id = ?`,
-    )
-      .get(ticketId) as { status: StoredTicketStatus; expiresOn: string | null; brandId: string } | undefined;
+      `SELECT t.id, t.status, t.expires_on AS expiresOn, r.brand_id AS brandId,
+              EXISTS (SELECT 1 FROM ticket_gifts og WHERE ${OPEN_GIFT}) AS gifting
+       FROM tickets t JOIN redemptions r ON r.id = t.redemption_id WHERE t.code = @code`,
+    ).get({ code, displayTime: getDisplayTime(db) }) as
+      { id: string; status: StoredTicketStatus; expiresOn: string | null; brandId: string; gifting: 0 | 1 } | undefined;
     if (!ticket) throw new HttpError(404, "找不到票券。");
-    const stores = db.prepare(
-      `SELECT s.id, s.brand_id AS brandId FROM ticket_stores m JOIN stores s ON s.id = m.store_id
-       WHERE m.ticket_id = ?`,
-    ).all(ticketId) as { id: string; brandId: string }[];
-    const code = ticketUseRejection({ ...ticket, stores }, storeId, displayDate(db));
-    if (code) {
-      const message = ticketUseRejectionLabels[code];
-      throw new HttpError(409, message, [{ code, message }]);
+    const ticketId = ticket.id;
+    const reason = ticketUseRejection(
+      { ...ticket, gifting: ticket.gifting === 1, stores: ticketStores(db, ticketId) }, storeId, displayDate(db),
+    );
+    if (reason) {
+      const message = ticketUseRejectionLabels[reason];
+      throw new HttpError(409, message, [{ code: reason, message }]);
     }
     const usedAt = wallClock();
     db.prepare("INSERT INTO ticket_uses (id, ticket_id, store_id, at) VALUES (?, ?, ?, ?)")

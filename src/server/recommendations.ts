@@ -44,7 +44,7 @@ function habitCategoryIds(db: Db, memberId: string): string[] {
          SELECT brand_id, at, id FROM redemptions WHERE member_id = @memberId
          UNION ALL
          SELECT r.brand_id, u.at, u.id FROM ticket_uses u JOIN tickets t ON t.id = u.ticket_id
-           JOIN redemptions r ON r.id = t.redemption_id WHERE r.member_id = @memberId
+           JOIN redemptions r ON r.id = t.redemption_id WHERE t.holder_id = @memberId
        ) ORDER BY at DESC, id LIMIT ${HABIT_WINDOW}
      ) h JOIN brands b ON b.id = h.brand_id`,
   ).pluck().all({ memberId }) as string[];

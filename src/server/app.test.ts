@@ -1360,7 +1360,12 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
       expect(oldDb.prepare("SELECT name FROM sqlite_schema WHERE name = 'pos_transactions'").get()).toBeUndefined();
 
       migrateDatabase(oldDb);
-      expect(snapshot()).toEqual(original);
+      // 既有內容原樣保留；011 新增第二位示範會員，並補上票券的持有人與編號
+      const [members, ...others] = original;
+      const upgraded = [[...members, { id: "demo-friend" }], ...others.map((rows, index) =>
+        preservedTables[index + 1] === "tickets"
+          ? (rows as object[]).map((row) => ({ ...row, holder_id: "demo-member", code: "legacy-ticket" })) : rows)];
+      expect(snapshot()).toEqual(upgraded);
       const applied = () => oldDb.prepare("SELECT * FROM schema_migrations ORDER BY name").all();
       expect(oldDb.prepare("SELECT name FROM schema_migrations ORDER BY name").pluck().all())
         .toEqual(migrationFiles);
@@ -1370,7 +1375,7 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
       const firstStart = applied();
       migrateDatabase(oldDb);
       expect(applied()).toEqual(firstStart);
-      expect(snapshot()).toEqual(original);
+      expect(snapshot()).toEqual(upgraded);
       expect(oldDb.pragma("foreign_key_check")).toEqual([]);
       expect(await (await before.request("/api/member/points")).json()).toMatchObject({ balance: 10 });
       expect(await (await before.request("/api/member/tickets")).json())
@@ -2523,5 +2528,122 @@ describe("展示用角色的權限", () => {
     expect((await as("engineer", "GET", "/api/admin/operations")).status).toBe(200);
     expect((await as("engineer", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" })).status).toBe(200);
     expect((await as("boss", "POST", "/api/admin/audiences", { name: "x" })).status).toBe(422);
+  });
+});
+
+describe("好友贈券", () => {
+  const xinyi = "store-cloudbean-xinyi";
+  const as = async (memberId: string, method: string, path: string, body?: unknown) => {
+    const res = await app.request(path, {
+      method, headers: { "content-type": "application/json", "x-member": memberId },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const giver = "demo-member";
+  const friend = "demo-friend";
+  const codeOf = (res: { body: { violations: { code: string }[] } }) => res.body.violations[0]?.code;
+  const useCode = (code: string) => call("POST", `/api/store/tickets/${code}/use`, { storeId: xinyi });
+  const give = (ticketId: string, message = "請你喝咖啡") => as(giver, "POST", `/api/member/tickets/${ticketId}/gift`, { message });
+  const claim = (token: string, memberId = friend) => as(memberId, "POST", `/api/member/gifts/${token}/claim`);
+  const setTime = (displayTime: string) => call("PUT", "/api/settings/display-time", { displayTime });
+
+  async function newTicket() {
+    credit(40);
+    return (await redeem()).body.ticketId as string;
+  }
+  async function newGift() {
+    const ticketId = await newTicket();
+    const { body } = await give(ticketId);
+    return { ticketId, token: body.ticket.gift.token as string, oldCode: body.ticket.code as string };
+  }
+
+  it("贈送、領取：票券移到好友名下並換新編號，贈送者的舊編號不能再核銷", async () => {
+    const { ticketId, token, oldCode } = await newGift();
+    const preview = await as(friend, "GET", `/api/member/gifts/${token}`);
+    expect(preview.body.gift).toMatchObject({
+      from: "小安", message: "請你喝咖啡", expiresAt: "2026-12-23T10:00", rejection: null, claimedTicketId: null,
+    });
+    expect(JSON.stringify(preview.body)).not.toContain(oldCode);
+
+    expect(await claim(token)).toEqual({ status: 200, body: { ticketId } });
+    const { ticket } = (await as(friend, "GET", `/api/member/tickets/${ticketId}`)).body;
+    expect(ticket).toMatchObject({ status: "unused", received: { from: "小安", message: "請你喝咖啡" }, gift: null, pointsSpent: null });
+    expect(ticket.code).not.toBe(oldCode);
+    expect((await as(giver, "GET", `/api/member/tickets/${ticketId}`)).status).toBe(404);
+    expect((await as(giver, "GET", "/api/member/tickets")).body.tickets).toEqual([]);
+    const sent = await as(giver, "GET", "/api/member/sent-gifts");
+    expect(sent.body.gifts).toEqual([expect.objectContaining({ to: "小樂" })]);
+    expect(JSON.stringify(sent.body)).not.toContain(ticket.code);
+
+    expect((await useCode(oldCode)).status).toBe(404);
+    expect((await useCode(ticket.code)).status).toBe(200);
+    // 點數不退也不轉移
+    expect((await as(giver, "GET", "/api/member/points")).body.balance).toBe(0);
+    expect((await as(friend, "GET", "/api/member/points")).body).toEqual({ balance: 0, transactions: [] });
+    expect((await adminRedemptions()).body.redemptions[0]).toMatchObject({
+      memberId: giver, code: ticket.code, status: "used", gift: { toMemberId: friend, at: expect.any(String) },
+    });
+  });
+
+  it("贈送中不能核銷，也不能重複贈送；收回後連結失效、票券恢復可用", async () => {
+    const { ticketId, token, oldCode } = await newGift();
+    expect((await as(giver, "GET", `/api/member/tickets/${ticketId}`)).body.ticket.status).toBe("gifting");
+    expect((await adminRedemptions()).body.redemptions[0].status).toBe("gifting");
+    expect(codeOf(await useCode(oldCode))).toBe("ticket-gifting");
+    expect(codeOf(await give(ticketId))).toBe("ticket-gifting");
+    expect((await as(friend, "DELETE", `/api/member/tickets/${ticketId}/gift`)).status).toBe(404);
+    expect((await as(giver, "DELETE", `/api/member/tickets/${ticketId}/gift`)).body.ticket).toMatchObject({ status: "unused", gift: null });
+    expect(codeOf(await claim(token))).toBe("gift-cancelled");
+    // 收回後可以再送，新連結不同
+    expect((await give(ticketId)).body.ticket.gift.token).not.toBe(token);
+  });
+
+  it("3 天後過期：票券自動恢復可用，舊連結不能領取，也可以重新贈送", async () => {
+    const { ticketId, token, oldCode } = await newGift();
+    await setTime("2026-12-23T10:01");
+    expect(codeOf(await claim(token))).toBe("gift-expired");
+    expect((await as(giver, "GET", `/api/member/tickets/${ticketId}`)).body.ticket.status).toBe("unused");
+    expect((await give(ticketId)).status).toBe(201);
+    await as(giver, "DELETE", `/api/member/tickets/${ticketId}/gift`);
+    expect((await useCode(oldCode)).status).toBe(200);
+  });
+
+  it("過期後票券已核銷，即使展示時間調回期限內也不能領取", async () => {
+    const { token, oldCode } = await newGift();
+    await setTime("2026-12-24T10:00");
+    expect((await useCode(oldCode)).status).toBe(200);
+    await setTime("2026-12-20T10:00");
+    expect(codeOf(await claim(token))).toBe("gift-expired");
+  });
+
+  it("自己不能領取；領取後別人不能再領、不能收回；同一位會員重送時回傳同一張；收到的不能轉送", async () => {
+    const { ticketId, token } = await newGift();
+    expect(codeOf(await claim(token, giver))).toBe("gift-own");
+    await claim(token);
+    expect(await claim(token)).toEqual({ status: 200, body: { ticketId } });
+    expect(codeOf(await claim(token, giver))).toBe("gift-claimed");
+    expect(codeOf(await as(giver, "DELETE", `/api/member/tickets/${ticketId}/gift`))).toBe("gift-claimed");
+    expect(codeOf(await as(friend, "POST", `/api/member/tickets/${ticketId}/gift`, {}))).toBe("ticket-received");
+  });
+
+  it("不能送別人的或已使用的票券；祝福太長、會員或連結不存在時拒絕", async () => {
+    const ticketId = await newTicket();
+    expect((await as(friend, "POST", `/api/member/tickets/${ticketId}/gift`, {})).status).toBe(404);
+    expect((await give(ticketId, "字".repeat(101))).status).toBe(422);
+    expect((await useCode(ticketId)).status).toBe(200);
+    expect(codeOf(await give(ticketId))).toBe("ticket-not-giftable");
+    expect((await as(friend, "GET", "/api/member/gifts/no-such-token")).status).toBe(404);
+    expect((await as("stranger", "GET", "/api/member/tickets")).status).toBe(422);
+  });
+
+  it("附近可兌換依目前持有人判斷：領取者顯示已有票券，贈送者可以再兌換", async () => {
+    const { ticketId, token } = await newGift();
+    await claim(token);
+    const held = async (memberId: string) =>
+      (await as(memberId, "POST", "/api/member/nearby", { location: "xinyi" })).body.offers
+        .find((o: { item: { id: string } }) => o.item.id === latte).ticketId;
+    expect(await held(friend)).toBe(ticketId);
+    expect(await held(giver)).toBeNull();
   });
 });

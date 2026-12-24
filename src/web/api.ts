@@ -4,6 +4,7 @@ import type { WeeklyHours } from "../shared/hours";
 import type { Role } from "../shared/roles";
 import type { AiFailureReason } from "../shared/system-issues";
 import type { TemplateField } from "../shared/templates";
+import { currentMemberId } from "./memberIdentity";
 
 export class ApiError extends Error {
   constructor(message: string, readonly violations: Violation[] = [], readonly status?: number, readonly aiReason?: AiFailureReason) {
@@ -34,10 +35,13 @@ export interface OperatorIdentity { name: string; role: Role }
 const operatorHeader = (operator?: OperatorIdentity): Record<string, string> =>
   operator === undefined ? {} : { "x-operator": encodeURIComponent(operator.name), "x-role": operator.role };
 
+/** 會員端的請求帶上目前的示範會員 */
+const memberHeader = (path: string): Record<string, string> => (path.startsWith("/member/") ? { "x-member": currentMemberId() } : {});
+
 export const api = <T>(path: string, init?: { method?: string; body?: unknown; operator?: OperatorIdentity }): Promise<T> =>
   send(path, {
     method: init?.method ?? "GET",
-    headers: { "content-type": "application/json", ...operatorHeader(init?.operator) },
+    headers: { "content-type": "application/json", ...memberHeader(path), ...operatorHeader(init?.operator) },
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
   });
 

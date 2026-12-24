@@ -23,6 +23,7 @@ import {
   roleSchema,
   searchQuerySchema,
   storeSchema,
+  giftSchema,
   ticketUseSchema,
   surveySubmissionSchema,
 } from "../shared/schemas";
@@ -45,13 +46,14 @@ import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { imageSlots, readImage, replaceImage } from "./images";
 import { MAX_IMAGE_BYTES } from "../shared/images";
-import { DEMO_MEMBER_ID } from "./members";
+import { DEMO_MEMBER_ID, isDemoMember } from "../shared/members";
+import { cancelGift, claimGift, createGift, giftPreview, sentGifts } from "./gifts";
 import { brandDirectory, brandPage, memberCompletedTasks, memberHome, storePage } from "./member";
 import { listIssues, listOperations, logOperation, recordIssue } from "./operations";
 import { memberPoints, pointBalance } from "./points";
 import { submitPurchase } from "./purchases";
 import {
-  adminRedemptions, memberRedemptionItem, memberTickets, redeemItem, popularRedemptionItems, redemptionItems, storeOptions, useTicket,
+  adminRedemptions, memberRedemptionItem, memberTicket, memberTickets, redeemItem, popularRedemptionItems, redemptionItems, storeOptions, useTicket,
 } from "./redemptions";
 import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
 import { ruleBasedCampaignDraft, type CampaignDraftProvider } from "./ai/campaign-draft";
@@ -126,6 +128,12 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   const surveySummary = options.surveySummary ?? keywordSurveySummary;
   const summaryCache: SummaryCache = new Map();
   const draftProvider = options.campaignDraft ?? ruleBasedCampaignDraft;
+  /** 展示用的會員切換（ADR 0018）：畫面用 x-member 標頭帶入，沒有提供時是預設會員 */
+  const member = (c: Context) => {
+    const id = c.req.header("x-member");
+    if (id !== undefined && !isDemoMember(id)) throw new HttpError(422, "不存在的示範會員");
+    return id ?? memberId;
+  };
   const app = new Hono().basePath("/api");
   const catalog = createCatalog(db);
 
@@ -273,53 +281,56 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
 
   // 門市核銷（展示用，首版不登入）
   app.get("/store/stores", (c) => c.json({ stores: storeOptions(db) }));
-  app.post("/store/tickets/:id/use", async (c) =>
-    c.json(useTicket(db, c.req.param("id"), (await parse(c, ticketUseSchema)).storeId)));
+  app.post("/store/tickets/:code/use", async (c) =>
+    c.json(useTicket(db, c.req.param("code"), (await parse(c, ticketUseSchema)).storeId)));
 
   // 會員端
   app.get("/member/home", (c) => c.json({
     ...memberHome(db, c.req.query("category")),
-    balance: pointBalance(db, memberId),
+    balance: pointBalance(db, member(c)),
     popularRedemptionItems: popularRedemptionItems(db, c.req.query("category")),
   }));
-  app.get("/member/points", (c) => c.json(memberPoints(db, memberId)));
-  app.get("/member/interests", (c) => c.json(memberInterests(db, memberId)));
+  app.get("/member/points", (c) => c.json(memberPoints(db, member(c))));
+  app.get("/member/interests", (c) => c.json(memberInterests(db, member(c))));
   app.put("/member/interests", async (c) =>
-    c.json(setMemberInterests(db, memberId, (await parse(c, interestsSchema)).categoryIds)));
-  app.get("/member/recommendations", (c) => c.json(memberRecommendations(db, memberId)));
+    c.json(setMemberInterests(db, member(c), (await parse(c, interestsSchema)).categoryIds)));
+  app.get("/member/recommendations", (c) => c.json(memberRecommendations(db, member(c))));
   app.get("/member/search/options", (c) => c.json({
     locations: testLocations.map(({ id, name }) => ({ id, name })),
     radiusOptions,
     ai: { provider: searchIntent.name, simulated: searchIntent.simulated },
   }));
-  app.get("/member/search", (c) => c.json(memberSearch(db, memberId, validate(searchQuerySchema, c.req.query()))));
+  app.get("/member/search", (c) => c.json(memberSearch(db, member(c), validate(searchQuerySchema, c.req.query()))));
   app.get("/member/search/ai", async (c) =>
-    c.json(await memberAiSearch(db, memberId, searchIntent, validate(aiSearchQuerySchema, c.req.query()))));
+    c.json(await memberAiSearch(db, member(c), searchIntent, validate(aiSearchQuerySchema, c.req.query()))));
   // 用 POST：會員的座標不放在網址上，才不會留在主機的連線紀錄
-  app.post("/member/nearby", async (c) => c.json(await memberNearby(db, memberId, searchIntent, await parse(c, nearbySchema))));
+  app.post("/member/nearby", async (c) => c.json(await memberNearby(db, member(c), searchIntent, await parse(c, nearbySchema))));
   app.get("/member/redemption-items", (c) => c.json({ items: redemptionItems(db, c.req.query("category")) }));
-  app.get("/member/redemption-items/:id", (c) => c.json(memberRedemptionItem(db, memberId, c.req.param("id"))));
+  app.get("/member/redemption-items/:id", (c) => c.json(memberRedemptionItem(db, member(c), c.req.param("id"))));
   app.post("/member/redemptions", async (c) => {
-    const result = redeemItem(db, memberId, await parse(c, redemptionRequestSchema));
+    const result = redeemItem(db, member(c), await parse(c, redemptionRequestSchema));
     return c.json(result, result.replayed ? 200 : 201);
   });
-  app.get("/member/tickets", (c) => c.json({ tickets: memberTickets(db, memberId) }));
-  app.get("/member/tickets/:id", (c) => {
-    const [ticket] = memberTickets(db, memberId, c.req.param("id"));
-    if (!ticket) throw new HttpError(404, "找不到票券。");
-    return c.json({ ticket });
-  });
-  app.get("/member/completed-tasks", (c) => c.json({ tasks: memberCompletedTasks(db, memberId) }));
-  app.get("/member/tasks/:id", (c) => c.json(memberTask(db, memberId, c.req.param("id"))));
+  app.get("/member/tickets", (c) => c.json({ tickets: memberTickets(db, member(c)) }));
+  app.get("/member/tickets/:id", (c) => c.json({ ticket: memberTicket(db, member(c), c.req.param("id")) }));
+  // 好友贈券（ADR 0018）
+  app.post("/member/tickets/:id/gift", async (c) =>
+    c.json({ ticket: createGift(db, member(c), c.req.param("id"), (await parse(c, giftSchema)).message) }, 201));
+  app.delete("/member/tickets/:id/gift", (c) => c.json({ ticket: cancelGift(db, member(c), c.req.param("id")) }));
+  app.get("/member/sent-gifts", (c) => c.json({ gifts: sentGifts(db, member(c)) }));
+  app.get("/member/gifts/:token", (c) => c.json({ gift: giftPreview(db, member(c), c.req.param("token")) }));
+  app.post("/member/gifts/:token/claim", (c) => c.json(claimGift(db, member(c), c.req.param("token"))));
+  app.get("/member/completed-tasks", (c) => c.json({ tasks: memberCompletedTasks(db, member(c)) }));
+  app.get("/member/tasks/:id", (c) => c.json(memberTask(db, member(c), c.req.param("id"))));
   app.post("/member/tasks/:id/survey", async (c) => {
     const body = await c.req.json().catch(() => { throw new HttpError(422, "請提交有效的 JSON"); });
     const parsed = surveySubmissionSchema.safeParse(body);
-    const result = submitSurvey(db, memberId, c.req.param("id"), parsed.success ? parsed.data.answers : null);
+    const result = submitSurvey(db, member(c), c.req.param("id"), parsed.success ? parsed.data.answers : null);
     return c.json(result, 201);
   });
   app.post("/member/tasks/:id/purchase", async (c) => {
     const { transactionId } = await parse(c, purchaseSubmissionSchema);
-    return c.json(submitPurchase(db, memberId, c.req.param("id"), transactionId), 201);
+    return c.json(submitPurchase(db, member(c), c.req.param("id"), transactionId), 201);
   });
   app.get("/member/brands", (c) => c.json({ brands: brandDirectory(db, c.req.query("category")) }));
   app.get("/member/brands/:id", (c) => {
