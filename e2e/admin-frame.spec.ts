@@ -14,6 +14,8 @@ test("選單標示目前頁面；活動的子頁仍標示活動", async ({ page 
     ["/admin/campaigns/campaign-haoshi-purchase", "活動"],
     ["/admin/catalog", "品牌與門市"],
     ["/admin/redemptions", "兌換紀錄"],
+    ["/admin/operations", "操作紀錄"],
+    ["/admin/issues", "系統問題"],
   ]) {
     await page.goto(url);
     await expect(nav(page).locator('[aria-current="page"]')).toHaveText([name]);

@@ -1,7 +1,9 @@
-import { ApiError, GoogleGenAI, type HttpOptions } from "@google/genai";
+import { GoogleGenAI, type HttpOptions } from "@google/genai";
 import { z } from "zod";
 import { aiDraftProposalSchema, searchIntentSchema, surveySummarySchema } from "../../shared/schemas";
+import type { AiFailureReason } from "../../shared/system-issues";
 import type { CampaignDraftProvider } from "./campaign-draft";
+import { AiError } from "./failure";
 import type { SearchIntentProvider } from "./search-intent";
 import type { SurveySummaryProvider } from "./survey-summary";
 
@@ -62,25 +64,44 @@ export function geminiJsonModel(apiKey: string, options: { timeoutMs?: number; f
         },
       });
       const text = response.text;
-      if (!text) throw new Error("Gemini 沒有回傳內容");
+      if (!text) throw new AiError("no-answer", "Gemini 沒有回傳內容");
       return JSON.parse(text);
     },
   };
 }
 
-/** 判斷是否為額度用完；只用於記錄，處理方式和其他 AI 失敗相同。 */
-export const isQuotaExceeded = (error: unknown) => error instanceof ApiError && error.status === 429;
+/** 依 HTTP 狀態或錯誤訊息判斷失敗原因；只用於記錄與提示，每種原因都走同樣的退路。 */
+export function geminiFailureReason(error: unknown): AiFailureReason {
+  if (error instanceof AiError) return error.reason;
+  if (!(error instanceof Error)) return "unknown";
+  const { status } = error as { status?: unknown };
+  if (typeof status === "number") {
+    if (status === 429) return "quota";
+    // 金鑰無效時 Gemini 回 400，不是 401
+    if (status === 401 || status === 403 || (status === 400 && /api key/i.test(error.message))) return "auth";
+    if (status === 408 || status === 504) return "timeout";
+    return status >= 500 ? "unavailable" : "unknown";
+  }
+  if (error instanceof SyntaxError) return "invalid-output";
+  // SDK 會把原本的錯誤包成「exception AbortError: … sending request」
+  const text = `${error.name} ${error.message}`;
+  if (/abort|timeout|timed out/i.test(text)) return "timeout";
+  return /fetch failed|network|ECONN|ENOTFOUND|EAI_AGAIN/i.test(text) ? "connection" : "unknown";
+}
 
-/** 記下失敗原因再往外丟：呼叫端只回 503，驗收時要靠這行分辨逾時、額度用完或拒絕回答 */
+/** 整理失敗原因再往外丟，並寫到伺服器記錄 */
 function logged(model: JsonModel): JsonModel {
   return {
     async generate(request) {
       try {
         return await model.generate(request);
       } catch (error) {
-        const reason = isQuotaExceeded(error) ? "額度用完（429）" : error instanceof Error ? `${error.name}: ${error.message.slice(0, 200)}` : String(error);
-        console.warn(`AI 失敗（gemini:${request.model}）：${reason}`);
-        throw error;
+        const reason = geminiFailureReason(error);
+        // JSON 解析錯誤的訊息會帶出模型輸出的片段，不保留
+        const detail = error instanceof SyntaxError ? "回傳的內容不是有效的 JSON"
+          : error instanceof Error ? `${error.name}: ${error.message.slice(0, 200)}` : String(error);
+        console.warn(`AI 失敗（gemini:${request.model}）：${reason}，${detail}`);
+        throw new AiError(reason, detail);
       }
     },
   };

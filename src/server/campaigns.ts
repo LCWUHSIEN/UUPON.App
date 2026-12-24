@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { reviewCampaign, type CampaignDraft, type Violation } from "../shared/campaign";
+import { placements, reviewCampaign, type CampaignDraft, type Violation } from "../shared/campaign";
 import {
   actionsRequiringReason,
   applyAction,
@@ -8,6 +8,8 @@ import {
   type CampaignAction,
   type StoredStatus,
 } from "../shared/lifecycle";
+import { describeChanges, type FieldChange } from "../shared/operation-log";
+import { getTaskTemplate } from "../shared/templates";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { displayDate, wallClock } from "./settings";
@@ -129,6 +131,21 @@ function checkReferences(db: Db, draft: CampaignDraft) {
   }
 }
 
+/** 編號換成名稱，讓活動紀錄看得懂；任務內容的結構較複雜，只記欄位名稱 */
+function fieldChange(db: Db, field: keyof CampaignDraft, before: CampaignDraft, after: CampaignDraft): FieldChange {
+  const nameOf = (table: "brands" | "stores", id: string | null) =>
+    id ? (db.prepare(`SELECT name FROM ${table} WHERE id = ?`).pluck().get(id) as string | undefined) ?? id : "";
+  const show = (d: CampaignDraft): string => {
+    if (field === "brandId") return nameOf("brands", d.brandId);
+    if (field === "storeIds") return d.storeIds.map((id) => nameOf("stores", id)).join("、");
+    if (field === "templateId") return getTaskTemplate(d.templateId)?.name ?? d.templateId ?? "";
+    if (field === "placement") return d.placement ? placements[d.placement] : "";
+    return String(d[field] ?? "");
+  };
+  const label = fieldLabels[field];
+  return field === "templateFields" ? { label } : { label, before: show(before), after: show(after) };
+}
+
 export function createCampaign(db: Db, actor: string, draft: CampaignDraft): Campaign {
   checkReferences(db, draft);
   const id = randomUUID();
@@ -150,7 +167,7 @@ export function updateCampaign(db: Db, id: string, actor: string, draft: Campaig
   if (changed.length === 0) return before;
   db.transaction(() => {
     writeFields(db, id, normalized);
-    log(db, id, actor, "edit", `修改：${changed.map((f) => fieldLabels[f]).join("、")}`);
+    log(db, id, actor, "edit", describeChanges(changed.map((f) => fieldChange(db, f, before, normalized))));
   })();
   return findCampaign(db, id);
 }

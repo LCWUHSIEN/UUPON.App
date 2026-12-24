@@ -8,7 +8,7 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createApp } from "./app";
-import { geminiJsonModel, geminiProviders, isQuotaExceeded, jsonSchemaFor, type JsonModel } from "./ai/gemini";
+import { geminiJsonModel, geminiFailureReason, geminiProviders, jsonSchemaFor, type JsonModel } from "./ai/gemini";
 import { aiProvidersFromEnv, comparisonDelayMs } from "./ai/select";
 import { searchIntentSchema, surveySummarySchema } from "../shared/schemas";
 import { migrateDatabase, openDatabase, type Db } from "./db";
@@ -175,7 +175,8 @@ describe("點鑽人員修改待審核的活動", () => {
     });
     expect(res.status).toBe(200);
     expect(res.body.campaign).toMatchObject({ status: "pending", placement: "task-center-top" });
-    expect(res.body.log.at(-1)).toMatchObject({ actor: "阿明", action: "edit", detail: "修改：活動文案、版位" });
+    expect(res.body.log.at(-1)).toMatchObject({ actor: "阿明", action: "edit", 
+      detail: "修改：活動文案（「完成問卷送 50 點」→「完成問卷立即送 50 點」）、版位（「首頁精選」→「列表置頂」）" });
   });
 
   it("已發布的活動不能修改", async () => {
@@ -2141,19 +2142,25 @@ describe("Gemini 連線設定（ADR 0008，以假的 fetch 走過官方 SDK，�
   it("逾時重試 1 次後放棄", async () => {
     const { calls, error } = await run(hang);
     expect(calls).toBe(2);
-    expect(error).toBeDefined();
+    expect(geminiFailureReason(error)).toBe("timeout");
   }, 10_000);
 
   it("額度用完（429）不重試，判斷為額度用完", async () => {
     const { calls, error } = await run(() => reply(429, { error: { code: 429, message: "quota", status: "RESOURCE_EXHAUSTED" } }));
     expect(calls).toBe(1);
-    expect(isQuotaExceeded(error)).toBe(true);
+    expect(geminiFailureReason(error)).toBe("quota");
   });
 
   it("模型沒有回傳內容（例如拒絕回答）或回傳不是 JSON 時視為失敗", async () => {
-    expect((await run(() => reply(200, { candidates: [{ finishReason: "SAFETY" }] }))).error).toBeDefined();
-    expect((await run(() => reply(200, answer("抱歉，我無法回答")))).error).toBeDefined();
+    expect(geminiFailureReason((await run(() => reply(200, { candidates: [{ finishReason: "SAFETY" }] }))).error)).toBe("no-answer");
+    expect(geminiFailureReason((await run(() => reply(200, answer("抱歉，我無法回答")))).error)).toBe("invalid-output");
   });
+
+  it("連不上、金鑰無效、服務忙碌各自判斷得出來", async () => {
+    expect(geminiFailureReason((await run(() => Promise.reject(new TypeError("fetch failed")))).error)).toBe("connection");
+    expect(geminiFailureReason((await run(() => reply(400, { error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } }))).error)).toBe("auth");
+    expect(geminiFailureReason((await run(() => reply(503, { error: { code: 503, message: "overloaded", status: "UNAVAILABLE" } }))).error)).toBe("unavailable");
+  }, 15_000);
 });
 
 describe("示範商家與任務：累點與兌點", () => {
@@ -2320,5 +2327,143 @@ describe("品牌與產品的圖片", () => {
     seedDemo(db);
     expect(storedImages()).toBe(0);
     expect(await homeBrand()).toMatchObject({ logoUrl: null });
+  });
+});
+
+describe("操作紀錄", () => {
+  const as = async (operator: string | null, method: string, path: string, body?: unknown) => {
+    const res = await app.request(path, {
+      method,
+      headers: { "content-type": "application/json", ...(operator === null ? {} : { "x-operator": encodeURIComponent(operator) }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const operations = async (query = "") => (await call("GET", `/api/admin/operations${query}`)).body;
+  const latest = async () => (await operations()).items[0];
+
+  it("新增與修改品牌資料：記下操作者、對象與修改前後的內容", async () => {
+    const created = await as("小美", "POST", "/api/admin/brands", { name: "測試茶飲", categoryId: "drinks", description: "" });
+    const id = created.body.item.id;
+    expect(await latest()).toMatchObject({ actor: "小美", action: "create", targetKind: "brand", targetId: id, targetName: "測試茶飲" });
+
+    await as("阿明", "PUT", `/api/admin/brands/${id}`, { name: "測試茶館", categoryId: "coffee", description: "" });
+    expect(await latest()).toMatchObject({
+      actor: "阿明", action: "edit", targetName: "測試茶館",
+      detail: "修改：名稱（「測試茶飲」→「測試茶館」）、品牌類別（「飲料」→「咖啡」）",
+    });
+  });
+
+  it("內容沒有改變、或被拒絕的操作不留紀錄", async () => {
+    const before = (await operations()).total;
+    const brand = (await call("GET", "/api/admin/brands")).body.items[0];
+    expect((await as("小美", "PUT", `/api/admin/brands/${brand.id}`, brand)).status).toBe(200);
+    expect((await as("小美", "POST", "/api/admin/products", { brandId: "nope", name: "x" })).status).toBe(422);
+    expect((await as("小美", "DELETE", `/api/admin/brands/${brand.id}/logo`)).status).toBe(200);
+    expect((await operations()).total).toBe(before);
+  });
+
+  it("上傳與移除圖片都留紀錄", async () => {
+    const path = "/api/admin/brands/brand-dailypick/logo";
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+    expect((await app.request(path, { method: "PUT", headers: { "x-operator": encodeURIComponent("小美") }, body: png })).status).toBe(200);
+    expect(await latest()).toMatchObject({ actor: "小美", action: "upload-image", targetName: "日日選物", detail: "商標" });
+    await as("阿明", "DELETE", path);
+    expect(await latest()).toMatchObject({ actor: "阿明", action: "remove-image", targetName: "日日選物", detail: "商標" });
+  });
+
+  it("活動的發布與下架、共用設定的變更都在同一份紀錄，可以依動作篩選", async () => {
+    const id = await createDraft();
+    await act(id, "approve-and-publish");
+    await act(id, "take-down", "品牌要求暫停");
+    await as("小美", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" });
+    const stop = await operations("?group=stop");
+    expect(stop.items[0]).toMatchObject({ actor: "阿明", action: "take-down", targetKind: "campaign", targetId: id, targetName: "冬季新品問卷", detail: "品牌要求暫停" });
+    expect(stop.items.every((o: { action: string }) => ["return", "cancel", "take-down"].includes(o.action))).toBe(true);
+    expect((await operations("?group=publish")).items.some((o: { targetId: string; action: string }) => o.targetId === id && o.action === "approve-and-publish")).toBe(true);
+    expect((await operations("?group=edit")).items).toContainEqual(expect.objectContaining({
+      actor: "小美", targetKind: "setting", targetName: "展示時間", detail: "修改：展示時間（「2026-12-20 10:00」→「2026-12-21 12:00」）",
+    }));
+    expect((await call("GET", "/api/admin/operations?group=nope")).status).toBe(422);
+  });
+
+  it("分頁列出，不重複也不遺漏", async () => {
+    for (let i = 0; i < 25; i++) await as("小美", "POST", "/api/admin/audiences", { name: `客群 ${i}` });
+    const [one, two] = [await operations("?group=create&page=1"), await operations("?group=create&page=2")];
+    expect(one.items).toHaveLength(one.pageSize);
+    const names = [...one.items, ...two.items].filter((o: { targetKind: string }) => o.targetKind === "audience").map((o: { targetName: string }) => o.targetName);
+    expect(new Set(names).size).toBe(25);
+  });
+
+  it("沒有提供操作者時照樣留紀錄並標明；格式錯誤時拒絕", async () => {
+    await as(null, "POST", "/api/admin/audiences", { name: "客群" });
+    expect((await latest()).actor).toBe("（未提供操作者）");
+    const bad = await app.request("/api/admin/audiences", { method: "POST", headers: { "x-operator": "%E0%A4%A" }, body: JSON.stringify({ name: "x" }) });
+    expect(bad.status).toBe(422);
+  });
+});
+
+describe("系統問題", () => {
+  const issues = async () => (await call("GET", "/api/admin/issues")).body.items;
+  const summary = () => call("GET", "/api/admin/campaigns/campaign-dailypick-survey/survey-summary");
+  const ask = () => call("GET", `/api/member/search/ai?question=${encodeURIComponent("附近的咖啡")}&location=xinyi&radius=3`);
+  const failing = (error: unknown): JsonModel => ({ generate: async () => { throw error; } });
+  const models = { fast: "fast-model", smart: "smart-model" };
+  const status = (code: number, message = "x") => Object.assign(new Error(message), { status: code });
+
+  it("開啟「模擬 AI 失敗」：訊息與紀錄都標明是示範，不是真的故障", async () => {
+    await call("PUT", "/api/settings/ai-failure", { enabled: true });
+    const res = await summary();
+    expect(res.status).toBe(503);
+    expect(res.body.error).toContain("原因：已開啟「模擬 AI 失敗」");
+    expect((await issues())[0]).toMatchObject({ source: "survey-summary", reason: "simulated" });
+  });
+
+  it.each([
+    ["額度用完", status(429), "quota"],
+    ["金鑰無效", status(400, "API key not valid. Please pass a valid API key."), "auth"],
+    ["沒有權限", status(403), "auth"],
+    ["服務忙碌", status(503), "unavailable"],
+    ["逾時", new DOMException("aborted", "AbortError"), "timeout"],
+    ["SDK 包裝過的逾時", new Error("exception AbortError: This operation was aborted sending request"), "timeout"],
+    ["連不上", new TypeError("fetch failed"), "connection"],
+    ["回傳的不是 JSON", new SyntaxError("Unexpected token"), "invalid-output"],
+    ["其他", new Error("boom"), "unknown"],
+  ])("真實 AI 失敗（%s）記下原因，會員只看到退路提示", async (_name, error, reason) => {
+    app = createApp(db, undefined, geminiProviders(failing(error), models));
+    const res = await ask();
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe("AI 搜尋暫時無法使用，請改用關鍵字搜尋。");
+    expect((await issues())[0]).toMatchObject({ source: "ai-search", reason, provider: "gemini:fast-model" });
+  });
+
+  it("AI 輸出格式不符：記下是哪個欄位，不記會員的問句", async () => {
+    app = createApp(db, undefined, { searchIntent: { name: "test", simulated: true, parse: async () => ({ category: 123, keywords: [] }) } });
+    await ask();
+    const [issue] = await issues();
+    expect(issue).toMatchObject({ source: "ai-search", reason: "invalid-output" });
+    expect(issue.detail).toContain("category");
+    expect(JSON.stringify(issue)).not.toContain("附近的咖啡");
+  });
+
+  it("產生草稿失敗時，點鑽人員看得到原因", async () => {
+    app = createApp(db, undefined, geminiProviders(failing(status(429)), models));
+    const res = await call("POST", "/api/admin/campaign-draft", {
+      actor: "小美", brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品",
+      startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
+    });
+    expect(res.body.error).toContain("原因：API 額度用完或請求太頻繁");
+    expect((await issues())[0]).toMatchObject({ source: "campaign-draft", reason: "quota" });
+  });
+
+  it("伺服器發生未預期的錯誤時記下路徑與錯誤，回應不洩漏細節", async () => {
+    const silent = vi.spyOn(console, "error").mockImplementation(() => {});
+    db.exec("ALTER TABLE audiences RENAME TO audiences_gone");
+    const res = await call("GET", "/api/admin/audiences");
+    silent.mockRestore();
+    expect(res).toMatchObject({ status: 500, body: { error: "伺服器發生錯誤" } });
+    const [issue] = await issues();
+    expect(issue).toMatchObject({ source: "server", reason: "server-error", provider: null });
+    expect(issue.detail).toContain("GET /api/admin/audiences");
   });
 });

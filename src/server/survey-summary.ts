@@ -8,6 +8,7 @@ import type { SurveySummaryProvider } from "./ai/survey-summary";
 import { findCampaign } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
+import { AiError, failAi, invalidOutput, simulatedFailure } from "./ai/failure";
 import { getAiFailure } from "./settings";
 
 function surveyCampaign(db: Db, campaignId: string) {
@@ -60,11 +61,6 @@ export function surveyResponses(db: Db, campaignId: string, page?: number): Surv
   })();
 }
 
-function aiUnavailable(): never {
-  const message = "摘要暫時無法產生，請直接查看下方的問卷原文。";
-  throw new HttpError(503, message, [{ code: "ai-unavailable", message }]);
-}
-
 /** 每個活動最近一次成功的重點；input 是當時送給 AI 的內容，回覆有增加就會不同。只存在記憶體，重開伺服器後重新產生。 */
 export type SummaryCache = Map<string, { input: string; points: SummaryPoint[] }>;
 
@@ -77,7 +73,10 @@ export async function summarizeSurvey(db: Db, campaignId: string, provider: Surv
     questions: surveyCampaign(db, campaignId).questions,
     responses: responseViews(db, campaignId),
   }))();
-  if (getAiFailure(db)) aiUnavailable();
+  const fail = (error: unknown) => failAi(db, error, {
+    source: "survey-summary", provider: provider.name, reasonFor: "admin", message: "摘要暫時無法產生，請直接查看下方的問卷原文。",
+  });
+  if (getAiFailure(db)) fail(simulatedFailure());
 
   // 交給 AI 的是短編號：輸出較短，回應較快，模型也比較不會抄錯
   const idByAlias = new Map(responses.map((r) => [`r${r.number}`, r.id]));
@@ -88,7 +87,7 @@ export async function summarizeSurvey(db: Db, campaignId: string, provider: Surv
   const answered = new Set(openQuestions.flatMap((q) => q.answers.map((a) => a.responseId)));
   const input = JSON.stringify([provider.name, openQuestions, [...idByAlias.values()]]);
   const cached = cache.get(campaignId);
-  const points = !refresh && cached?.input === input ? cached.points : await generatePoints(provider, openQuestions, idByAlias);
+  const points = !refresh && cached?.input === input ? cached.points : await generatePoints(provider, openQuestions, idByAlias).catch(fail);
   cache.set(campaignId, { input, points });
 
   const uncited = uncitedResponses(points, [...answered].map((alias) => idByAlias.get(alias)!));
@@ -109,14 +108,9 @@ async function generatePoints(
   idByAlias: Map<string, string>,
 ): Promise<SummaryPoint[]> {
   if (questions.every((q) => q.answers.length === 0)) return [];
-  let output: unknown;
-  try {
-    output = await provider.summarize({ questions });
-  } catch {
-    aiUnavailable();
-  }
-  const parsed = surveySummarySchema.safeParse(output);
-  const points = parsed.success ? acceptSummary(parsed.data, [...idByAlias.keys()]) : null;
-  if (!points) aiUnavailable();
+  const parsed = surveySummarySchema.safeParse(await provider.summarize({ questions }));
+  if (!parsed.success) throw invalidOutput(parsed.error);
+  const points = acceptSummary(parsed.data, [...idByAlias.keys()]);
+  if (!points) throw new AiError("invalid-output", "responseIds：引用了不存在的回覆，或沒有引用");
   return points.map((p) => ({ ...p, responseIds: p.responseIds.map((alias) => idByAlias.get(alias)!) }));
 }

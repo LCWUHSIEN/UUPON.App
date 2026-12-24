@@ -6,6 +6,7 @@ import {
 import { api } from "../api";
 import { Alert, Badge, Button, Card, Chips, Disclosure, Heading, Muted, Row, Stack, Table, TableCell, TableRow } from "../ui";
 import { useLoad } from "../useLoad";
+import { Pager } from "./Pager";
 
 /** 問卷原文：一則回覆一列、一題一欄，方便上下比較同一題的回答 */
 function ResponseTable({ responses }: { responses: SurveyResponseView[] }) {
@@ -28,7 +29,6 @@ function Responses({ base, defaultOpen }: { base: string; defaultOpen: boolean }
   const [page, setPage] = useState(1);
   const load = useLoad(() => api<SurveyResponses>(`${base}/survey-responses?page=${page}`), [base, page]);
   const { data, error } = load;
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return (
     <Disclosure testId="survey-responses" isOpen={open} onOpenChange={setOpen}
       summary={`問卷原文（去識別化${data ? `，共 ${data.total.toLocaleString("en-US")} 則` : ""}）`}>
@@ -37,13 +37,7 @@ function Responses({ base, defaultOpen }: { base: string; defaultOpen: boolean }
         {error && <Alert tone="danger">{error}</Alert>}
         {!data && !error && <Muted>載入問卷回覆中…</Muted>}
         {data && (data.responses.length === 0 ? <Muted>目前沒有問卷回覆。</Muted> : <ResponseTable responses={data.responses} />)}
-        {pages > 1 && (
-          <Row>
-            <Button disabled={page === 1} onClick={() => setPage(page - 1)}>上一頁</Button>
-            <Muted>第 {page} 頁，共 {pages} 頁</Muted>
-            <Button disabled={page === pages} onClick={() => setPage(page + 1)}>下一頁</Button>
-          </Row>
-        )}
+        {data && <Pager page={page} total={data.total} pageSize={data.pageSize} onChange={setPage} />}
       </Stack>
     </Disclosure>
   );

@@ -11,6 +11,8 @@ import {
   campaignDraftSchema,
   displayTimeSchema,
   imageUploadSchema,
+  logPageSchema,
+  operationQuerySchema,
   productSchema,
   purchaseSubmissionSchema,
   aiFailureSchema,
@@ -24,6 +26,7 @@ import {
   ticketUseSchema,
   surveySubmissionSchema,
 } from "../shared/schemas";
+import { describeChanges } from "../shared/operation-log";
 import { radiusOptions, testLocations } from "../shared/search";
 import { getTaskTemplate, taskTemplates } from "../shared/templates";
 import {
@@ -43,6 +46,7 @@ import { imageSlots, readImage, replaceImage } from "./images";
 import { MAX_IMAGE_BYTES } from "../shared/images";
 import { DEMO_MEMBER_ID } from "./members";
 import { brandDirectory, brandPage, memberCompletedTasks, memberHome, storePage } from "./member";
+import { listIssues, listOperations, logOperation, recordIssue } from "./operations";
 import { memberPoints, pointBalance } from "./points";
 import { submitPurchase } from "./purchases";
 import {
@@ -78,6 +82,22 @@ async function parse<T extends z.ZodType>(c: Context, schema: T): Promise<z.infe
   return validate(schema, await c.req.json().catch(() => undefined));
 }
 
+/**
+ * 操作者名稱放在 x-operator 標頭（URI 編碼，因為標頭不能放中文），圖片上傳的請求內容是檔案，不能放在內容裡。
+ * 首版沒有登入，名稱由畫面提供，無法證明是本人。
+ */
+function operator(c: Context): string {
+  const header = c.req.header("x-operator");
+  if (header === undefined) return "（未提供操作者）";
+  let name: string;
+  try {
+    name = decodeURIComponent(header);
+  } catch {
+    throw new HttpError(422, "操作者名稱的格式不正確");
+  }
+  return validate(actorSchema, name);
+}
+
 export interface AppOptions {
   /** 折抵搜尋的 AI；預設為規則對照的模擬 AI */
   searchIntent?: SearchIntentProvider;
@@ -100,19 +120,27 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
       return c.json({ error: err.message, violations: err.violations }, err.status);
     }
     console.error(err);
+    recordIssue(db, { source: "server", reason: "server-error", detail: `${c.req.method} ${c.req.path}：${err.name}: ${err.message}` });
     return c.json({ error: "伺服器發生錯誤" }, 500);
   });
 
   // 共用設定
+  const changeSetting = (actor: string, id: string, label: string, before: string, after: string, write: () => void) =>
+    db.transaction(() => {
+      write();
+      if (before !== after) logOperation(db, actor, "edit", { kind: "setting", id, name: label }, describeChanges([{ label, before, after }]));
+    })();
   app.get("/settings", (c) => c.json({ displayTime: getDisplayTime(db), aiFailure: getAiFailure(db) }));
   app.put("/settings/ai-failure", async (c) => {
     const { enabled } = await parse(c, aiFailureSchema);
-    setAiFailure(db, enabled);
+    const show = (on: boolean) => (on ? "開啟" : "關閉");
+    changeSetting(operator(c), "ai-failure", "模擬 AI 失敗", show(getAiFailure(db)), show(enabled), () => setAiFailure(db, enabled));
     return c.json({ aiFailure: enabled });
   });
   app.put("/settings/display-time", async (c) => {
     const { displayTime } = await parse(c, z.object({ displayTime: displayTimeSchema }));
-    setDisplayTime(db, displayTime);
+    const show = (time: string) => time.replace("T", " ");
+    changeSetting(operator(c), "display-time", "展示時間", show(getDisplayTime(db)), show(displayTime), () => setDisplayTime(db, displayTime));
     return c.json({ displayTime });
   });
   app.get("/categories", (c) => c.json({ categories: catalog.categories() }));
@@ -133,11 +161,11 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     app.get(`/admin/${path}`, (c) => c.json({ items: catalog.list(kind) }));
     app.post(`/admin/${path}`, async (c) => {
       const data = (await parse(c, schema as z.ZodType)) as Record<string, unknown>;
-      return c.json({ item: catalog.create(kind, data) }, 201);
+      return c.json({ item: catalog.create(kind, data, operator(c)) }, 201);
     });
     app.put(`/admin/${path}/:id`, async (c) => {
       const data = (await parse(c, schema as z.ZodType)) as Record<string, unknown>;
-      return c.json({ item: catalog.update(kind, c.req.param("id"), data) });
+      return c.json({ item: catalog.update(kind, c.req.param("id"), data, operator(c)) });
     });
   }
 
@@ -147,11 +175,11 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     const limit = bodyLimit({ maxSize: MAX_IMAGE_BYTES, onError: () => { throw new HttpError(422, "圖片太大，上限是 1 MB"); } });
     app.put(path, limit, async (c) => {
       const bytes = validate(imageUploadSchema, new Uint8Array(await c.req.arrayBuffer()));
-      replaceImage(db, target, c.req.param("id")!, bytes);
+      replaceImage(db, target, c.req.param("id")!, bytes, operator(c));
       return c.json({ item: catalog.get(target.kind, c.req.param("id")!) });
     });
     app.delete(path, (c) => {
-      replaceImage(db, target, c.req.param("id")!, null);
+      replaceImage(db, target, c.req.param("id")!, null, operator(c));
       return c.json({ item: catalog.get(target.kind, c.req.param("id")!) });
     });
   }
@@ -206,6 +234,9 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/admin/campaigns/:id/participation", (c) => c.json(campaignParticipation(db, c.req.param("id"))));
   app.get("/admin/campaigns/:id/survey-summary", async (c) =>
     c.json(await summarizeSurvey(db, c.req.param("id"), surveySummary, summaryCache, c.req.query("refresh") === "1")));
+
+  app.get("/admin/operations", (c) => c.json(listOperations(db, validate(operationQuerySchema, c.req.query()))));
+  app.get("/admin/issues", (c) => c.json(listIssues(db, validate(logPageSchema, c.req.query()).page)));
 
   app.get("/admin/redemptions", (c) => c.json({ redemptions: adminRedemptions(db) }));
 

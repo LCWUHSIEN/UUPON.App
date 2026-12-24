@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { describeChanges } from "../shared/operation-log";
 import { HttpError } from "./errors";
 import type { Db } from "./db";
 import { imageUrl } from "./images";
+import { logOperation } from "./operations";
 
 type Kind = "brand" | "product" | "audience" | "store";
 
@@ -27,6 +29,10 @@ const specs: Record<Kind, Spec> = {
     json: ["hours"],
     order: "brand_id, name",
   },
+};
+
+const fieldLabels: Record<string, string> = {
+  name: "名稱", categoryId: "品牌類別", description: "說明", brandId: "品牌", address: "地址", lat: "緯度", lng: "經度", hours: "營業時間",
 };
 
 /** 點鑽管理端維護的品牌、產品或服務、目標客群與門市。 */
@@ -58,6 +64,12 @@ export function createCatalog(db: Db) {
     }
   };
 
+  const show = (key: string, value: unknown): string => {
+    const table = { brandId: "brands", categoryId: "categories" }[key];
+    const name = table && db.prepare(`SELECT name FROM ${table} WHERE id = ?`).pluck().get(value) as string | undefined;
+    return name ?? String(value ?? "");
+  };
+
   return {
     get,
     categories: () => db.prepare("SELECT id, name FROM categories ORDER BY sort_order").all(),
@@ -65,24 +77,32 @@ export function createCatalog(db: Db) {
       (db.prepare(`SELECT * FROM ${specs[kind].table} ORDER BY ${specs[kind].order}`).all() as Record<string, unknown>[]).map(
         (r) => toItem(kind, r),
       ),
-    create: (kind: Kind, data: Record<string, unknown>) => {
+    create: (kind: Kind, data: Record<string, unknown>, actor: string) => db.transaction(() => {
       checkRefs(data);
       const id = `${kind}-${randomUUID().slice(0, 8)}`;
       const cols = Object.values(specs[kind].columns);
       db.prepare(
         `INSERT INTO ${specs[kind].table} (id, ${cols.join(", ")}) VALUES (?, ${cols.map(() => "?").join(", ")})`,
       ).run(id, ...values(kind, data));
+      logOperation(db, actor, "create", { kind, id, name: String(data.name) });
       return get(kind, id);
-    },
-    update: (kind: Kind, id: string, data: Record<string, unknown>) => {
-      get(kind, id);
+    })(),
+    update: (kind: Kind, id: string, data: Record<string, unknown>, actor: string) => db.transaction(() => {
+      const before = get(kind, id);
       checkRefs(data);
       const cols = Object.values(specs[kind].columns);
       db.prepare(`UPDATE ${specs[kind].table} SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`).run(
         ...values(kind, data),
         id,
       );
-      return get(kind, id);
-    },
+      const after = get(kind, id);
+      const changes = Object.keys(specs[kind].columns)
+        .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))
+        .map((key) => specs[kind].json?.includes(key)
+          ? { label: fieldLabels[key] }
+          : { label: fieldLabels[key], before: show(key, before[key]), after: show(key, after[key]) });
+      if (changes.length > 0) logOperation(db, actor, "edit", { kind, id, name: String(after.name) }, describeChanges(changes));
+      return after;
+    })(),
   };
 }

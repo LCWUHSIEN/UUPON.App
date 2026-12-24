@@ -2,6 +2,7 @@ import { z } from "zod";
 import { placements } from "./campaign";
 import { detectImageType, MAX_IMAGE_BYTES } from "./images";
 import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, radiusOptions, testLocations, type TestLocationId } from "./search";
+import { operationGroupIds } from "./operation-log";
 import { opinionKinds } from "./survey-summary";
 import { MAX_SURVEY_QUESTIONS } from "./templates";
 
@@ -115,6 +116,12 @@ export const nearbySchema = z.strictObject({
 
 /** 問卷原文的頁碼；省略時回傳全部 */
 export const responsePageSchema = z.object({ page: z.coerce.number().int().min(1).optional() });
+
+/** 操作紀錄與系統問題的頁碼與篩選 */
+export const logPageSchema = z.object({ page: z.coerce.number().int().min(1).default(1) });
+export const operationQuerySchema = logPageSchema.extend({
+  group: z.enum(operationGroupIds, { error: "不支援的篩選" }).optional(),
+});
 
 /** AI 輸出的搜尋條件；不符合這個格式就視為 AI 失敗 */
 export const searchIntentSchema = z.strictObject({

@@ -25,16 +25,20 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   return data as T;
 }
 
-export const api = <T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> =>
+/** 操作者名稱用標頭傳送，寫入操作紀錄；標頭不能放中文，所以先編碼 */
+const operatorHeader = (operator?: string): Record<string, string> =>
+  operator === undefined ? {} : { "x-operator": encodeURIComponent(operator) };
+
+export const api = <T>(path: string, init?: { method?: string; body?: unknown; operator?: string }): Promise<T> =>
   send(path, {
     method: init?.method ?? "GET",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...operatorHeader(init?.operator) },
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
   });
 
 /** 上傳圖片：請求內容就是圖片檔 */
-export const uploadImage = <T>(path: string, image: Blob): Promise<T> =>
-  send(path, { method: "PUT", headers: { "content-type": image.type }, body: image });
+export const uploadImage = <T>(path: string, image: Blob, operator: string): Promise<T> =>
+  send(path, { method: "PUT", headers: { "content-type": image.type, ...operatorHeader(operator) }, body: image });
 
 export interface Category { id: string; name: string }
 export interface Brand { id: string; name: string; categoryId: string; description: string; logoUrl: string | null; photoUrl: string | null }

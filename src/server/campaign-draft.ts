@@ -4,6 +4,7 @@ import { getTaskTemplate } from "../shared/templates";
 import type { z } from "zod";
 import type { campaignBriefSchema } from "../shared/schemas";
 import type { CampaignDraftProvider } from "./ai/campaign-draft";
+import { AiError, failAi, invalidOutput, simulatedFailure } from "./ai/failure";
 import { createCampaign, findCampaign, logCampaignEvent, performAction, reviewStored, withDisplayStatus } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
@@ -14,9 +15,20 @@ export const AI_ACTOR = "AI";
 
 type Brief = z.infer<typeof campaignBriefSchema>;
 
-function aiUnavailable(): never {
-  const message = "AI 暫時無法產生草稿，你填寫的內容已保留，可重試或手動建立活動。";
-  throw new HttpError(503, message, [{ code: "ai-unavailable", message }]);
+async function propose(db: Db, provider: CampaignDraftProvider, input: Parameters<CampaignDraftProvider["generate"]>[0]) {
+  try {
+    if (getAiFailure(db)) throw simulatedFailure();
+    const parsed = aiDraftProposalSchema.safeParse(await provider.generate(input));
+    if (!parsed.success) throw invalidOutput(parsed.error);
+    const own = new Set(input.stores.map((s) => s.id));
+    if (!parsed.data.storeIds.every((id) => own.has(id))) throw new AiError("invalid-output", "storeIds：包含不屬於這個品牌的門市");
+    return parsed.data;
+  } catch (error) {
+    failAi(db, error, {
+      source: "campaign-draft", provider: provider.name, reasonFor: "admin",
+      message: "AI 暫時無法產生草稿，你填寫的內容已保留，可重試或手動建立活動。",
+    });
+  }
 }
 
 /**
@@ -36,24 +48,14 @@ export async function generateCampaignDraft(db: Db, brief: Brief, provider: Camp
   if (!template) throw new HttpError(422, "找不到任務模板");
   const stores = db.prepare("SELECT id, name FROM stores WHERE brand_id = ? ORDER BY id").all(brand.id) as { id: string; name: string }[];
 
-  if (getAiFailure(db)) aiUnavailable();
-  let output: unknown;
-  try {
-    output = await provider.generate({
-      brief: { goal: brief.goal, constraints: brief.constraints, budget: brief.budget, startDate: brief.startDate, endDate: brief.endDate },
-      brand, audience, stores,
-      template: {
-        id: template.id, name: template.name, suggestedReward: template.suggestedReward,
-        draftFields: template.draftFields({ brandName: brand.name, goal: brief.goal, constraints: brief.constraints }),
-      },
-    });
-  } catch {
-    aiUnavailable();
-  }
-  const parsed = aiDraftProposalSchema.safeParse(output);
-  const own = new Set(stores.map((s) => s.id));
-  if (!parsed.success || !parsed.data.storeIds.every((id) => own.has(id))) aiUnavailable();
-  const proposal = parsed.data;
+  const proposal = await propose(db, provider, {
+    brief: { goal: brief.goal, constraints: brief.constraints, budget: brief.budget, startDate: brief.startDate, endDate: brief.endDate },
+    brand, audience, stores,
+    template: {
+      id: template.id, name: template.name, suggestedReward: template.suggestedReward,
+      draftFields: template.draftFields({ brandName: brand.name, goal: brief.goal, constraints: brief.constraints }),
+    },
+  });
 
   // 建立草稿、留紀錄與自動發布放在同一筆交易：中途出錯時不會留下做一半的活動
   const { campaign, violations, autoPublished } = db.transaction(() => {

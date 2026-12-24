@@ -6,6 +6,7 @@ import {
   intentHasCriteria,
   searchOffers,
   testLocations,
+  type SearchIntent,
   type SearchOffer,
   type SearchStore,
   type SearchTicket,
@@ -14,7 +15,7 @@ import type { Db } from "./db";
 import { pointBalance } from "./points";
 import { memberTickets, redemptionItems } from "./redemptions";
 import type { SearchIntentProvider } from "./ai/search-intent";
-import { HttpError } from "./errors";
+import { AiError, failAi, invalidOutput, simulatedFailure } from "./ai/failure";
 import { getAiFailure, getDisplayTime } from "./settings";
 
 interface StoreRow {
@@ -77,9 +78,19 @@ export function memberSearch(db: Db, memberId: string, query: SearchQuery, categ
   })();
 }
 
-function aiUnavailable(): never {
-  const message = "AI 搜尋暫時無法使用，請改用關鍵字搜尋。";
-  throw new HttpError(503, message, [{ code: "ai-unavailable", message }]);
+async function parseQuestion(db: Db, provider: SearchIntentProvider, question: string): Promise<SearchIntent> {
+  try {
+    if (getAiFailure(db)) throw simulatedFailure();
+    const categories = db.prepare("SELECT name FROM categories ORDER BY sort_order").pluck().all() as string[];
+    const parsed = searchIntentSchema.safeParse(await provider.parse(question, { categories }));
+    if (!parsed.success) throw invalidOutput(parsed.error);
+    if (parsed.data.category !== null && !categories.includes(parsed.data.category)) {
+      throw new AiError("invalid-output", "category：不是既有的品牌類別");
+    }
+    return parsed.data;
+  } catch (error) {
+    failAi(db, error, { source: "ai-search", provider: provider.name, reasonFor: "member", message: "AI 搜尋暫時無法使用，請改用關鍵字搜尋。" });
+  }
 }
 
 /** AI 搜尋：AI 把問句轉成搜尋條件，資格仍交給同一套規則判定。AI 失敗時丟出 503。 */
@@ -87,17 +98,7 @@ export async function memberAiSearch(
   db: Db, memberId: string, provider: SearchIntentProvider,
   query: AiSearchQuery,
 ) {
-  if (getAiFailure(db)) aiUnavailable();
-  const categories = db.prepare("SELECT name FROM categories ORDER BY sort_order").pluck().all() as string[];
-  let output: unknown;
-  try {
-    output = await provider.parse(query.question, { categories });
-  } catch {
-    aiUnavailable();
-  }
-  const parsed = searchIntentSchema.safeParse(output);
-  if (!parsed.success || (parsed.data.category !== null && !categories.includes(parsed.data.category))) aiUnavailable();
-  const intent = parsed.data;
+  const intent = await parseQuestion(db, provider, query.question);
   const understood = intentHasCriteria(intent);
   const ai = { provider: provider.name, simulated: provider.simulated, question: query.question, understood, intent };
   const { question: _question, ...where } = query;

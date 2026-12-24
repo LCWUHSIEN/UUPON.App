@@ -23,6 +23,7 @@ import {
 } from "../ui";
 import { useLoad } from "../useLoad";
 import { DataTable } from "./DataTable";
+import { useOperator } from "./operator";
 import { ImageFields, imageSlots, type ImageChanges, type SlotName } from "./ImageFields";
 
 type Tab = "brands" | "products" | "audiences" | "stores";
@@ -45,6 +46,7 @@ interface Data {
 
 /** 維護品牌、產品或服務、目標客群與門市 */
 export function CatalogPage() {
+  const { name: operator } = useOperator();
   const [tab, setTab] = useState<Tab>("brands");
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
   const [images, setImages] = useState<ImageChanges>({});
@@ -81,15 +83,15 @@ export function CatalogPage() {
     let id = savedId as string | undefined;
     setSaving(true);
     try {
-      const { item } = await api<{ item: { id: string } }>(`/admin/${tab}${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", body });
+      const { item } = await api<{ item: { id: string } }>(`/admin/${tab}${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", body, operator });
       id = item.id;
       const remaining = { ...images };
       try {
         for (const [slot, change] of Object.entries(images) as [SlotName, ImageChanges[SlotName]][]) {
           if (change === undefined) continue;
           const path = `/admin/${tab}/${id}/${slot}`;
-          if (change) await uploadImage(path, change.blob);
-          else await api(path, { method: "DELETE" });
+          if (change) await uploadImage(path, change.blob, operator);
+          else await api(path, { method: "DELETE", operator });
           delete remaining[slot];
         }
       } catch (e) {
