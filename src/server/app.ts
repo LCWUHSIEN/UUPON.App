@@ -18,6 +18,7 @@ import {
   aiSearchQuerySchema,
   interestsSchema,
   redemptionRequestSchema,
+  assistantQuestionSchema,
   nearbySchema,
   responsePageSchema,
   roleSchema,
@@ -55,6 +56,8 @@ import { submitPurchase } from "./purchases";
 import {
   adminRedemptions, memberRedemptionItem, memberTicket, memberTickets, redeemItem, popularRedemptionItems, redemptionItems, storeOptions, useTicket,
 } from "./redemptions";
+import { scriptedRedemptionAssistant, type RedemptionAssistantProvider } from "./ai/redemption-assistant";
+import { askAssistant } from "./assistant";
 import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
 import { ruleBasedCampaignDraft, type CampaignDraftProvider } from "./ai/campaign-draft";
 import { generateCampaignDraft } from "./campaign-draft";
@@ -121,9 +124,12 @@ export interface AppOptions {
   surveySummary?: SurveySummaryProvider;
   /** AI 產生活動草稿；預設為規則對照的模擬 AI */
   campaignDraft?: CampaignDraftProvider;
+  /** 兌換助理；預設為只回答範例提問的模擬 AI */
+  assistant?: RedemptionAssistantProvider;
 }
 
 export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions = {}) {
+  const assistant = options.assistant ?? scriptedRedemptionAssistant;
   const searchIntent = options.searchIntent ?? ruleBasedSearchIntent;
   const surveySummary = options.surveySummary ?? keywordSurveySummary;
   const summaryCache: SummaryCache = new Map();
@@ -304,7 +310,11 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/member/search/ai", async (c) =>
     c.json(await memberAiSearch(db, member(c), searchIntent, validate(aiSearchQuerySchema, c.req.query()))));
   // 用 POST：會員的座標不放在網址上，才不會留在主機的連線紀錄
-  app.post("/member/nearby", async (c) => c.json(await memberNearby(db, member(c), searchIntent, await parse(c, nearbySchema))));
+  app.post("/member/nearby", async (c) => c.json(memberNearby(db, member(c), await parse(c, nearbySchema))));
+  // 兌換助理：AI 只能使用唯讀工具，兌換仍由會員從 /member/redemptions 確認
+  app.get("/member/assistant", (c) => c.json({ ai: { provider: assistant.name, simulated: assistant.simulated } }));
+  app.post("/member/assistant", async (c) =>
+    c.json(await askAssistant(db, member(c), assistant, await parse(c, assistantQuestionSchema))));
   app.get("/member/redemption-items", (c) => c.json({ items: redemptionItems(db, c.req.query("category")) }));
   app.get("/member/redemption-items/:id", (c) => c.json(memberRedemptionItem(db, member(c), c.req.param("id"))));
   app.post("/member/redemptions", async (c) => {

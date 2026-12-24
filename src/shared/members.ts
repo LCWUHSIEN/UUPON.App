@@ -5,6 +5,7 @@ export const demoMembers = [
 ] as const;
 
 export const DEMO_MEMBER_ID: string = demoMembers[0].id;
+export const DEMO_FRIEND_ID: string = demoMembers[1].id;
 
 export const isDemoMember = (id: string) => demoMembers.some((m) => m.id === id);
 

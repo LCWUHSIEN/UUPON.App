@@ -3,8 +3,8 @@ import { expect, type Page } from "@playwright/test";
 /** 讓某個 AI 請求失敗。端到端測試用的模擬 AI 不會失敗，所以在瀏覽器端換掉回應；格式與 src/server/ai/failure.ts 相同，由 API 測試把關。 */
 export async function breakAi(page: Page, url: string, message: string, aiReason?: string) {
   await page.route(url, (route) => {
-    const body = route.request().postData();
-    if (url.endsWith("/nearby") && !body?.includes('"mode":"ai"')) return route.fallback();
+    // 只讓提問失敗；同一個網址的讀取照常
+    if (url.endsWith("/assistant") && route.request().method() === "GET") return route.fallback();
     return route.fulfill({ status: 503, json: { error: message, violations: [{ code: "ai-unavailable", message }], aiReason } });
   });
 }

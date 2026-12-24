@@ -1,0 +1,281 @@
+import type { z } from "zod";
+import {
+  ASSISTANT_MAX_CALLS,
+  ASSISTANT_TIMEOUT_MS,
+  collectNumbers,
+  numbersIn,
+  quoteCombo,
+  sharedStores,
+  unsupportedNumbers,
+  type AssistantCombo,
+  type AssistantReply,
+  type ComboLine,
+} from "../shared/assistant";
+import { isOpenAt, weekdayLabels, type WeeklyHours } from "../shared/hours";
+import type { RedemptionItem } from "../shared/redemption";
+import { NEARBY_RADIUS_KM, type NearbyOffer } from "../shared/nearby";
+import { assistantStepSchema, type assistantQuestionSchema } from "../shared/schemas";
+import type { SearchResult } from "../shared/search";
+import { AiError, failAi, invalidOutput } from "./ai/failure";
+import type { AssistantStepInput, AssistantToolCall, RedemptionAssistantProvider } from "./ai/redemption-assistant";
+import type { Db } from "./db";
+import { pointBalance } from "./points";
+import { memberInterests } from "./recommendations";
+import { memberTickets, redemptionItems } from "./redemptions";
+import { memberSearch, resolveLocation, type Location } from "./search";
+import { getDisplayTime } from "./settings";
+
+type Question = z.infer<typeof assistantQuestionSchema>;
+
+const weekdayOf = (time: string) => new Date(`${time.slice(0, 10)}T00:00:00Z`).getUTCDay();
+/** 給 AI 的距離只到 0.1 公里，與畫面一致，也避免透露精確位置 */
+const roundKm = (km: number) => Math.round(km * 10) / 10;
+/** 比對名稱時忽略空格，「好食堂內湖店」也找得到「好食堂 內湖店」 */
+const compact = (text: string) => text.replace(/\s+/g, "").toLowerCase();
+/** 不限距離的查詢 */
+const ANYWHERE_KM = 20_000;
+const comboKey = (lines: ComboLine[]) => lines.map((l) => `${l.itemId}×${l.quantity}`).sort().join("+");
+
+/** 一次提問使用的工具。全部只能查詢，不會異動點數、票券或任何資料。 */
+function assistantTools(db: Db, memberId: string, location: Location) {
+  const items = new Map(redemptionItems(db).map((item) => [item.id, item]));
+  const balance = pointBalance(db, memberId);
+  const now = getDisplayTime(db);
+  const categories = memberInterests(db, memberId).categories.map((c) => c.name);
+  /** 查到過的「品項＋門市」，距離以查詢時的出發地為準 */
+  const seen = new Map<string, NearbyOffer>();
+  const combos = new Map<string, AssistantCombo>();
+  /** 點數不夠的單一品項，最多能換幾份 */
+  const limits: { title: string; max: number }[] = [];
+  let shortages = 0;
+
+  const remember = (r: SearchResult) => {
+    const item = items.get(r.itemId);
+    if (!item) return;
+    // 卡片寫的是現在是否營業；問其他時間時，那個時間的營業狀態由文字說明
+    const store = { ...r.store, openNow: storeOpenAt(r.store.id, now) };
+    seen.set(`${r.itemId}@${r.store.id}`, { item, store, pointsShort: Math.max(0, item.pointCost - balance), ticketId: null });
+  };
+  const storeRows = db.prepare(
+    "SELECT s.id, s.name, s.address, s.hours, s.brand_id AS brandId, b.name AS brandName FROM stores s JOIN brands b ON b.id = s.brand_id ORDER BY s.id",
+  ).all() as { id: string; name: string; address: string; hours: string; brandId: string; brandName: string }[];
+  const hoursOf = new Map(storeRows.map((s) => [s.id, JSON.parse(s.hours) as WeeklyHours]));
+  const storeOpenAt = (id: string, at: string) => isOpenAt(hoursOf.get(id) ?? [], at);
+  const hoursOn = (id: string, at: string) => {
+    const day = hoursOf.get(id)?.[weekdayOf(at)];
+    return day ? `${day.open}–${day.close}` : "公休";
+  };
+
+  const run = (call: AssistantToolCall): unknown => {
+    const at = call.at ?? now;
+    switch (call.tool) {
+      case "member": {
+        const { categories: all, selected } = memberInterests(db, memberId);
+        return {
+          pointBalance: balance,
+          tickets: memberTickets(db, memberId).filter((t) => t.status === "unused")
+            .map((t) => ({ title: t.title, expiresOn: t.expiresOn, stores: t.stores.map((s) => s.name) })),
+          interests: all.filter((c) => selected.includes(c.id)).map((c) => c.name),
+        };
+      }
+      case "find-items": {
+        if (call.category && !categories.includes(call.category)) return { error: `category 只能是：${categories.join("、")}` };
+        const from = call.area === "current" ? location : call.area;
+        const radius = Math.min(call.maxKm ?? NEARBY_RADIUS_KM, NEARBY_RADIUS_KM);
+        // 多個關鍵字符合其中一個就列出
+        const matches = (item: RedemptionItem, store: SearchResult["store"]) => call.keywords.length === 0
+          || call.keywords.some((w) => compact(`${item.title}${item.description}${item.brand.name}${store.name}${store.address}`).includes(compact(w)));
+        const inRange = memberSearch(db, memberId, { q: "", location: from, radius: NEARBY_RADIUS_KM }, call.category, at).results
+          .filter((r) => items.has(r.itemId) && matches(items.get(r.itemId)!, r.store))
+          .sort((a, b) => a.store.distanceKm - b.store.distanceKm);
+        const results = inRange.filter((r) => r.store.distanceKm <= radius);
+        const farther = inRange.length - results.length;
+        results.forEach(remember);
+        const list = [...new Set(results.map((r) => r.itemId))].flatMap((id) => {
+          const item = items.get(id);
+          if (!item || (call.maxPoints !== null && item.pointCost > call.maxPoints)) return [];
+          return [{
+            itemId: id, title: item.title, description: item.description, brand: item.brand.name, pointCost: item.pointCost,
+            pointsShort: Math.max(0, item.pointCost - balance), ticketExpiresOn: item.expiresOn,
+            stores: results.filter((r) => r.itemId === id).map(({ store }) => ({
+              storeId: store.id, name: store.name, distanceKm: roundKm(store.distanceKm), openAtThatTime: store.openNow, hoursThatDay: hoursOn(store.id, at),
+            })),
+          }];
+        });
+        return { from: resolveLocation(from).name, radiusKm: radius, at, weekday: weekdayLabels[weekdayOf(at)], items: list, 
+          ...(farther > 0 && { fartherNote: `maxKm 之外、${NEARBY_RADIUS_KM} 公里內還有符合的品項，最近的在 ${roundKm(inRange[results.length].store.distanceKm)} 公里` }),
+          ...(list.length === 0 && { note: "沒有符合的品項。可以放寬條件再查，或直接告訴會員沒有。" }) };
+      }
+      case "calculate": {
+        if (call.combos.length === 0) return { error: "combos 至少要有一個組合" };
+        return { combos: call.combos.map(({ lines }) => {
+          const unknown = lines.filter((l) => !items.has(l.itemId)).map((l) => l.itemId);
+          if (unknown.length) return { comboId: null, error: `沒有這些品項：${unknown.join("、")}` };
+          const chosen = lines.map((l) => items.get(l.itemId)!);
+          const quote = quoteCombo(lines.map((l, i) => ({ ...l, pointCost: chosen[i].pointCost })), balance, call.reservePoints);
+          const stores = sharedStores(chosen);
+          let comboId: string | null = null;
+          if (quote.short > 0) {
+            shortages++;
+            if (chosen.length === 1) limits.push({ title: chosen[0].title, max: quote.lines[0].maxQuantity });
+          }
+          if (quote.balanceAfter !== null) {
+            const key = comboKey(lines);
+            comboId = [...combos].find(([, c]) => comboKey(c.lines) === key)?.[0] ?? `combo-${combos.size + 1}`;
+            combos.set(comboId, {
+              id: comboId, total: quote.total, balance, balanceAfter: quote.balanceAfter, sameStores: stores.map((s) => s.name),
+              lines: quote.lines.map(({ itemId, quantity, subtotal }) => ({ itemId, quantity, subtotal, title: items.get(itemId)!.title })),
+            });
+          }
+          return {
+            comboId, pointBalance: balance, total: quote.total, available: quote.available, short: quote.short, balanceAfter: quote.balanceAfter,
+            lines: quote.lines.map((l) => ({ ...l, title: items.get(l.itemId)!.title, stores: items.get(l.itemId)!.stores.map((s) => s.name) })),
+            sameStores: stores.map((s) => ({ storeId: s.id, name: s.name })),
+            // 點數不夠時附上同一家店較便宜的品項；適不適合會員的需求由 AI 判斷
+            ...(comboId === null && {
+              note: "超過可用點數，不能推薦這個組合。可以把部分品項換成 cheaperAtSameStores 裡符合需求的，再計算一次",
+              cheaperAtSameStores: [...items.values()]
+                .filter((i) => i.pointCost < Math.max(...chosen.map((c) => c.pointCost)) && !chosen.includes(i)
+                  && i.stores.some((s) => stores.some((shared) => shared.id === s.id)))
+                .map((i) => ({ itemId: i.id, title: i.title, description: i.description, pointCost: i.pointCost })),
+            }),
+          };
+        }) };
+      }
+      case "stores": {
+        const words = call.keywords;
+        const found = storeRows.filter((s) => words.length === 0 || words.some((w) => compact(`${s.name}${s.address}${s.brandName}`).includes(compact(w))));
+        // 名稱對不上時列出全部，讓 AI 對照，不要直接說沒有
+        return { at, weekday: weekdayLabels[weekdayOf(at)], ...(found.length === 0 && { note: "沒有符合關鍵字的門市，以下是全部門市" }), stores: (found.length ? found : storeRows).map((s) => ({
+          storeId: s.id, name: s.name, address: s.address, openAtThatTime: storeOpenAt(s.id, at),
+          weeklyHours: hoursOf.get(s.id)!.map((h, i) => `週${weekdayLabels[i]} ${h ? `${h.open}–${h.close}` : "公休"}`),
+          redeemableItems: [...items.values()].filter((i) => i.stores.some((x) => x.id === s.id))
+            .map((i) => ({ itemId: i.id, title: i.title, description: i.description, pointCost: i.pointCost })),
+        })) };
+      }
+    }
+  };
+
+  /** 卡片：先用查到過的，沒查過就從會員目前的位置算。平台沒有這個品項與門市時是 undefined */
+  const offerAt = (itemId: string, storeId: string): NearbyOffer | undefined => {
+    const key = `${itemId}@${storeId}`;
+    if (!seen.has(key)) {
+      memberSearch(db, memberId, { q: "", location, radius: ANYWHERE_KM }).results
+        .filter((r) => r.itemId === itemId && r.store.id === storeId).forEach(remember);
+    }
+    return seen.get(key);
+  };
+  /** 組合裡的品項也要有卡片可以兌換；優先用能一次領齊的門市，其次最近的 */
+  const offerFor = (itemId: string, preferred: string[]): NearbyOffer | undefined => {
+    const options = (items.get(itemId)?.stores ?? []).flatMap((s) => offerAt(itemId, s.id) ?? []);
+    return options.find((o) => preferred.includes(o.store.name)) ?? options.sort((a, b) => a.store.distanceKm - b.store.distanceKm)[0];
+  };
+  return { run, items, balance, now, categories, combos, offerAt, offerFor, limits, shortages: () => shortages };
+}
+
+/** 一次提問：AI 逐步決定查什麼，平台執行唯讀工具並檢查回答。失敗時丟出 503，畫面退回關鍵字搜尋。 */
+export async function askAssistant(
+  db: Db, memberId: string, provider: RedemptionAssistantProvider, { question, history, location }: Question,
+  timeoutMs = ASSISTANT_TIMEOUT_MS,
+): Promise<AssistantReply> {
+  const tools = assistantTools(db, memberId, location);
+  const input: AssistantStepInput = {
+    question,
+    history: history.map((turn) => ({
+      question: turn.question, reply: turn.reply,
+      shownItems: turn.itemIds.flatMap((itemId) => {
+        const item = tools.items.get(itemId);
+        return item ? [{ itemId, title: item.title }] : [];
+      }),
+      shownCombos: turn.combos,
+    })),
+    now: { time: tools.now, weekday: `星期${weekdayLabels[weekdayOf(tools.now)]}` },
+    currentLocation: resolveLocation(location).name,
+    pointBalance: tools.balance,
+    categories: tools.categories,
+    toolLog: [], callsLeft: ASSISTANT_MAX_CALLS, problem: null,
+  };
+  const asked = [question, ...history.map((t) => t.question)].flatMap(numbersIn);
+
+  let reminded = false;
+  /** 已符合規則、只是被提醒補充的回答；之後的步驟沒有更好的結果時就用它 */
+  let acceptable: AssistantReply | null = null;
+  /** 這一步的輸出哪裡不能接受；沒有問題就回傳回答，用了工具則回傳 null */
+  const accept = (output: unknown): AssistantReply | { error: AiError } | null => {
+    const parsed = assistantStepSchema.safeParse(output);
+    if (!parsed.success) return { error: invalidOutput(parsed.error) };
+    const step = parsed.data;
+    const refuse = (detail: string) => ({ error: new AiError("invalid-output", detail) });
+    if (step.action === "tools") {
+      if (step.toolCalls.length === 0) return refuse("toolCalls：選擇使用工具，但沒有指定工具");
+      if (input.callsLeft === 1) return refuse("action：已經到步數上限，只能回答或反問");
+      input.toolLog = [...input.toolLog, ...step.toolCalls.map((call) => ({ call, result: tools.run(call) }))];
+      return null;
+    }
+    if (!step.message) return refuse("message：沒有內容");
+    const known = collectNumbers([input.pointBalance, ...input.toolLog.map((entry) => entry.result)]);
+    asked.forEach((n) => { known.points.add(n); known.km.add(n); });
+    const invented = unsupportedNumbers(step.message, known);
+    // 只記件數，不記內容，避免把會員的提問寫進系統問題
+    if (invented.length) {
+      input.problem = `message 裡的 ${invented.join("、")} 不在工具結果中。請用工具查詢或計算，不要自己算。`;
+      return refuse(`message：有 ${invented.length} 個點數或距離不是平台查到的`);
+    }
+    if (step.cards.some((c) => !tools.offerAt(c.itemId, c.storeId))) return refuse("cards：這個門市沒有這個品項，請依工具結果填 itemId 與 storeId");
+    if (step.comboIds.some((id) => !tools.combos.has(id))) return refuse("comboIds：引用了不存在或點數不夠的組合");
+
+    const answer = step.action === "answer";
+    const combos = answer ? [...new Set(step.comboIds)].map((id) => tools.combos.get(id)!) : [];
+    const offers = new Map(answer ? step.cards.map((c) => [c.itemId, tools.offerAt(c.itemId, c.storeId)!]) : []);
+    for (const combo of combos) {
+      for (const { itemId } of combo.lines) {
+        const offer = offers.get(itemId) ?? tools.offerFor(itemId, combo.sameStores);
+        if (offer) offers.set(itemId, offer);
+      }
+    }
+    const reply: AssistantReply = {
+      kind: step.action, message: step.message, balance: tools.balance, offers: [...offers.values()], combos,
+      used: [...new Set(input.toolLog.map((entry) => entry.call.tool))],
+    };
+    // 規則都符合，但可能漏了對會員有用的資訊：提醒一次，要不要改由 AI 決定
+    const reminders = answer && !reminded && input.callsLeft > 1 ? [
+      ...(tools.combos.size > 0 && step.comboIds.length === 0 ? ["算出了點數足夠的組合，但 comboIds 是空的。如果 message 推薦了組合，請填上；沒有推薦就維持空的。"] : []),
+      ...(tools.shortages() > 0 && tools.combos.size === 0 ? ["會員要的組合點數不夠，但還沒算過替代的組合。可能還有符合需求的換法時，先用 calculate 確認；確定沒有就維持原樣。"] : []),
+      ...tools.limits.filter(({ max }) => max > 0 && !numbersIn(step.message).includes(max)).map(({ title, max }) => `會員要的份數點數不夠，message 沒有寫出最多能換幾份（${title}最多 ${max} 份）。`),
+      ...(step.cards.length > 0 && step.cards.length <= 3 && !/\d:\d\d/.test(step.message) && input.toolLog.every((e) => e.call.at === null)
+        && step.cards.some((c) => !tools.offerAt(c.itemId, c.storeId)!.store.openNow)
+        ? ["推薦的門市現在沒有營業，message 沒有寫出營業時間。"] : []),
+    ] : [];
+    if (reminders.length) {
+      reminded = true;
+      acceptable = reply;
+      input.problem = `請檢查上一步的回答，補充後重新輸出完整的 answer：${reminders.join("")}上一步的回答：${JSON.stringify({ message: step.message, cards: step.cards, comboIds: step.comboIds })}`;
+      return refuse("answer：需要補充");
+    }
+    return reply;
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new AiError("timeout", "超過一次提問的時間上限")), timeoutMs);
+  });
+  try {
+    let last: AiError | null = null;
+    for (; input.callsLeft > 0; input.callsLeft--) {
+      const output = await Promise.race([provider.next({ ...input }), timeout]);
+      input.problem = null;
+      const result = accept(output);
+      if (result && !("error" in result)) return result;
+      last = result?.error ?? null;
+      if (last) input.problem ??= `上一步的輸出不符合規則：${last.message}`;
+    }
+    throw last ?? new AiError("invalid-output", "到步數上限仍沒有回答");
+  } catch (error) {
+    if (acceptable) return acceptable;
+    failAi(db, error, {
+      source: "redemption-assistant", provider: provider.name, reasonFor: "member", message: "兌換助理暫時無法使用，請改用關鍵字搜尋。",
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}

@@ -29,18 +29,18 @@ interface StoreRow {
 }
 
 /** 測試位置的編號，或會員手機的座標 */
-type Location = z.infer<typeof nearbySchema>["location"];
+export type Location = z.infer<typeof nearbySchema>["location"];
 export type SearchQuery = Omit<z.infer<typeof searchQuerySchema>, "location"> & { location: Location };
 export type AiSearchQuery = Omit<z.infer<typeof aiSearchQuerySchema>, "location"> & { location: Location };
 
-function resolveLocation(location: Location) {
+export function resolveLocation(location: Location) {
   if (typeof location === "object") return { id: "me", name: "我的位置", ...location };
   return testLocations.find((l) => l.id === location) ?? testLocations[0];
 }
 
 /** 會員的關鍵字折抵搜尋：收集目前可兌換的優惠、會員持有的票券與點數，交給共用規則判定。 */
-/** category：AI 搜尋的結構化類別條件；關鍵字搜尋不使用 */
-export function memberSearch(db: Db, memberId: string, query: SearchQuery, category: string | null = null) {
+/** category：AI 搜尋的結構化類別條件，關鍵字搜尋不使用；at：改用其他時間判斷是否營業，省略時用展示時間 */
+export function memberSearch(db: Db, memberId: string, query: SearchQuery, category: string | null = null, at?: string) {
   return db.transaction(() => {
     const location = resolveLocation(query.location);
     const stores = new Map(
@@ -70,7 +70,7 @@ export function memberSearch(db: Db, memberId: string, query: SearchQuery, categ
       brand: brandOf(t.brand), stores: resolve(t.stores),
     }));
     const balance = pointBalance(db, memberId);
-    const displayTime = getDisplayTime(db);
+    const displayTime = at ?? getDisplayTime(db);
     const results = searchOffers({
       keyword: query.q, category, location, radiusKm: query.radius, displayTime, balance, offers, tickets,
     });
@@ -107,19 +107,15 @@ export async function memberAiSearch(
 }
 
 /** 附近可兌換：同一套搜尋規則，整理成每個商品一筆。商城已經沒有的項目不列出，持有的票券在「我的票券」。 */
-export async function memberNearby(
-  db: Db, memberId: string, provider: SearchIntentProvider, { location, mode, text }: z.infer<typeof nearbySchema>,
-): Promise<NearbyResponse> {
-  const where = { location, radius: NEARBY_RADIUS_KM };
-  const search = mode === "ai"
-    ? await memberAiSearch(db, memberId, provider, { ...where, question: text })
-    : { ...memberSearch(db, memberId, { ...where, q: text }), ai: null };
+export function memberNearby(
+  db: Db, memberId: string, { location, text }: z.infer<typeof nearbySchema>,
+): NearbyResponse {
+  const search = memberSearch(db, memberId, { location, radius: NEARBY_RADIUS_KM, q: text });
   const items = new Map(redemptionItems(db, undefined).map((item) => [item.id, item]));
   return {
     location: search.location,
     radiusKm: search.radiusKm,
     balance: search.balance,
-    ai: search.ai,
     offers: nearestOffers(search.results).flatMap(({ itemId, store, pointsShort, ticketId }) => {
       const item = items.get(itemId);
       return item ? [{ item, store, pointsShort, ticketId }] : [];
