@@ -1,3 +1,4 @@
+import type { BirthdayGift } from "../../shared/birthday";
 import type { MemberTicket } from "../../shared/redemption";
 import { api } from "../api";
 import { Alert, ButtonLink, Card, Empty, Grid, Heading, Loading, Muted, Stack } from "../ui";
@@ -6,15 +7,25 @@ import { Interests } from "./Interests";
 import { PointsBalance } from "./PointsBalance";
 import { TicketCard } from "./TicketCard";
 
-/** 個人：點數餘額與點數紀錄、未使用的票券，再來是全部票券、已完成的任務與興趣設定 */
+/** 個人：點數餘額與點數紀錄、生日禮（生日當月、還沒領取時）、未使用的票券，再來是全部票券、已完成的任務與興趣設定 */
 export function MyPage() {
   const points = useLoad(() => api<{ balance: number }>("/member/points"), []);
   const tickets = useLoad(() => api<{ tickets: MemberTicket[] }>("/member/tickets"), []);
+  // 讀取失敗時不顯示，仍可從通知進入
+  const gift = useLoad(() => api<{ gift: BirthdayGift }>("/member/birthday-gift"), []).data?.gift;
   const unused = tickets.data?.tickets.filter((t) => t.status === "unused") ?? [];
   return (
     <Stack gap={16}>
       <Heading level={1}>個人</Heading>
       {points.error ? <Alert tone="danger">{points.error}</Alert> : <PointsBalance balance={points.data?.balance} />}
+      {gift && !gift.rejection && (
+        <Card to="/birthday" label="領取生日禮" testId="birthday-card">
+          <Stack gap={4}>
+            <Heading level={2}>領取生日禮</Heading>
+            <Muted>生日快樂！送你 {gift.points} 點，{gift.expiresOn}（含當日）前可以領取。</Muted>
+          </Stack>
+        </Card>
+      )}
       <section aria-labelledby="my-tickets-title">
         <Stack>
           <Heading level={2} id="my-tickets-title">可以使用的票券</Heading>
