@@ -17,6 +17,7 @@ import {
   purchaseSubmissionSchema,
   aiSearchQuerySchema,
   interestsSchema,
+  readNotificationsSchema,
   redemptionRequestSchema,
   assistantQuestionSchema,
   nearbySchema,
@@ -62,6 +63,7 @@ import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-in
 import { ruleBasedCampaignDraft, type CampaignDraftProvider } from "./ai/campaign-draft";
 import { generateCampaignDraft } from "./campaign-draft";
 import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-summary";
+import { memberNotifications, readNotifications } from "./notifications";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
 import { summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
 import { memberAiSearch, memberNearby, memberSearch } from "./search";
@@ -312,6 +314,9 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   // 用 POST：會員的座標不放在網址上，才不會留在主機的連線紀錄
   app.post("/member/nearby", async (c) => c.json(memberNearby(db, member(c), await parse(c, nearbySchema))));
   // 兌換助理：AI 只能使用唯讀工具，兌換仍由會員從 /member/redemptions 確認
+  app.get("/member/notifications", (c) => c.json(memberNotifications(db, member(c))));
+  app.post("/member/notifications/read", async (c) =>
+    c.json(readNotifications(db, member(c), (await parse(c, readNotificationsSchema)).keys)));
   app.get("/member/assistant", (c) => c.json({ ai: { provider: assistant.name, simulated: assistant.simulated } }));
   app.post("/member/assistant", async (c) =>
     c.json(await askAssistant(db, member(c), assistant, await parse(c, assistantQuestionSchema))));

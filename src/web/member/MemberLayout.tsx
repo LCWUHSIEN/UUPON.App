@@ -1,6 +1,7 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { demoMembers } from "../../shared/members";
+import type { MemberNotifications } from "../../shared/notification";
 import { api } from "../api";
 import { currentMemberId, setCurrentMemberId } from "../memberIdentity";
 import { InlineField, MemberFrame, Select, TextLink, TopBar } from "../ui";
@@ -41,6 +42,17 @@ export function MemberLayout() {
   const { pathname } = useLocation();
   const [taskKind, setTaskKind] = useState<TaskKind | null>(null);
   const [memberId, setMemberId] = useState(currentMemberId);
+  // 換頁或回到這個分頁時重新讀取，未讀數字才會跟著更新
+  const loaded = useLoad(async () => ({ memberId, notices: await api<MemberNotifications>("/member/notifications") }), [memberId, pathname]);
+  const { reload } = loaded;
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") reload(); };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // 剛切換會員時，不要顯示或標示上一位會員的通知
+  const notices = loaded.data?.memberId === memberId ? loaded.data.notices : null;
   const switchMember = (id: string) => {
     setCurrentMemberId(id);
     setMemberId(id);
@@ -56,9 +68,10 @@ export function MemberLayout() {
         </InlineField>
         <TextLink to="/admin">前往點鑽管理端</TextLink>
       </TopBar>
-      <MemberFrame tabs={tabs.map((t) => ({ ...t, current: t.to === current }))}>
+      <MemberFrame tabs={tabs.map((t) => ({ ...t, current: t.to === current }))}
+        notifications={{ to: "/notifications", unread: notices?.unread ?? 0, current: pathname === "/notifications" }}>
         {/* 切換會員後重新載入頁面內容 */}
-        <Fragment key={memberId}><Outlet context={{ setTaskKind } satisfies MemberOutletContext} /></Fragment>
+        <Fragment key={memberId}><Outlet context={{ setTaskKind, notices, noticesError: loaded.error, reloadNotices: reload } satisfies MemberOutletContext} /></Fragment>
       </MemberFrame>
     </>
   );

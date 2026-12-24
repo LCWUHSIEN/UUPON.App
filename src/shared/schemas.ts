@@ -191,6 +191,10 @@ export const interestsSchema = z.object({
   categoryIds: z.array(z.string().min(1)).max(10, "最多選 10 個興趣"),
 });
 
+export const readNotificationsSchema = z.strictObject({
+  keys: z.array(z.string().min(1).max(200)).max(100),
+});
+
 /** AI 輸出的問卷摘要；不符合這個格式就視為 AI 失敗。引用的回覆另由 acceptSummary 檢查 */
 export const surveySummarySchema = z.strictObject({
   points: z.array(z.strictObject({

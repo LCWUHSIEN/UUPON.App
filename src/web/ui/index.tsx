@@ -745,14 +745,19 @@ const tabIcons = {
   me: "M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9M4 21c0-4 3.5-6 8-6s8 2 8 6",
 } as const;
 
+const bellIcon = "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4";
+
 /**
  * 會員端外框。1024px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
  * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
  */
-export function MemberFrame({ children, tabs }: {
+export function MemberFrame({ children, tabs, notifications }: {
   children: ReactNode;
   tabs: { to: string; text: string; icon: keyof typeof tabIcons; current: boolean }[];
+  /** 內容右上方的通知入口；unread 是未讀則數 */
+  notifications: { to: string; unread: number; current: boolean };
 }) {
+  const { to, unread, current } = notifications;
   return (
     <>
       <nav className="ui-tabbar" aria-label="會員端導覽">
@@ -763,7 +768,13 @@ export function MemberFrame({ children, tabs }: {
           </Link>
         ))}
       </nav>
-      <main className="ui-member">{children}</main>
+      <main className="ui-member">
+        <Link className="ui-bell" to={to} aria-current={current ? "page" : undefined} aria-label={unread ? `通知，${unread} 則未讀` : "通知"}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={bellIcon} /></svg>
+          {unread > 0 && <span aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}
+        </Link>
+        {children}
+      </main>
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
+import type { MemberNotifications } from "../../shared/notification";
 import { getTaskTemplate } from "../../shared/templates";
 
 /** 問卷列在 U 問卷，其他任務列在活動。依任務模板有沒有問卷判斷，不比對模板編號（AGENTS.md R4）。 */
@@ -19,6 +20,10 @@ export const taskKindOf = (templateId: string | null): TaskKind => kindOf(Boolea
 /** 任務頁的網址不分種類（/tasks/:id），載入後才知道該標示哪個分頁，由任務頁告訴外框。 */
 export interface MemberOutletContext {
   setTaskKind: (kind: TaskKind | null) => void;
+  /** 目前會員的通知，由外框讀取；讀取中是 null */
+  notices: MemberNotifications | null;
+  noticesError: string | null;
+  reloadNotices: () => void;
 }
 
 export function useTaskTab(kind: TaskKind | null) {

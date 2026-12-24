@@ -15,6 +15,7 @@ import { CompletedTasks } from "./member/CompletedTasks";
 import { RedemptionStoresPage, TaskStoresPage } from "./member/StoreListPage";
 import { TaskList } from "./member/TaskList";
 import { TaskDetail } from "./member/TaskDetail";
+import { NotificationsPage } from "./member/NotificationsPage";
 import { TicketDetail, TicketsPage } from "./member/TicketsPage";
 import { SearchPage } from "./member/SearchPage";
 import { Loading } from "./ui";
@@ -38,6 +39,7 @@ export function App() {
         <Route path="rewards/:id/stores" element={<RedemptionStoresPage />} />
         <Route path="rewards/:id" element={<RedemptionConfirm />} />
         <Route path="search" element={<SearchPage />} />
+        <Route path="notifications" element={<NotificationsPage />} />
         <Route path="tickets" element={<TicketsPage />} />
         <Route path="tickets/:id" element={<TicketDetail />} />
         <Route path="gifts/:token" element={<GiftPage />} />

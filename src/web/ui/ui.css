@@ -172,6 +172,14 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bo
   .ui-member { max-width: 640px; }
   .ui-member:has(.ui-grid) { max-width: 720px; }
 }
+/* 通知入口：靠右，數字疊在鈴鐺右上角 */
+.ui-bell { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: calc(-1 * var(--spacing-2)) 0 0 auto;
+  border-radius: var(--radius-full); color: var(--color-text-primary); }
+.ui-bell svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.ui-bell span { position: absolute; top: 2px; right: 0; min-width: 20px; padding-inline: 5px; border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent);
+  font-size: 0.75rem; font-weight: 600; line-height: 20px; text-align: center; }
+.ui-bell[aria-current="page"] { background: var(--color-accent-muted); }
+.ui-bell:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: -2px; }
 .ui-wide { max-width: 1200px; margin: 0 auto; padding: var(--spacing-4); }
 /* 會員端最上方的展示列。淡金底上的字用深色 */
 .ui-topbar { display: flex; flex-wrap: wrap; gap: var(--spacing-3); align-items: center; justify-content: space-between;

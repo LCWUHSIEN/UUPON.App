@@ -22,6 +22,7 @@ export const DEMO_DISPLAY_TIME = "2026-12-20T10:00";
 export function seedDemo(db: Db): void {
   db.transaction(() => {
     for (const table of [
+      "notification_reads",
       "ticket_gifts",
       "ticket_uses",
       "ticket_stores",

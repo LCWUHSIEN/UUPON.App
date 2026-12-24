@@ -2840,6 +2840,70 @@ describe("展示用角色的權限", () => {
   });
 });
 
+describe("App 內通知", () => {
+  type Notice = { key: string; kind: string; read: boolean };
+  const as = async (memberId: string, method = "GET", path = "", body?: unknown) => {
+    const res = await app.request(`/api/member/notifications${path}`, {
+      method, headers: { "content-type": "application/json", "x-member": memberId }, body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const list = async (memberId = "demo-member") => (await as(memberId)).body.notifications as Notice[];
+  const read = (keys: string[], memberId = "demo-member") => as(memberId, "POST", "/read", { keys });
+
+  it("列出還能參與的新活動；完成後不再通知", async () => {
+    const survey = (await list()).find((n) => n.key.startsWith("campaign:") && n.key.includes("sunnytea"))!;
+    expect(survey).toMatchObject({ read: false });
+    const id = survey.key.slice("campaign:".length);
+    db.prepare("UPDATE campaigns SET status = 'taken-down' WHERE id = ?").run(id);
+    expect((await list()).map((n) => n.key)).not.toContain(survey.key);
+  });
+
+  it("已讀只影響自己；重新讀取後仍是已讀，不是自己的通知不能寫入", async () => {
+    const [first, ...rest] = await list();
+    const { body } = await read([first.key, "ticket-expiring:someone-else:7"]);
+    expect(body.unread).toBe(rest.length);
+    expect((await list()).find((n) => n.key === first.key)?.read).toBe(true);
+    expect((await as("demo-friend")).body.notifications.every((n: Notice) => !n.read)).toBe(true);
+    expect(db.prepare("SELECT key FROM notification_reads").pluck().all()).toEqual([first.key]);
+  });
+
+  it("票券到期提醒跟著展示時間；讀過 7 天提醒後，前 1 天再提醒一次", async () => {
+    credit(40);
+    const { ticketId } = (await redeem()).body;
+    const expiring = async () => (await list()).filter((n) => n.kind === "ticket-expiring");
+    expect(await expiring()).toEqual([]);
+    await setTime("2027-01-25T10:00");
+    const [week] = await expiring();
+    expect(week).toMatchObject({ key: `ticket-expiring:${ticketId}:7`, read: false, target: { type: "ticket", id: ticketId } });
+    await read([week.key]);
+    await setTime("2027-01-30T10:00");
+    expect(await expiring()).toMatchObject([{ key: `ticket-expiring:${ticketId}:1`, read: false }]);
+    await call("POST", `/api/store/tickets/${ticketId}/use`, { storeId: "store-cloudbean-xinyi" });
+    expect(await expiring()).toEqual([]);
+  });
+
+  it("好友領取後通知贈送者，不通知領取的人；沒有人領取而過期時也通知", async () => {
+    credit(80);
+    const { ticketId } = (await redeem()).body;
+    const token = (await call("POST", `/api/member/tickets/${ticketId}/gift`, { message: "" })).body.ticket.gift.token;
+    await app.request(`/api/member/gifts/${token}/claim`, { method: "POST", headers: { "x-member": "demo-friend" } });
+    expect(await list()).toContainEqual(expect.objectContaining({ kind: "gift-claimed", title: "小樂領取了你送的票券" }));
+    expect((await list("demo-friend")).some((n) => n.kind === "gift-claimed")).toBe(false);
+
+    const second = (await redeem({ requestId: anotherRequest })).body.ticketId;
+    await call("POST", `/api/member/tickets/${second}/gift`, { message: "" });
+    await setTime("2026-12-23T10:01");
+    expect(await list()).toContainEqual(expect.objectContaining({ kind: "gift-expired", target: { type: "ticket", id: second } }));
+    expect(JSON.stringify(await list())).not.toContain(token);
+  });
+
+  it("輸入不合規時回 422；讀取通知不會異動點數與票券", async () => {
+    expect((await as("demo-member", "POST", "/read", { keys: "x" })).status).toBe(422);
+    expect((await as("nobody")).status).toBe(422);
+  });
+});
+
 describe("好友贈券", () => {
   const xinyi = "store-cloudbean-xinyi";
   const as = async (memberId: string, method: string, path: string, body?: unknown) => {

@@ -1,0 +1,64 @@
+import { execFileSync } from "node:child_process";
+import { expect, test } from "@playwright/test";
+import { evidence } from "./evidence";
+
+function resetDemoDatabase() {
+  execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
+    env: { ...process.env, UUPON_DB: "data/e2e.db" },
+  });
+}
+test.beforeEach(resetDemoDatabase);
+
+const latte = { itemId: "redemption-cloudbean-latte", expectedPoints: 40, requestId: "00000000-0000-4000-8000-0000000000aa" };
+const friend = { "x-member": "demo-friend" };
+
+test("鈴鐺顯示未讀則數；打開通知後歸零，點通知前往對應內容", async ({ page, request }) => {
+  const redeemed = await request.post("/api/member/redemptions", { headers: friend, data: latte });
+  expect(redeemed.ok()).toBe(true);
+  const { ticketId } = await redeemed.json();
+  // 票券期限前 6 天
+  await request.put("/api/settings/display-time", { data: { displayTime: "2027-01-25T10:00" } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/me");
+  await page.getByLabel("示範會員").selectOption({ label: "小樂" });
+  const bell = page.getByRole("link", { name: /^通知/ });
+  await expect(bell).toHaveAccessibleName(/通知，\d+ 則未讀/);
+  await page.screenshot({ path: evidence("notifications/1-unread.png") });
+
+  await bell.click();
+  await expect(page.getByRole("heading", { level: 1, name: "通知" })).toBeVisible();
+  const notice = page.getByTestId(`notice-ticket-expiring:${ticketId}:7`);
+  await expect(notice).toContainText("還有 6 天");
+  await expect(notice.getByText("新", { exact: true })).toBeVisible();
+  await expect(bell).toHaveAccessibleName("通知");
+  await page.screenshot({ path: evidence("notifications/2-list.png"), fullPage: true });
+
+  await notice.getByRole("link").click();
+  await expect(page).toHaveURL(`/tickets/${ticketId}`);
+  // 重新整理後仍是已讀
+  await page.reload();
+  await expect(bell).toHaveAccessibleName("通知");
+  // 每位會員的已讀分開
+  await page.goto("/notifications");
+  await expect(notice.getByText("新", { exact: true })).toHaveCount(0);
+});
+
+test("新活動與推薦活動會通知；設定興趣後，符合的排在前面", async ({ page, request }) => {
+  const { categories } = await (await request.get("/api/member/interests")).json();
+  await request.put("/api/member/interests", { data: { categoryIds: [categories.find((c: { name: string }) => c.name === "餐飲").id] } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/notifications");
+  const first = page.getByTestId(/^notice-campaign:/).first();
+  await expect(first).toContainText("推薦活動");
+  await expect(first).toContainText("好食堂");
+  await page.screenshot({ path: evidence("notifications/3-campaigns.png"), fullPage: true });
+});
+
+test("各寬度的通知頁都沒有左右捲動", async ({ page }) => {
+  await page.goto("/notifications");
+  await expect(page.getByRole("heading", { level: 1, name: "通知" })).toBeVisible();
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width}`).toBeLessThanOrEqual(0);
+  }
+});
