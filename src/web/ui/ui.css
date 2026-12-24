@@ -169,14 +169,14 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-table--cards { display: block; width: 100%; }
 .ui-table--cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ui-table--cards tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: var(--spacing-3); }
-.ui-table--cards tbody tr { display: block; padding: var(--spacing-3) var(--spacing-4); background: var(--color-background-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); }
-.ui-table--cards tbody td { position: relative; display: block; min-width: 0; padding: var(--spacing-1) 0 var(--spacing-1) 7.5rem; border: 0; overflow-wrap: anywhere; white-space: normal; }
-.ui-table--cards tbody td::before { content: var(--ui-col); content: var(--ui-col) / ""; position: absolute; inset-inline-start: 0; width: 7rem; color: var(--color-text-secondary); font-size: var(--font-size-sm); font-weight: 400; }
+.ui-table--cards tbody tr { display: block; padding: var(--spacing-3); background: var(--color-background-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); }
+.ui-table--cards tbody td { display: flow-root; min-width: 0; padding: var(--spacing-1) 0 var(--spacing-1) 6.25rem; border: 0; overflow-wrap: anywhere; white-space: normal; }
+.ui-table--cards tbody td::before { content: var(--ui-col); content: var(--ui-col) / ""; float: inline-start; width: 5.75rem; margin-inline-start: -6.25rem; color: var(--color-text-secondary); font-size: var(--font-size-sm); font-weight: 400; }
 .ui-table--cards tbody td:first-child { font-weight: 600; }
-.ui-table--cards.ui-table--pin-last tbody td:last-child { position: relative; background: none; }
+.ui-table--cards.ui-table--pin-last tbody td:last-child { position: static; background: none; }
 /* 問卷的欄位名稱是整句題目，寫在回答上方 */
 .ui-table--cards.ui-table--numbered tbody td { padding-inline-start: 0; }
-.ui-table--cards.ui-table--numbered tbody td::before { position: static; display: block; width: auto; }
+.ui-table--cards.ui-table--numbered tbody td::before { float: none; display: block; width: auto; margin: 0; }
 
 /* 上下相鄰的勾選框要留間隔 */
 .ui-checkbox { padding-block: var(--spacing-1); }

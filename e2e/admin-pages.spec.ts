@@ -33,7 +33,7 @@ test("活動列表：標題在左、操作在右，列出任務性質，日期�
   const date = row.getByText(/^\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}$/);
   // 儲存格上下留白約 9px：一行約 33px，折成兩行會超過 50px
   expect((await x(date)).height).toBeLessThan(40);
-  // 表格自己左右捲動，整頁不會
+  // 手機上改成卡片，不必左右捲動
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 
