@@ -7,10 +7,11 @@ import { neutralTheme } from "@astryxdesign/theme-neutral/built";
  */
 const same = (color: string): [string, string] => [color, color];
 
-// 配色取自 UUPON 商標（ADR 0012）。會員端用紅與金，管理端只用金。
+// 配色取自 UUPON 商標。會員端用綠（ADR 0022），管理端只用金（ADR 0012）。
+// 兩端共用的 token 是管理端的值；會員端不同的部分放在 --uupon-member-*，由 ui.css 換上。
 const ink = "#1f1d1a"; // 主要文字；在金色上的對比 8.5:1
-const red = "#c62822"; // 會員端主色與點數數字：商標紅略為加深，配白字 5.6:1
-const gold = "#ebad3a"; // 商標金：管理端主色、精選卡片的框。只當底色或裝飾，不當文字顏色
+const green = "#3a7726"; // 會員端主色與點數數字：商標綠加深，配白字 5.5:1，在頁面底色上 5.1:1
+const gold = "#ebad3a"; // 商標金：管理端主色。只當底色或裝飾，不當文字顏色
 
 export const uuponTheme = defineTheme({
   name: "uupon",
@@ -21,9 +22,9 @@ export const uuponTheme = defineTheme({
     heading: { family: "system-ui", fallbacks: "-apple-system, 'Noto Sans TC', 'PingFang TC', sans-serif" },
   },
   tokens: {
-    "--color-accent": same(red),
+    "--color-accent": same(green),
     "--color-on-accent": same("#ffffff"),
-    "--color-accent-muted": same("#fbe1df"),
+    "--color-accent-muted": same("#e0f1d8"),
     "--color-icon-accent": same(ink),
     "--color-text-accent": same(ink),
     "--color-text-primary": same(ink),
@@ -45,15 +46,23 @@ export const uuponTheme = defineTheme({
     "--size-element-lg": "48px",
   },
   localTokens: {
-    // 點數與價格數字。只放在白底或頁面底色上；淡金底上改用深色字
-    "--uupon-color-points": same(red),
-    "--uupon-color-header": same("#fbeecb"),
+    // 點數與價格數字
+    "--uupon-color-points": same(green),
+    // 會員端最上方的展示列：不屬於 App 畫面，用中性灰
+    "--uupon-color-header": same("#ececec"),
     "--uupon-color-gold": same(gold),
     "--uupon-color-gold-muted": same("#fdf0cf"),
-    // 點數餘額的淡金漸層與邊線
-    "--uupon-color-balance-start": same("#fbeecb"),
-    "--uupon-color-balance-end": same("#f5e29d"),
-    "--uupon-color-balance-border": same("#eccf7c"),
+    // 會員端：極淡綠的頁面底、白色卡片、深綠字
+    "--uupon-member-background": same("#f6f8f3"),
+    "--uupon-member-text": same("#17301f"),
+    "--uupon-member-text-secondary": same("#54645a"),
+    "--uupon-member-border": same("#e0e8dc"),
+    "--uupon-member-border-control": same("#738578"),
+    // 任務性質標籤：品牌問卷用淡綠，指定消費用淡桃紅
+    "--uupon-member-survey": same("#e0f1d8"),
+    "--uupon-member-survey-text": same("#2f641e"),
+    "--uupon-member-purchase": same("#fbe3ee"),
+    "--uupon-member-purchase-text": same("#8d1d57"),
     // 商標的五個顏色，只用在管理端上緣的色條
     "--uupon-brand-red": same("#d22d27"),
     "--uupon-brand-blue": same("#469ce3"),

@@ -35,7 +35,7 @@ export function BirthdayPage() {
     <Stack gap={16}>
       <Heading level={1}>生日禮</Heading>
       {(claimed || !gift.rejection) && (
-        <Card balance>
+        <Card>
           <Stack>
             <Heading level={2}>生日快樂！</Heading>
             <Text>送你 <Points size="lg">{gift.points} 點</Points></Text>

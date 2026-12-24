@@ -22,7 +22,7 @@ export function MemberHome() {
   return (
     <Stack gap={16}>
       <Heading level={1}><Logo /></Heading>
-      {!home.error && <PointsBalance balance={home.data?.balance} />}
+      {!home.error && <PointsBalance balance={home.data?.balance} mascot />}
       <Chips
         label="品牌類別"
         value={category}

@@ -54,6 +54,7 @@ import "./theme/uupon.css";
 import "./ui.css";
 import { uuponTheme } from "./theme/uupon";
 import logoUrl from "./brand/uupon-logo.png";
+import mascotUrl from "./brand/mascot.webp";
 import pointsIconUrl from "./brand/points-icon.png";
 
 /* 介面元件。頁面只使用這裡的元件；只有這個資料夾可以引用 @astryxdesign/*（ADR 0009）。 */
@@ -120,7 +121,7 @@ export function Logo() {
   return <img src={logoUrl} alt="UUPON" width={380} height={111} className="ui-logo" />;
 }
 
-/** 點數數字，全站同一種寫法，前面是點數圖示。紅字只放在白底或頁面底色上。 */
+/** 點數數字，全站同一種寫法，前面是點數圖示。 */
 export function Points({ children, size = "md" }: { children: ReactNode; size?: "md" | "lg" }) {
   return <AstryxText size={size === "lg" ? "3xl" : "xl"} weight="bold" hasTabularNumbers className="ui-points"><img src={pointsIconUrl} alt="" className="ui-points-icon" />{children}</AstryxText>;
 }
@@ -199,7 +200,7 @@ export function Loading() {
 
 /** 空清單：說明沒有內容，並給下一步 */
 export function Empty({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
-  return <EmptyState title={title} description={description} actions={action} isCompact />;
+  return <div className="ui-empty"><EmptyState title={title} description={description} actions={action} isCompact /></div>;
 }
 
 export function Muted({ children }: { children: ReactNode }) {
@@ -207,17 +208,33 @@ export function Muted({ children }: { children: ReactNode }) {
 }
 
 /** 卡片。有 to 時整張可點，label 是卡片標題，也是報讀器唸出的連結名稱；卡片裡的其他連結仍可單獨點。 */
-export function Card({ children, featured, balance, subdued, testId, ...link }: {
+export function Card({ children, featured, subdued, testId, ...link }: {
   children: ReactNode;
   featured?: boolean;
-  /** 點數餘額：淡金底，點數改用深色字 */
-  balance?: boolean;
   /** 弱化，用在已經結束、只供查閱的內容 */
   subdued?: boolean;
   testId?: string;
 } & ({ to: string; label: string } | { to?: undefined; label?: undefined })) {
-  const props = { className: featured ? "ui-card--featured" : balance ? "ui-card--balance" : undefined, "data-testid": testId, padding: 4, variant: subdued ? "muted" : "default", children } as const;
+  const props = { className: featured ? "ui-card--featured" : undefined, "data-testid": testId, padding: 4, variant: subdued ? "muted" : "default", children } as const;
   return link.to === undefined ? <AstryxCard {...props} /> : <ClickableCard href={link.to} label={link.label} {...props} />;
+}
+
+/** 點數餘額卡：左邊是餘額，右邊是點數紀錄入口（在點數紀錄頁時省略）。還沒載入時先顯示「…」，版面不跳動。 */
+export function BalanceCard({ balance, recordsTo, mascot }: { balance: number | undefined; recordsTo?: string; mascot?: boolean }) {
+  return (
+    <div className="ui-balance">
+      {mascot && <img src={mascotUrl} alt="" className="ui-balance-mascot" />}
+      <div className="ui-balance-card" data-testid="points-balance">
+        <p className="ui-balance-main">
+          點數餘額{" "}
+          <span className="ui-balance-value ui-points"><img src={pointsIconUrl} alt="" className="ui-points-icon" />{balance ?? "…"}<span className="ui-balance-unit"> 點</span></span>
+        </p>
+        {recordsTo && (
+          <Link to={recordsTo} className="ui-balance-records">點數紀錄<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></Link>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /**
