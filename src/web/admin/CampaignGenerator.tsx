@@ -20,6 +20,8 @@ import {
   Text,
   TextArea,
 } from "../ui";
+import { AiFailureDialog, isAiFailure } from "../AiFailureDialog";
+import { can } from "../../shared/roles";
 import { useLoad } from "../useLoad";
 import { useOperator } from "./operator";
 
@@ -35,6 +37,7 @@ interface GenerateResult {
 export function CampaignGenerator() {
   const navigate = useNavigate();
   const op = useOperator();
+  const mayPublish = can(op.role, "campaign-review");
   const refs = useLoad(async () => {
     const [brands, audiences, templates, options] = await Promise.all([
       api<{ items: Brand[] }>("/admin/brands"),
@@ -49,7 +52,7 @@ export function CampaignGenerator() {
     autoPublish: false,
   });
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<{ text: string; items: string[]; aiFailed: boolean } | null>(null);
+  const [error, setError] = useState<{ text: string; items: string[]; cause: unknown } | null>(null);
   const set = (patch: Partial<typeof form>) => {
     setForm((f) => ({ ...f, ...patch }));
     setError(null);
@@ -61,17 +64,17 @@ export function CampaignGenerator() {
     try {
       const result = await api<GenerateResult>("/admin/campaign-draft", {
         method: "POST",
+        operator: op,
         body: {
           actor: op.name, brandId: form.brandId, audienceId: form.audienceId || null, goal: form.goal,
           startDate: form.startDate, endDate: form.endDate, budget: form.budget === "" ? null : Number(form.budget),
           templateId: form.templateId, constraints: form.constraints,
-          autoPublish: form.autoPublish,
+          autoPublish: mayPublish && form.autoPublish,
         },
       });
       navigate(`/admin/campaigns/${result.campaign.id}`);
     } catch (e) {
-      const aiFailed = e instanceof ApiError && e.violations.some((v) => v.code === "ai-unavailable");
-      setError({ text: e instanceof Error ? e.message : String(e), items: e instanceof ApiError && !aiFailed ? e.violations.map((v) => v.message) : [], aiFailed });
+      setError({ text: e instanceof Error ? e.message : String(e), items: !isAiFailure(e) && e instanceof ApiError ? (e as ApiError).violations.map((v) => v.message) : [], cause: e });
     } finally {
       setPending(false);
     }
@@ -133,24 +136,29 @@ export function CampaignGenerator() {
       <Card>
         <Stack>
           <Heading level={2}>產生後怎麼處理</Heading>
-          <Text>AI 產生的活動會進入待審核，由你核准並發布或退回。也可以選擇自動發布：</Text>
-          <Checkbox
-            label="通過審核規則後由系統自動核准並發布（不經人工核准，活動紀錄會標明系統自動發布）"
-            checked={form.autoPublish}
-            onChange={(autoPublish) => set({ autoPublish })}
-          />
-          <BulletList items={[
-            "必須通過和人工審核相同的規則，例如獎勵 × 名額不能超過預算。",
-            "未通過時不會發布，停在待審核，並列出要修正的地方。",
-            "只影響這一次產生的活動；發布後隨時可以下架。",
-          ]} />
+          {mayPublish ? (
+            <>
+              <Text>AI 產生的活動會進入待審核，由你核准並發布或退回。也可以選擇自動發布：</Text>
+              <Checkbox
+                label="通過審核規則後由系統自動核准並發布（不經人工核准，活動紀錄會標明系統自動發布）"
+                checked={form.autoPublish}
+                onChange={(autoPublish) => set({ autoPublish })}
+              />
+              <BulletList items={[
+                "必須通過和人工審核相同的規則，例如獎勵 × 名額不能超過預算。",
+                "未通過時不會發布，停在待審核，並列出要修正的地方。",
+                "只影響這一次產生的活動；發布後隨時可以下架。",
+              ]} />
+            </>
+          ) : <Text>AI 產生的活動會進入待審核，由審核者或管理者核准並發布，或退回修改。</Text>}
         </Stack>
       </Card>
       {/* 失敗說明放在按鈕旁邊：操作列固定在畫面底部，不用捲動就看得到 */}
+      <AiFailureDialog error={error?.cause} />
       <SaveBar>
         {error && <Alert tone="danger" items={error.items}>{error.text}</Alert>}
         <Button variant="primary" disabled={pending} onClick={() => void submit()}>
-          {pending ? "產生中…" : error?.aiFailed ? "重試" : "產生草稿"}
+          {pending ? "產生中…" : isAiFailure(error?.cause) ? "重試" : "產生草稿"}
         </Button>
         <ButtonLink to="/admin/campaigns/new">手動建立活動</ButtonLink>
       </SaveBar>

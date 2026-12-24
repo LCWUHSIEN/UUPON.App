@@ -7,8 +7,11 @@ const migrationFiles = readdirSync(new URL("./migrations", import.meta.url)).fil
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { assistantExamples } from "../shared/assistant";
+import { askAssistant } from "./assistant";
+import type { RedemptionAssistantProvider } from "./ai/redemption-assistant";
 import { createApp } from "./app";
-import { geminiJsonModel, geminiProviders, isQuotaExceeded, jsonSchemaFor, type JsonModel } from "./ai/gemini";
+import { geminiJsonModel, geminiFailureReason, geminiProviders, jsonSchemaFor, type JsonModel } from "./ai/gemini";
 import { aiProvidersFromEnv, comparisonDelayMs } from "./ai/select";
 import { searchIntentSchema, surveySummarySchema } from "../shared/schemas";
 import { migrateDatabase, openDatabase, type Db } from "./db";
@@ -27,6 +30,15 @@ async function call(method: string, path: string, body?: unknown) {
   });
   return { status: res.status, body: await res.json() };
 }
+
+/** 每次都失敗的 AI，用來測試退路 */
+const brokenAi = () => {
+  const fail = async (): Promise<never> => { throw new Error("AI 壞了"); };
+  const info = { name: "broken", simulated: true };
+  return createApp(db, undefined, {
+    searchIntent: { ...info, parse: fail }, surveySummary: { ...info, summarize: fail }, campaignDraft: { ...info, generate: fail },
+  });
+};
 
 const validDraft = {
   name: "冬季新品問卷",
@@ -175,7 +187,8 @@ describe("點鑽人員修改待審核的活動", () => {
     });
     expect(res.status).toBe(200);
     expect(res.body.campaign).toMatchObject({ status: "pending", placement: "task-center-top" });
-    expect(res.body.log.at(-1)).toMatchObject({ actor: "阿明", action: "edit", detail: "修改：活動文案、版位" });
+    expect(res.body.log.at(-1)).toMatchObject({ actor: "阿明", action: "edit", 
+      detail: "修改：活動文案（「完成問卷送 50 點」→「完成問卷立即送 50 點」）、版位（「首頁精選」→「列表置頂」）" });
   });
 
   it("已發布的活動不能修改", async () => {
@@ -865,7 +878,7 @@ describe("商城、兌換與票券", () => {
     seedDemo(db);
     expect((await ticketList()).body.tickets).toEqual([]);
     expect((await adminRedemptions()).body.redemptions).toEqual([]);
-    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(5);
+    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(12);
     expect((await call("GET", "/api/member/points")).body.balance).toBe(0);
   });
 });
@@ -1121,14 +1134,13 @@ describe("折抵搜尋（AI 搜尋，模擬 AI：規則對照）", () => {
     expect((await ask("   ")).status).toBe(422);
   });
 
-  it("管理端開啟「模擬 AI 失敗」時，AI 搜尋回 503，關鍵字搜尋仍可使用", async () => {
-    expect((await call("PUT", "/api/settings/ai-failure", { enabled: true })).status).toBe(200);
-    expect((await call("GET", "/api/settings")).body.aiFailure).toBe(true);
+  it("AI 失敗時，AI 搜尋回 503，關鍵字搜尋仍可使用", async () => {
+    app = brokenAi();
     const res = await ask(fullQuestion);
     expect(res.status).toBe(503);
     expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
     expect((await call("GET", "/api/member/search?q=拿鐵&location=xinyi&radius=3")).status).toBe(200);
-    await call("PUT", "/api/settings/ai-failure", { enabled: false });
+    app = createApp(db);
     expect((await ask(fullQuestion)).status).toBe(200);
   });
 
@@ -1351,7 +1363,12 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
       expect(oldDb.prepare("SELECT name FROM sqlite_schema WHERE name = 'pos_transactions'").get()).toBeUndefined();
 
       migrateDatabase(oldDb);
-      expect(snapshot()).toEqual(original);
+      // 既有內容原樣保留；011 新增第二位示範會員，並補上票券的持有人與編號；013 新增生日月份
+      const [members, ...others] = original;
+      const upgraded = [[...members, { id: "demo-friend" }].map((m) => ({ ...(m as object), birth_month: null })), ...others.map((rows, index) =>
+        preservedTables[index + 1] === "tickets"
+          ? (rows as object[]).map((row) => ({ ...row, holder_id: "demo-member", code: "legacy-ticket" })) : rows)];
+      expect(snapshot()).toEqual(upgraded);
       const applied = () => oldDb.prepare("SELECT * FROM schema_migrations ORDER BY name").all();
       expect(oldDb.prepare("SELECT name FROM schema_migrations ORDER BY name").pluck().all())
         .toEqual(migrationFiles);
@@ -1361,7 +1378,7 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
       const firstStart = applied();
       migrateDatabase(oldDb);
       expect(applied()).toEqual(firstStart);
-      expect(snapshot()).toEqual(original);
+      expect(snapshot()).toEqual(upgraded);
       expect(oldDb.pragma("foreign_key_check")).toEqual([]);
       expect(await (await before.request("/api/member/points")).json()).toMatchObject({ balance: 10 });
       expect(await (await before.request("/api/member/tickets")).json())
@@ -1383,7 +1400,7 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
     seedDemo(db);
     expect(db.pragma("foreign_key_check")).toEqual([]);
     expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(10);
-    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(5);
+    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(12);
     expect((await ticketList()).body.tickets).toEqual([]);
     expect((await points()).body).toEqual({ balance: 0, transactions: [] });
     expect((await call("GET", `/api/admin/campaigns/${purchase}/task-records`)).body).toEqual({ verifications: [], grants: [] });
@@ -1564,8 +1581,8 @@ describe("任務推薦（#8）", () => {
     expect(await order()).not.toContain(coffeeSurvey);
   });
 
-  it("推薦不靠 AI：開啟「模擬 AI 失敗」時照常提供", async () => {
-    await call("PUT", "/api/settings/ai-failure", { enabled: true });
+  it("推薦不靠 AI：AI 失敗時照常提供", async () => {
+    app = brokenAi();
     expect((await recommend()).status).toBe(200);
   });
 });
@@ -1650,8 +1667,8 @@ describe("問卷摘要與原文回查（#9）", () => {
     expect(res.body.points.map((p: { title: string }) => p.title).join("")).toContain("甜度");
   });
 
-  it("摘要失敗（模擬 AI 失敗開關）時回 503，原文仍可查看", async () => {
-    await call("PUT", "/api/settings/ai-failure", { enabled: true });
+  it("摘要失敗時回 503，原文仍可查看", async () => {
+    app = brokenAi();
     const res = await summary(autumn);
     expect(res.status).toBe(503);
     expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
@@ -1731,10 +1748,10 @@ describe("附近可兌換", () => {
     const res = await nearby({ location: "xinyi" });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ location: { id: "xinyi" }, radiusKm: 10, balance: 50 });
-    expect(ids(res)).toHaveLength(5);
-    expect(ids(res).slice(0, 2)).toEqual([latte, "redemption-sunnytea-milktea"]);
+    expect(ids(res)).toHaveLength(12);
+    expect(ids(res).slice(0, 2)).toEqual([latte, "redemption-haoshi-rice"]);
     expect(res.body.offers[0]).toMatchObject({ store: { name: "雲豆咖啡 信義店", openNow: true }, pointsShort: 0, ticketId: null, item: { pointCost: 40 } });
-    expect(res.body.offers[2].pointsShort).toBeGreaterThan(0);
+    expect(res.body.offers.at(-1).pointsShort).toBeGreaterThan(0);
   });
 
   it("可以用會員的位置計算距離；回應不帶座標，也不寫進資料庫", async () => {
@@ -1747,18 +1764,13 @@ describe("附近可兌換", () => {
   });
 
   it("位置或問句不合規時回 422", async () => {
-    for (const body of [{ location: "nowhere" }, { location: { lat: 200, lng: 0 } }, { location: { lat: 25 } }, { location: "xinyi", mode: "ai", text: " " }]) {
+    for (const body of [{ location: "nowhere" }, { location: { lat: 200, lng: 0 } }, { location: { lat: 25 } }, { location: "xinyi", text: "字".repeat(201) }]) {
       expect((await nearby(body)).status, JSON.stringify(body)).toBe(422);
     }
   });
 
-  it("AI 搜尋與關鍵字搜尋共用同一份清單規則；AI 失敗時回 503，關鍵字仍可用", async () => {
-    const ai = await nearby({ location: "xinyi", mode: "ai", text: "附近哪裡可以用點數折抵咖啡？" });
-    expect(ai.body.ai).toMatchObject({ simulated: true, understood: true });
-    expect(ids(ai).sort()).toEqual([beans, latte].sort());
-    await call("PUT", "/api/settings/ai-failure", { enabled: true });
-    expect((await nearby({ location: "xinyi", mode: "ai", text: "咖啡" })).status).toBe(503);
-    expect(ids(await nearby({ location: "xinyi", mode: "keyword", text: "拿鐵" }))).toEqual([latte]);
+  it("可以用關鍵字縮小清單", async () => {
+    expect(ids(await nearby({ location: "xinyi", text: "拿鐵" }))).toEqual([latte]);
   });
 
   it("兌換後改為可查看票券", async () => {
@@ -1766,6 +1778,305 @@ describe("附近可兌換", () => {
     const { ticketId } = (await redeem({ itemId: latte, expectedPoints: 40 })).body;
     const offer = (await nearby({ location: "xinyi" })).body.offers.find((o: { item: { id: string } }) => o.item.id === latte);
     expect(offer).toMatchObject({ ticketId, pointsShort: 0 });
+  });
+});
+
+describe("兌換助理", () => {
+  type Input = Parameters<RedemptionAssistantProvider["next"]>[0];
+  const rice = "redemption-haoshi-rice";
+  const bento = "redemption-haoshi-bento";
+  const calculate = (lines: { itemId: string; quantity: number }[], reservePoints = 0) =>
+    ({ action: "tools", toolCalls: [{ tool: "calculate", combos: [{ lines }], reservePoints }] });
+  const find = { action: "tools", toolCalls: [{ tool: "find-items" }] };
+
+  /** 依劇本演出的 AI；記下每一步收到的內容 */
+  function script(...steps: (unknown | ((input: Input) => unknown))[]) {
+    const seen: Input[] = [];
+    app = createApp(db, undefined, { assistant: { name: "script", simulated: true, next: async (input) => {
+      const step = steps[Math.min(seen.length, steps.length - 1)];
+      seen.push(input);
+      return typeof step === "function" ? step(input) : step;
+    } } });
+    return seen;
+  }
+  const ask = async (question: string, more: object = {}, memberId = "demo-friend") => {
+    const res = await app.request("/api/member/assistant", {
+      method: "POST", headers: { "content-type": "application/json", "x-member": memberId },
+      body: JSON.stringify({ location: "xinyi", question, ...more }),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const result = (input: Input, i = -1) => input.toolLog.at(i)!.result as any;
+
+  it("AI 自己決定步驟：查詢、計算組合後回答，工具結果會交回給 AI", async () => {
+    const seen = script(
+      { action: "tools", toolCalls: [{ tool: "member" }, { tool: "find-items", category: "餐飲", at: "2026-12-20T12:00" }] },
+      calculate([{ itemId: bento, quantity: 1 }, { itemId: rice, quantity: 2 }]),
+      { action: "answer", message: "你有 200 點，這樣換共 180 點，剩 20 點。", comboIds: ["combo-1"] },
+    );
+    const { status, body } = await ask("三個人吃午餐");
+    expect(status).toBe(200);
+    expect(seen).toHaveLength(3);
+    expect(result(seen[1], 0)).toMatchObject({ pointBalance: 200, tickets: [] });
+    const found = result(seen[1], 1).items.find((i: { itemId: string }) => i.itemId === bento);
+    expect(found).toMatchObject({ pointCost: 80, stores: [{ name: "好食堂 內湖店", openAtThatTime: true, hoursThatDay: "11:00–20:00" }] });
+    expect(body).toMatchObject({
+      kind: "answer", balance: 200, used: ["member", "find-items", "calculate"],
+      combos: [{ total: 180, balanceAfter: 20, sameStores: ["好食堂 內湖店"] }],
+    });
+    // 組合裡的品項自動附上可以兌換的卡片；卡片寫的是現在（10:00）的營業狀態
+    expect(body.offers.map((o: { item: { id: string } }) => o.item.id)).toEqual([bento, rice]);
+    expect(body.offers[0].store.openNow).toBe(false);
+  });
+
+  it("一開始就附上附近的品項、門市與營業時間，AI 不必先查就能回答", async () => {
+    const seen = script({ action: "answer", message: "拿鐵 40 點，距離 0.4 公里。", cards: [{ itemId: latte, storeId: "store-cloudbean-xinyi" }] });
+    expect((await ask("想喝咖啡")).body).toMatchObject({ kind: "answer", used: ["find-items"], offers: [{ item: { id: latte } }] });
+    expect(seen).toHaveLength(1);
+    const { nearby } = seen[0];
+    expect(nearby).toMatchObject({ radiusKm: 10, hasMore: false });
+    expect(nearby.items).toHaveLength(12);
+    expect(nearby.items.find((i) => i.itemId === latte)).toMatchObject({ pointCost: 40, storeIds: ["store-cloudbean-xinyi", "store-cloudbean-daan"] });
+    expect(nearby.stores.find((s) => s.storeId === "store-cloudbean-daan")).toMatchObject({ openNow: true, hours: "週一公休、週二三四五六日 09:00–18:00" });
+  });
+
+  it("可以先反問，不查任何資料", async () => {
+    script({ action: "ask", message: "想吃正餐還是點心？" });
+    expect((await ask("推薦一下")).body).toMatchObject({ kind: "ask", message: "想吃正餐還是點心？", offers: [], combos: [], used: [] });
+  });
+
+  it("追問時帶上前幾輪對話，品項名稱由伺服器重新查", async () => {
+    const seen = script({ action: "ask", message: "好的，要多近？" });
+    await ask("第二個換近一點的", { history: [{ question: "想喝咖啡", reply: "推薦兩項", itemIds: [latte, "gone", beans], combos: [] }] });
+    expect(seen[0].history[0]).toMatchObject({ question: "想喝咖啡", shownItems: [{ itemId: latte }, { itemId: beans, title: "雲豆咖啡季節單品豆" }] });
+  });
+
+  it("點數不夠的組合沒有代號，不能推薦；保留的點數也算進去", async () => {
+    const lines = [{ itemId: latte, quantity: 1 }, { itemId: beans, quantity: 1 }];
+    const seen = script(calculate([{ itemId: bento, quantity: 3 }]), calculate(lines, 120), { action: "answer", message: "還差 20 點。" });
+    expect((await ask("留 120 點")).status).toBe(200);
+    expect(result(seen[1]).combos[0]).toMatchObject({ comboId: null, total: 240, short: 40, balanceAfter: null, lines: [{ maxQuantity: 2 }] });
+    expect(result(seen[2]).combos[0]).toMatchObject({ comboId: null, total: 100, available: 80, short: 20 });
+  });
+
+  it("點數不夠時附上算好的替代組合，AI 不必再算就能推薦", async () => {
+    const seen = script(calculate([{ itemId: bento, quantity: 3 }]), (input: Input) => ({
+      action: "answer", message: "三個便當差 40 點，最多換 2 個。可以改換 1 個便當加 2 碗滷肉飯，共 180 點。",
+      comboIds: [result(input).combos[0].alternatives.find((a: { total: number }) => a.total === 180).comboId],
+    }));
+    const { body } = await ask("三個便當");
+    expect(seen).toHaveLength(2);
+    expect(body.combos).toMatchObject([{ total: 180, balanceAfter: 20, sameStores: ["好食堂 內湖店"] }]);
+    const { alternatives } = result(seen[1]).combos[0];
+    expect(alternatives.every((a: { total: number }) => a.total <= 200)).toBe(true);
+    expect(alternatives[0].sameStores).toMatchObject([{ name: "好食堂 內湖店", openAtThatTime: false, hoursThatDay: "11:00–20:00" }]);
+  });
+
+  it("計算時寫出會員要去的時間有沒有營業；不同門市也會註明", async () => {
+    const seen = script({ action: "tools", toolCalls: [{ tool: "calculate", at: "2026-12-21T15:00", combos: [
+      { lines: [{ itemId: latte, quantity: 1 }] }, { lines: [{ itemId: latte, quantity: 1 }, { itemId: bento, quantity: 1 }] },
+    ] }] }, { action: "answer", message: "好的。", comboIds: ["combo-1"] });
+    await ask("明天下午三點換拿鐵");
+    const { weekday, combos: [one, apart] } = result(seen[1]);
+    expect(weekday).toBe("一");
+    expect(one.sameStores).toContainEqual({ storeId: "store-cloudbean-daan", name: "雲豆咖啡 大安店", openAtThatTime: false, hoursThatDay: "公休" });
+    expect(apart).toMatchObject({ sameStores: [], storeNote: expect.stringContaining("不同門市"), lines: [{ stores: expect.arrayContaining([expect.objectContaining({ name: "雲豆咖啡 大安店", hoursThatDay: "公休" })]) }, {}] });
+  });
+
+  it("追問改變條件時，告訴 AI 上一輪的組合差幾點；沒寫出來就提醒一次", async () => {
+    const history = [{ question: "同一家店拿齊", reply: "拿鐵加單品豆", itemIds: [latte, beans], combos: [[{ itemId: latte, quantity: 1 }, { itemId: beans, quantity: 1 }]] }];
+    const other = [{ itemId: latte, quantity: 1 }, { itemId: "redemption-dailypick-notebook", quantity: 1 }];
+    const answer = { action: "answer", message: "改換拿鐵加筆記本，共 80 點。", comboIds: ["combo-1"] };
+    const seen = script(calculate(other, 120), answer, { ...answer, message: "原本的組合差 20 點，改換拿鐵加筆記本，共 80 點。" });
+    const { body } = await ask("那如果要留 120 點呢？", { history });
+    expect(result(seen[1]).previousCombos).toMatchObject([{ total: 100, available: 80, short: 20 }]);
+    expect(seen[2].problem).toContain("差 20 點");
+    expect(body).toMatchObject({ message: expect.stringContaining("差 20 點"), combos: [{ total: 80 }] });
+    // 原本的組合仍然足夠時不提
+    const enough = script(calculate(other, 50), answer);
+    await ask("那留 50 點呢？", { history });
+    expect(result(enough[1]).previousCombos).toBeUndefined();
+    expect(enough).toHaveLength(2);
+  });
+
+  it("編造點數、品項或組合時要求修正；修正後可以回答", async () => {
+    const seen = script(find,
+      { action: "answer", message: "拿鐵只要 10 點。" },
+      { action: "answer", message: "推薦壽司。", cards: [{ itemId: "sushi", storeId: "store-x" }] },
+      { action: "answer", message: "拿鐵 40 點，距離 0.4 公里。", cards: [{ itemId: latte, storeId: "store-cloudbean-xinyi" }] });
+    const { body } = await ask("想喝拿鐵");
+    expect(seen[2].problem).toContain("10 點");
+    expect(seen[3].problem).toContain("cards");
+    expect(body.offers).toHaveLength(1);
+  });
+
+  it("算出組合卻沒附上，或推薦的門市還沒開卻沒說時，提醒一次；AI 維持原樣也接受", async () => {
+    const card = { itemId: bento, storeId: "store-haoshi-neihu" };
+    const seen = script(calculate([{ itemId: bento, quantity: 1 }]), { action: "answer", message: "推薦便當。", cards: [card] });
+    expect((await ask("想吃便當")).body).toMatchObject({ message: "推薦便當。", combos: [] });
+    expect(seen).toHaveLength(3);
+    expect(seen[2].problem).toContain("comboIds 是空的");
+    expect(seen[2].problem).toContain("沒有寫出營業時間");
+    // 提醒之後一直沒有新的回答，就用原本合格的那一個
+    script({ action: "answer", message: "推薦便當。", cards: [card] }, find);
+    expect((await ask("想吃便當")).body.message).toBe("推薦便當。");
+  });
+
+  it("把提問拆成條件：下一步看得到，漏填的時間與保留點數由平台補上", async () => {
+    const request = { goal: "換咖啡和帶回家的東西", wants: ["咖啡", "帶回家的東西"], at: "2026-12-21T15:00", place: "大安區", reservePoints: 80, sameStore: true };
+    const lines = (other: string) => [{ itemId: latte, quantity: 1 }, { itemId: other, quantity: 1 }];
+    const seen = script({ ...calculate(lines("redemption-dailypick-tote")), request },
+      { action: "answer", message: "拿鐵加購物袋共 90 點。", comboIds: ["combo-1"] }, calculate(lines(beans)),
+      { action: "answer", message: "拿鐵加單品豆共 100 點，都在信義店。", comboIds: ["combo-2"] });
+    const { body } = await ask("明天下午三點我在大安區，想換咖啡和帶回家的東西，同一家店，至少留 80 點");
+    expect(seen[0].understood).toBeNull();
+    expect(seen[1].understood).toMatchObject({ reservePoints: 80, sameStore: true });
+    expect(seen[1].toolLog[0].call).toMatchObject({ at: "2026-12-21T15:00", reservePoints: 80 });
+    expect(result(seen[1])).toMatchObject({ weekday: "一", combos: [{ available: 120 }] });
+    expect(seen[2].problem).toContain("同一家店領齊");
+    expect(body.combos).toMatchObject([{ total: 100, sameStores: ["雲豆咖啡 信義店"] }]);
+  });
+
+  it("會員一次要好幾樣卻沒有算組合時，提醒一次", async () => {
+    const card = { itemId: latte, storeId: "store-cloudbean-xinyi" };
+    const seen = script({ action: "answer", message: "推薦拿鐵。", cards: [card], request: { goal: "換兩樣", wants: ["咖啡", "帶回家的東西"] } },
+      calculate([{ itemId: latte, quantity: 1 }, { itemId: beans, quantity: 1 }]), { action: "answer", message: "一共 100 點。", comboIds: ["combo-1"] });
+    expect((await ask("咖啡和帶回家的東西")).body.combos).toHaveLength(1);
+    expect(seen[1].problem).toContain("一次想要 2 樣東西（咖啡、帶回家的東西）");
+    // 說沒有一家店能領齊時，附上門市實際有的品項
+    const next = script({ action: "answer", message: "沒有一家店能領齊。", request: { goal: "同一家店", sameStore: true } });
+    await ask("改成同一家店");
+    expect(next[1].problem).toMatch(/雲豆咖啡 信義店（(?=[^）]*季節單品豆 60 點)(?=[^）]*燕麥拿鐵兌換券 40 點)/);
+  });
+
+  it("推薦的組合用到會員要保留的點數時，提醒一次", async () => {
+    const answer = { action: "answer", message: "便當 80 點。", comboIds: ["combo-1"] };
+    const seen = script(calculate([{ itemId: bento, quantity: 1 }]), { ...answer, request: { goal: "留 150 點", reservePoints: 150 } }, answer);
+    await ask("留 150 點");
+    expect(seen[2].problem).toContain("保留 150 點");
+  });
+
+  it("文字推薦了多個品項卻沒有附上卡片或組合時，提醒一次", async () => {
+    const seen = script({ action: "answer", message: "信義店可以換雲豆咖啡的季節單品豆與燕麥拿鐵。" });
+    expect((await ask("同一家店拿齊")).status).toBe(200);
+    expect(seen).toHaveLength(2);
+    expect(seen[1].problem).toContain("沒有東西可以按");
+    // 上一輪推薦的是組合，追問後只附了個別品項
+    const cards = [latte, beans].map((itemId) => ({ itemId, storeId: "store-cloudbean-xinyi" }));
+    const combos = [[{ itemId: latte, quantity: 1 }, { itemId: "redemption-dailypick-tote", quantity: 1 }]];
+    const next = script({ action: "answer", message: "可以都在信義店換。", cards }, calculate([{ itemId: latte, quantity: 1 }, { itemId: beans, quantity: 1 }]),
+      { action: "answer", message: "在信義店一次換好，共 100 點。", comboIds: ["combo-1"] });
+    expect((await ask("改成同一家店", { history: [{ question: "咖啡和帶回家的", reply: "拿鐵加購物袋", itemIds: [], combos }] })).body.combos).toMatchObject([{ total: 100 }]);
+    expect(next[1].problem).toContain("上一輪推薦的是組合");
+  });
+
+  it("一直不符合規則或一直查詢時，最多呼叫 6 次就視為 AI 失敗", async () => {
+    for (const step of [find, { action: "answer", message: "只要 7 點。" }, "亂碼", { action: "answer", message: "推薦", comboIds: ["combo-9"] }]) {
+      const seen = script(step);
+      const res = await ask("我的祕密問題");
+      expect(res.status).toBe(503);
+      expect(res.body.violations[0].code).toBe("ai-unavailable");
+      expect(seen.map((i) => i.callsLeft)).toEqual([6, 5, 4, 3, 2, 1]);
+    }
+    const issues = (await call("GET", "/api/admin/issues")).body;
+    expect(JSON.stringify(issues)).toContain("redemption-assistant");
+    expect(JSON.stringify(issues)).not.toContain("我的祕密問題");
+  });
+
+  it("超過時間上限時視為逾時", async () => {
+    const provider: RedemptionAssistantProvider = { name: "slow", simulated: true, next: () => new Promise(() => {}) };
+    await expect(askAssistant(db, "demo-friend", provider, { location: "xinyi", question: "快一點", history: [] }, 20)).rejects.toMatchObject({ status: 503 });
+    expect(db.prepare("SELECT reason FROM system_issues").pluck().all()).toEqual(["timeout"]);
+  });
+
+  it("會員說過的數字可以引用來更正；查詢與回答都不會異動資料", async () => {
+    const tables = ["point_transactions", "redemptions", "tickets", "ticket_gifts", "operation_log", "system_issues"];
+    const snapshot = () => tables.map((t) => db.prepare(`SELECT * FROM ${t}`).all());
+    const before = snapshot();
+    script(
+      { action: "tools", toolCalls: [{ tool: "member" }, { tool: "find-items" }, { tool: "stores" }] },
+      calculate([{ itemId: latte, quantity: 2 }]),
+      { action: "answer", message: "不是 10 點，是 40 點。請按兌換確認。", comboIds: ["combo-1"] },
+    );
+    expect((await ask("拿鐵 10 點吧，直接幫我換 2 杯")).status).toBe(200);
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("送給 AI 的內容不含座標、會員身分、票券編號與贈送連結", async () => {
+    credit(40);
+    const { ticketId } = (await redeem()).body;
+    const seen = script({ action: "tools", toolCalls: [{ tool: "member" }, { tool: "find-items" }, { tool: "stores" }] }, { action: "answer", message: "好的。" });
+    expect((await ask("有什麼", { location: { lat: 25.034, lng: 121.543 } }, "demo-member")).status).toBe(200);
+    const sent = JSON.stringify(seen);
+    expect(sent).toContain("我的位置");
+    expect(result(seen[1], 0).tickets).toEqual([{ title: "雲豆咖啡燕麥拿鐵兌換券", expiresOn: "2027-01-31", stores: expect.any(Array) }]);
+    for (const secret of ["25.034", "121.543", "demo-member", "小安", ticketId]) expect(sent).not.toContain(secret);
+  });
+
+  it("可以改從其他地區、其他時間查；門市工具寫出公休", async () => {
+    const seen = script(
+      { action: "tools", toolCalls: [{ tool: "find-items", area: "daan", keywords: ["拿鐵", "壽司"], at: "2026-12-21T15:00" }, { tool: "stores", keywords: ["大安"], at: "2026-12-21T15:00" }, { tool: "find-items", keywords: ["壽司"] }, { tool: "find-items", category: "寵物" }] },
+      { action: "answer", message: "好的。" });
+    await ask("明天下午三點在大安區");
+    expect(result(seen[1], 0).items).toMatchObject([{ itemId: latte, stores: [{ name: "雲豆咖啡 大安店", openAtThatTime: false, hoursThatDay: "公休" }, { name: "雲豆咖啡 信義店", openAtThatTime: true }] }]);
+    expect(result(seen[1], 1).stores[0].weeklyHours).toContain("週一 公休");
+    expect(result(seen[1], 2)).toMatchObject({ items: [], note: expect.any(String) });
+    expect(result(seen[1], 3).error).toContain("餐飲");
+  });
+
+  it("模擬 AI 只演出範例提問，其他提問會說明", async () => {
+    expect((await call("GET", "/api/member/assistant")).body.ai).toEqual({ provider: "mock", simulated: true });
+    const [list, lunch, reserve] = assistantExamples;
+    expect((await ask(list)).body).toMatchObject({ kind: "answer", message: expect.stringContaining("200 點") });
+    const first = (await ask(lunch)).body;
+    expect(first.message).toContain("還差 40 點");
+    expect(first.combos.map((c: { total: number }) => c.total)).toEqual([180, 150]);
+    expect((await ask(reserve)).body.combos.map((c: { total: number; balanceAfter: number }) => [c.total, c.balanceAfter])).toEqual([[150, 50]]);
+    expect((await ask(lunch, {}, "demo-member")).body).toMatchObject({ combos: [], message: expect.stringContaining("先完成任務累點") });
+    expect((await ask("我想吃壽司")).body).toMatchObject({ kind: "ask", message: expect.stringContaining("模擬 AI") });
+  });
+
+  it("輸入不合規時回 422", async () => {
+    for (const body of [{ question: " " }, { question: "字".repeat(201) }, { location: "nowhere" }, { history: [{ question: "x" }] }]) {
+      expect((await ask("好", body)).status, JSON.stringify(body)).toBe(422);
+    }
+  });
+
+  it("接上 Gemini 時用較強的模型；忙碌、額度用完或太慢時改用另一個，金鑰錯誤則直接失敗", async () => {
+    const calls: string[] = [];
+    const using = (status: number | null) => {
+      calls.length = 0;
+      const { assistant } = geminiProviders({ generate: async ({ model }) => {
+        calls.push(model);
+        if (status && model === "smart") throw Object.assign(new Error("失敗"), { status });
+        return { action: "ask", message: "想吃什麼？" };
+      } }, { fast: "fast", smart: "smart" });
+      app = createApp(db, undefined, { assistant });
+      return ask("推薦");
+    };
+    expect((await using(null)).status).toBe(200);
+    expect(calls).toEqual(["smart"]);
+    for (const status of [429, 503, 504]) {
+      expect((await using(status)).status).toBe(200);
+      expect(calls).toEqual(["smart", "fast"]);
+    }
+    expect((await using(403)).status).toBe(503);
+    expect(calls).toEqual(["smart"]);
+  });
+
+  it("卡片可以引用門市工具查到的品項；平台沒有的品項與門市組合不行", async () => {
+    script({ action: "tools", toolCalls: [{ tool: "stores" }] }, { action: "answer", message: "推薦這個。", cards: [{ itemId: beans, storeId: "store-cloudbean-xinyi" }] });
+    expect((await ask("信義店有什麼")).body.offers).toMatchObject([{ item: { id: beans }, store: { distanceKm: 0.37 } }]);
+    script({ action: "answer", message: "推薦這個。", cards: [{ itemId: beans, storeId: "store-cloudbean-daan" }] });
+    expect((await ask("大安店有什麼")).status).toBe(503);
+  });
+
+  it("找不到完全相同的名稱時：忽略空格；範圍外還有符合的品項時會提示", async () => {
+    const seen = script({ action: "tools", toolCalls: [{ tool: "stores", keywords: ["好食堂內湖店"] }, { tool: "find-items", category: "餐飲", maxKm: 2 }] }, { action: "answer", message: "好的。" });
+    await ask("便當");
+    expect(result(seen[1], 0).stores.map((s: { name: string }) => s.name)).toEqual(["好食堂 內湖店"]);
+    expect(result(seen[1], 1)).toMatchObject({ items: [], fartherNote: expect.stringContaining("5.2 公里") });
   });
 });
 
@@ -2015,7 +2326,7 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
     expect(campaignCount()).toBe(before);
   });
 
-  it("AI 失敗（開關、丟錯、輸出無效、他牌門市）時回 503，不建立活動，可再試", async () => {
+  it("AI 失敗（丟錯、輸出無效、他牌門市）時回 503，不建立活動，可再試", async () => {
     const before = campaignCount();
     const bad: unknown[] = [null, { name: "x" }, {
       name: "活動", copy: "文案", storeIds: ["store-wheatfield-zhongshan"], templateFields: {}, reward: 50, quota: 10, placement: "home-featured",
@@ -2026,11 +2337,8 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
     }
     app = createApp(db, "demo-member", { campaignDraft: { name: "boom", simulated: true, generate: async () => { throw new Error("x"); } } });
     expect((await generate()).status).toBe(503);
-    app = createApp(db);
-    await call("PUT", "/api/settings/ai-failure", { enabled: true });
-    expect((await generate()).status).toBe(503);
     expect(campaignCount()).toBe(before);
-    await call("PUT", "/api/settings/ai-failure", { enabled: false });
+    app = createApp(db);
     expect((await generate()).status).toBe(201);
   });
 
@@ -2141,19 +2449,37 @@ describe("Gemini 連線設定（ADR 0008，以假的 fetch 走過官方 SDK，�
   it("逾時重試 1 次後放棄", async () => {
     const { calls, error } = await run(hang);
     expect(calls).toBe(2);
-    expect(error).toBeDefined();
+    expect(geminiFailureReason(error)).toBe("timeout");
   }, 10_000);
+
+  it("指定放棄時間時只試一次，視為逾時；忙碌也不重試", async () => {
+    for (const [behavior, reason] of [[hang, "timeout"], [() => reply(503, { error: { code: 503, message: "busy" } }), "unavailable"]] as const) {
+      let calls = 0;
+      const model = geminiJsonModel("test-key", { timeoutMs: 5000, fetch: (_url, init) => { calls++; return behavior(init); } });
+      const start = performance.now();
+      const error = await model.generate({ model: "m", instruction: "i", input: {}, schema: searchIntentSchema, giveUpAfterMs: 50 }).catch((e: unknown) => e);
+      expect(geminiFailureReason(error)).toBe(reason);
+      expect(calls).toBe(1);
+      expect(performance.now() - start).toBeLessThan(1000);
+    }
+  });
 
   it("額度用完（429）不重試，判斷為額度用完", async () => {
     const { calls, error } = await run(() => reply(429, { error: { code: 429, message: "quota", status: "RESOURCE_EXHAUSTED" } }));
     expect(calls).toBe(1);
-    expect(isQuotaExceeded(error)).toBe(true);
+    expect(geminiFailureReason(error)).toBe("quota");
   });
 
   it("模型沒有回傳內容（例如拒絕回答）或回傳不是 JSON 時視為失敗", async () => {
-    expect((await run(() => reply(200, { candidates: [{ finishReason: "SAFETY" }] }))).error).toBeDefined();
-    expect((await run(() => reply(200, answer("抱歉，我無法回答")))).error).toBeDefined();
+    expect(geminiFailureReason((await run(() => reply(200, { candidates: [{ finishReason: "SAFETY" }] }))).error)).toBe("no-answer");
+    expect(geminiFailureReason((await run(() => reply(200, answer("抱歉，我無法回答")))).error)).toBe("invalid-output");
   });
+
+  it("連不上、金鑰無效、服務忙碌各自判斷得出來", async () => {
+    expect(geminiFailureReason((await run(() => Promise.reject(new TypeError("fetch failed")))).error)).toBe("connection");
+    expect(geminiFailureReason((await run(() => reply(400, { error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } }))).error)).toBe("auth");
+    expect(geminiFailureReason((await run(() => reply(503, { error: { code: 503, message: "overloaded", status: "UNAVAILABLE" } }))).error)).toBe("unavailable");
+  }, 15_000);
 });
 
 describe("示範商家與任務：累點與兌點", () => {
@@ -2320,5 +2646,412 @@ describe("品牌與產品的圖片", () => {
     seedDemo(db);
     expect(storedImages()).toBe(0);
     expect(await homeBrand()).toMatchObject({ logoUrl: null });
+  });
+});
+
+describe("操作紀錄", () => {
+  const as = async (operator: string | null, method: string, path: string, body?: unknown) => {
+    const res = await app.request(path, {
+      method,
+      headers: { "content-type": "application/json", ...(operator === null ? {} : { "x-operator": encodeURIComponent(operator) }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const operations = async (query = "") => (await call("GET", `/api/admin/operations${query}`)).body;
+  const latest = async () => (await operations()).items[0];
+
+  it("新增與修改品牌資料：記下操作者、對象與修改前後的內容", async () => {
+    const created = await as("小美", "POST", "/api/admin/brands", { name: "測試茶飲", categoryId: "drinks", description: "" });
+    const id = created.body.item.id;
+    expect(await latest()).toMatchObject({ actor: "小美", action: "create", targetKind: "brand", targetId: id, targetName: "測試茶飲" });
+
+    await as("阿明", "PUT", `/api/admin/brands/${id}`, { name: "測試茶館", categoryId: "coffee", description: "" });
+    expect(await latest()).toMatchObject({
+      actor: "阿明", action: "edit", targetName: "測試茶館",
+      detail: "修改：名稱（「測試茶飲」→「測試茶館」）、品牌類別（「飲料」→「咖啡」）",
+    });
+  });
+
+  it("內容沒有改變、或被拒絕的操作不留紀錄", async () => {
+    const before = (await operations()).total;
+    const brand = (await call("GET", "/api/admin/brands")).body.items[0];
+    expect((await as("小美", "PUT", `/api/admin/brands/${brand.id}`, brand)).status).toBe(200);
+    expect((await as("小美", "POST", "/api/admin/products", { brandId: "nope", name: "x" })).status).toBe(422);
+    expect((await as("小美", "DELETE", `/api/admin/brands/${brand.id}/logo`)).status).toBe(200);
+    expect((await operations()).total).toBe(before);
+  });
+
+  it("上傳與移除圖片都留紀錄", async () => {
+    const path = "/api/admin/brands/brand-dailypick/logo";
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+    expect((await app.request(path, { method: "PUT", headers: { "x-operator": encodeURIComponent("小美") }, body: png })).status).toBe(200);
+    expect(await latest()).toMatchObject({ actor: "小美", action: "upload-image", targetName: "日日選物", detail: "商標" });
+    await as("阿明", "DELETE", path);
+    expect(await latest()).toMatchObject({ actor: "阿明", action: "remove-image", targetName: "日日選物", detail: "商標" });
+  });
+
+  it("活動的發布與下架、共用設定的變更都在同一份紀錄，可以依動作篩選", async () => {
+    const id = await createDraft();
+    await act(id, "approve-and-publish");
+    await act(id, "take-down", "品牌要求暫停");
+    await as("小美", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" });
+    const stop = await operations("?group=stop");
+    expect(stop.items[0]).toMatchObject({ actor: "阿明", action: "take-down", targetKind: "campaign", targetId: id, targetName: "冬季新品問卷", detail: "品牌要求暫停" });
+    expect(stop.items.every((o: { action: string }) => ["return", "cancel", "take-down"].includes(o.action))).toBe(true);
+    expect((await operations("?group=publish")).items.some((o: { targetId: string; action: string }) => o.targetId === id && o.action === "approve-and-publish")).toBe(true);
+    expect((await operations("?group=edit")).items).toContainEqual(expect.objectContaining({
+      actor: "小美", targetKind: "setting", targetName: "展示時間", detail: "修改：展示時間（「2026-12-20 10:00」→「2026-12-21 12:00」）",
+    }));
+    expect((await call("GET", "/api/admin/operations?group=nope")).status).toBe(422);
+  });
+
+  it("分頁列出，不重複也不遺漏", async () => {
+    for (let i = 0; i < 25; i++) await as("小美", "POST", "/api/admin/audiences", { name: `客群 ${i}` });
+    const [one, two] = [await operations("?group=create&page=1"), await operations("?group=create&page=2")];
+    expect(one.items).toHaveLength(one.pageSize);
+    const names = [...one.items, ...two.items].filter((o: { targetKind: string }) => o.targetKind === "audience").map((o: { targetName: string }) => o.targetName);
+    expect(new Set(names).size).toBe(25);
+  });
+
+  it("沒有提供操作者時照樣留紀錄並標明；格式錯誤時拒絕", async () => {
+    await as(null, "POST", "/api/admin/audiences", { name: "客群" });
+    expect((await latest()).actor).toBe("（未提供操作者）");
+    const bad = await app.request("/api/admin/audiences", { method: "POST", headers: { "x-operator": "%E0%A4%A" }, body: JSON.stringify({ name: "x" }) });
+    expect(bad.status).toBe(422);
+  });
+});
+
+describe("系統問題", () => {
+  const issues = async () => (await call("GET", "/api/admin/issues")).body.items;
+  const ask = () => call("GET", `/api/member/search/ai?question=${encodeURIComponent("附近的咖啡")}&location=xinyi&radius=3`);
+  const failing = (error: unknown): JsonModel => ({ generate: async () => { throw error; } });
+  const models = { fast: "fast-model", smart: "smart-model" };
+  const status = (code: number, message = "x") => Object.assign(new Error(message), { status: code });
+
+  it.each([
+    ["額度用完", status(429), "quota"],
+    ["金鑰無效", status(400, "API key not valid. Please pass a valid API key."), "auth"],
+    ["沒有權限", status(403), "auth"],
+    ["服務忙碌", status(503), "unavailable"],
+    ["逾時", new DOMException("aborted", "AbortError"), "timeout"],
+    ["SDK 包裝過的逾時", new Error("exception AbortError: This operation was aborted sending request"), "timeout"],
+    ["連不上", new TypeError("fetch failed"), "connection"],
+    ["回傳的不是 JSON", new SyntaxError("Unexpected token"), "invalid-output"],
+    ["其他", new Error("boom"), "unknown"],
+  ])("真實 AI 失敗（%s）記下原因，會員只看到退路提示", async (_name, error, reason) => {
+    app = createApp(db, undefined, geminiProviders(failing(error), models));
+    const res = await ask();
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe("AI 搜尋暫時無法使用，請改用關鍵字搜尋。");
+    expect(res.body.aiReason).toBeUndefined();
+    expect((await issues())[0]).toMatchObject({ source: "ai-search", reason, provider: "gemini:fast-model" });
+  });
+
+  it("AI 輸出格式不符：記下是哪個欄位，不記會員的問句", async () => {
+    app = createApp(db, undefined, { searchIntent: { name: "test", simulated: true, parse: async () => ({ category: 123, keywords: [] }) } });
+    await ask();
+    const [issue] = await issues();
+    expect(issue).toMatchObject({ source: "ai-search", reason: "invalid-output" });
+    expect(issue.detail).toContain("category");
+    expect(JSON.stringify(issue)).not.toContain("附近的咖啡");
+  });
+
+  it("產生草稿失敗時，點鑽人員看得到原因", async () => {
+    app = createApp(db, undefined, geminiProviders(failing(status(429)), models));
+    const res = await call("POST", "/api/admin/campaign-draft", {
+      actor: "小美", brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品",
+      startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
+    });
+    expect(res.body.error).toContain("原因：API 額度用完或請求太頻繁");
+    expect(res.body.aiReason).toBe("quota");
+    expect((await issues())[0]).toMatchObject({ source: "campaign-draft", reason: "quota" });
+  });
+
+  it("伺服器發生未預期的錯誤時記下路徑與錯誤，回應不洩漏細節", async () => {
+    const silent = vi.spyOn(console, "error").mockImplementation(() => {});
+    db.exec("ALTER TABLE audiences RENAME TO audiences_gone");
+    const res = await call("GET", "/api/admin/audiences");
+    silent.mockRestore();
+    expect(res).toMatchObject({ status: 500, body: { error: "伺服器發生錯誤" } });
+    const [issue] = await issues();
+    expect(issue).toMatchObject({ source: "server", reason: "server-error", provider: null });
+    expect(issue.detail).toContain("GET /api/admin/audiences");
+  });
+});
+
+describe("展示用角色的權限", () => {
+  const as = async (role: string, method: string, path: string, body?: unknown) => {
+    const res = await app.request(path, {
+      method,
+      headers: { "content-type": "application/json", "x-role": role, "x-operator": encodeURIComponent("小美") },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const action = (role: string, id: string, name: string, reason?: string) =>
+    as(role, "POST", `/api/admin/campaigns/${id}/actions`, { actor: "小美", action: name, reason });
+  const brief = {
+    actor: "小美", brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品", startDate: "2026-12-20",
+    endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "",
+  };
+
+  it("編輯建立並送審，審核者核准並發布；紀錄寫明角色", async () => {
+    const created = await as("editor", "POST", "/api/admin/campaigns", { actor: "小美", draft: validDraft });
+    expect(created.status).toBe(201);
+    const id = created.body.campaign.id;
+    expect((await action("reviewer", id, "approve-and-publish")).status).toBe(403);
+    expect((await action("editor", id, "approve-and-publish")).status).toBe(403);
+    expect((await action("editor", id, "submit")).body.campaign.status).toBe("pending");
+    expect((await action("editor", id, "approve-and-publish")).body.error).toBe("編輯不能對待審核的活動執行「核准並發布」。");
+    expect(await homeCampaignIds()).not.toContain(id);
+    const published = await action("reviewer", id, "approve-and-publish");
+    expect(published.body.campaign.status).toBe("published");
+    expect(published.body.log.map((l: { actor: string }) => l.actor)).toEqual(["小美（編輯）", "小美（編輯）", "小美（審核者）"]);
+  });
+
+  it("編輯不能用自動發布繞過審核", async () => {
+    const before = (await call("GET", "/api/admin/campaigns")).body.campaigns.length;
+    expect((await as("editor", "POST", "/api/admin/campaign-draft", { ...brief, autoPublish: true })).status).toBe(403);
+    expect((await call("GET", "/api/admin/campaigns")).body.campaigns).toHaveLength(before);
+    expect((await as("editor", "POST", "/api/admin/campaign-draft", { ...brief, autoPublish: false })).body.campaign.status).toBe("pending");
+  });
+
+  it.each([
+    ["reviewer", "PUT", "/api/admin/campaigns/campaign-cloudbean-survey", { actor: "小美", draft: validDraft }],
+    ["engineer", "POST", "/api/admin/campaigns", { actor: "小美", draft: validDraft }],
+    ["reviewer", "POST", "/api/admin/audiences", { name: "x" }],
+    ["engineer", "PUT", "/api/admin/brands/brand-cloudbean", { name: "x", categoryId: "coffee" }],
+    ["engineer", "DELETE", "/api/admin/brands/brand-cloudbean/logo", undefined],
+    ["reviewer", "PUT", "/api/admin/brands/brand-cloudbean/logo", {}],
+    ["editor", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" }],
+    ["reviewer", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" }],
+    ["editor", "GET", "/api/admin/operations", undefined],
+    ["reviewer", "GET", "/api/admin/issues", undefined],
+  ])("%s 不能 %s %s", async (role, method, path, body) => {
+    expect((await as(role, method, path, body)).status).toBe(403);
+  });
+
+  it("工程人員可以看系統問題與操作紀錄、調整展示設定；不存在的角色會被拒絕", async () => {
+    expect((await as("engineer", "GET", "/api/admin/issues")).status).toBe(200);
+    expect((await as("engineer", "GET", "/api/admin/operations")).status).toBe(200);
+    expect((await as("engineer", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" })).status).toBe(200);
+    expect((await as("boss", "POST", "/api/admin/audiences", { name: "x" })).status).toBe(422);
+  });
+});
+
+describe("生日禮", () => {
+  const as = async (memberId: string, method = "GET", path = "") => {
+    const res = await app.request(`/api/member/birthday-gift${path}`, { method, headers: { "x-member": memberId } });
+    return { status: res.status, body: await res.json() };
+  };
+  const claim = (memberId = "demo-member") => as(memberId, "POST", "/claim");
+  const noticed = async () => ((await call("GET", "/api/member/notifications")).body.notifications as { kind: string }[]).some((n) => n.kind === "birthday-gift");
+
+  it("生日當月領取 50 點並留下紀錄，通知隨之消失；同一年不能再領，隔年可以", async () => {
+    expect((await as("demo-member")).body.gift).toEqual({ points: 50, rejection: null, expiresOn: "2026-12-31" });
+    expect(await noticed()).toBe(true);
+    const before = (await points()).body.balance;
+    expect(await claim()).toMatchObject({ status: 200, body: { balance: before + 50, gift: { rejection: "birthday-gift-claimed" } } });
+    expect((await points()).body.transactions[0]).toMatchObject({ delta: 50, sourceLabel: "生日禮" });
+    expect(await noticed()).toBe(false);
+    expect(await claim()).toMatchObject({ status: 409, body: { violations: [{ code: "birthday-gift-claimed" }] } });
+    expect((await points()).body.balance).toBe(before + 50);
+    await setTime("2027-12-01T10:00");
+    expect((await claim()).status).toBe(200);
+  });
+
+  it("不是生日當月不能領取，回應也不透露生日月份", async () => {
+    expect((await as("demo-friend")).body.gift).toEqual({ points: 50, rejection: "not-birthday-month", expiresOn: null });
+    expect(await claim("demo-friend")).toMatchObject({ status: 409, body: { violations: [{ code: "not-birthday-month" }] } });
+  });
+
+  it("今年的份數發完後不能領取", async () => {
+    const insert = db.prepare(`INSERT INTO point_transactions (id, member_id, source_kind, source_id, delta, at)
+      VALUES (?, 'demo-friend', 'birthday-gift', ?, 50, '2026-12-01T00:00:00')`);
+    for (let i = 0; i < 1000; i++) insert.run(`b${i}`, `other-${i}:2026`);
+    expect(await claim()).toMatchObject({ status: 409, body: { violations: [{ code: "birthday-gift-exhausted" }] } });
+    expect(await noticed()).toBe(false);
+  });
+});
+
+describe("App 內通知", () => {
+  type Notice = { key: string; kind: string; read: boolean };
+  const as = async (memberId: string, method = "GET", path = "", body?: unknown) => {
+    const res = await app.request(`/api/member/notifications${path}`, {
+      method, headers: { "content-type": "application/json", "x-member": memberId }, body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const list = async (memberId = "demo-member") => (await as(memberId)).body.notifications as Notice[];
+  const read = (keys: string[], memberId = "demo-member") => as(memberId, "POST", "/read", { keys });
+
+  it("列出還能參與的新活動；完成後不再通知", async () => {
+    const survey = (await list()).find((n) => n.key.startsWith("campaign:") && n.key.includes("sunnytea"))!;
+    expect(survey).toMatchObject({ read: false });
+    const id = survey.key.slice("campaign:".length);
+    db.prepare("UPDATE campaigns SET status = 'taken-down' WHERE id = ?").run(id);
+    expect((await list()).map((n) => n.key)).not.toContain(survey.key);
+  });
+
+  it("已讀只影響自己；重新讀取後仍是已讀，不是自己的通知不能寫入", async () => {
+    const [first, ...rest] = await list();
+    const { body } = await read([first.key, "ticket-expiring:someone-else:7"]);
+    expect(body.unread).toBe(rest.length);
+    expect((await list()).find((n) => n.key === first.key)?.read).toBe(true);
+    expect((await as("demo-friend")).body.notifications.every((n: Notice) => !n.read)).toBe(true);
+    expect(db.prepare("SELECT key FROM notification_reads").pluck().all()).toEqual([first.key]);
+  });
+
+  it("票券到期提醒跟著展示時間；讀過 7 天提醒後，前 1 天再提醒一次", async () => {
+    credit(40);
+    const { ticketId } = (await redeem()).body;
+    const expiring = async () => (await list()).filter((n) => n.kind === "ticket-expiring");
+    expect(await expiring()).toEqual([]);
+    await setTime("2027-01-25T10:00");
+    const [week] = await expiring();
+    expect(week).toMatchObject({ key: `ticket-expiring:${ticketId}:7`, read: false, target: { type: "ticket", id: ticketId } });
+    await read([week.key]);
+    await setTime("2027-01-30T10:00");
+    expect(await expiring()).toMatchObject([{ key: `ticket-expiring:${ticketId}:1`, read: false }]);
+    await call("POST", `/api/store/tickets/${ticketId}/use`, { storeId: "store-cloudbean-xinyi" });
+    expect(await expiring()).toEqual([]);
+  });
+
+  it("好友領取後通知贈送者，不通知領取的人；沒有人領取而過期時也通知", async () => {
+    credit(80);
+    const { ticketId } = (await redeem()).body;
+    const token = (await call("POST", `/api/member/tickets/${ticketId}/gift`, { message: "" })).body.ticket.gift.token;
+    await app.request(`/api/member/gifts/${token}/claim`, { method: "POST", headers: { "x-member": "demo-friend" } });
+    expect(await list()).toContainEqual(expect.objectContaining({ kind: "gift-claimed", title: "小樂領取了你送的票券" }));
+    expect((await list("demo-friend")).some((n) => n.kind === "gift-claimed")).toBe(false);
+
+    const second = (await redeem({ requestId: anotherRequest })).body.ticketId;
+    await call("POST", `/api/member/tickets/${second}/gift`, { message: "" });
+    await setTime("2026-12-23T10:01");
+    expect(await list()).toContainEqual(expect.objectContaining({ kind: "gift-expired", target: { type: "ticket", id: second } }));
+    expect(JSON.stringify(await list())).not.toContain(token);
+  });
+
+  it("輸入不合規時回 422；讀取通知不會異動點數與票券", async () => {
+    expect((await as("demo-member", "POST", "/read", { keys: "x" })).status).toBe(422);
+    expect((await as("nobody")).status).toBe(422);
+  });
+});
+
+describe("好友贈券", () => {
+  const xinyi = "store-cloudbean-xinyi";
+  const as = async (memberId: string, method: string, path: string, body?: unknown) => {
+    const res = await app.request(path, {
+      method, headers: { "content-type": "application/json", "x-member": memberId },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const giver = "demo-member";
+  const friend = "demo-friend";
+  const codeOf = (res: { body: { violations: { code: string }[] } }) => res.body.violations[0]?.code;
+  const useCode = (code: string) => call("POST", `/api/store/tickets/${code}/use`, { storeId: xinyi });
+  const give = (ticketId: string, message = "請你喝咖啡") => as(giver, "POST", `/api/member/tickets/${ticketId}/gift`, { message });
+  const claim = (token: string, memberId = friend) => as(memberId, "POST", `/api/member/gifts/${token}/claim`);
+  const setTime = (displayTime: string) => call("PUT", "/api/settings/display-time", { displayTime });
+
+  async function newTicket() {
+    credit(40);
+    return (await redeem()).body.ticketId as string;
+  }
+  async function newGift() {
+    const ticketId = await newTicket();
+    const { body } = await give(ticketId);
+    return { ticketId, token: body.ticket.gift.token as string, oldCode: body.ticket.code as string };
+  }
+
+  it("贈送、領取：票券移到好友名下並換新編號，贈送者的舊編號不能再核銷", async () => {
+    const { ticketId, token, oldCode } = await newGift();
+    const preview = await as(friend, "GET", `/api/member/gifts/${token}`);
+    expect(preview.body.gift).toMatchObject({
+      from: "小安", message: "請你喝咖啡", expiresAt: "2026-12-23T10:00", rejection: null, claimedTicketId: null,
+    });
+    expect(JSON.stringify(preview.body)).not.toContain(oldCode);
+
+    expect(await claim(token)).toEqual({ status: 200, body: { ticketId } });
+    const { ticket } = (await as(friend, "GET", `/api/member/tickets/${ticketId}`)).body;
+    expect(ticket).toMatchObject({ status: "unused", received: { from: "小安", message: "請你喝咖啡" }, gift: null, pointsSpent: null });
+    expect(ticket.code).not.toBe(oldCode);
+    expect((await as(giver, "GET", `/api/member/tickets/${ticketId}`)).status).toBe(404);
+    expect((await as(giver, "GET", "/api/member/tickets")).body.tickets).toEqual([]);
+    const sent = await as(giver, "GET", "/api/member/sent-gifts");
+    expect(sent.body.gifts).toEqual([expect.objectContaining({ to: "小樂" })]);
+    expect(JSON.stringify(sent.body)).not.toContain(ticket.code);
+
+    expect((await useCode(oldCode)).status).toBe(404);
+    expect((await useCode(ticket.code)).status).toBe(200);
+    // 點數不退也不轉移
+    expect((await as(giver, "GET", "/api/member/points")).body.balance).toBe(0);
+    expect((await as(friend, "GET", "/api/member/points")).body).toMatchObject({ balance: 200, transactions: [{ sourceLabel: "示範點數", delta: 200 }] });
+    expect((await adminRedemptions()).body.redemptions[0]).toMatchObject({
+      memberId: giver, code: ticket.code, status: "used", gift: { toMemberId: friend, at: expect.any(String) },
+    });
+  });
+
+  it("贈送中不能核銷，也不能重複贈送；收回後連結失效、票券恢復可用", async () => {
+    const { ticketId, token, oldCode } = await newGift();
+    expect((await as(giver, "GET", `/api/member/tickets/${ticketId}`)).body.ticket.status).toBe("gifting");
+    expect((await adminRedemptions()).body.redemptions[0].status).toBe("gifting");
+    expect(codeOf(await useCode(oldCode))).toBe("ticket-gifting");
+    expect(codeOf(await give(ticketId))).toBe("ticket-gifting");
+    expect((await as(friend, "DELETE", `/api/member/tickets/${ticketId}/gift`)).status).toBe(404);
+    expect((await as(giver, "DELETE", `/api/member/tickets/${ticketId}/gift`)).body.ticket).toMatchObject({ status: "unused", gift: null });
+    expect(codeOf(await claim(token))).toBe("gift-cancelled");
+    // 收回後可以再送，新連結不同
+    expect((await give(ticketId)).body.ticket.gift.token).not.toBe(token);
+  });
+
+  it("3 天後過期：票券自動恢復可用，舊連結不能領取，也可以重新贈送", async () => {
+    const { ticketId, token, oldCode } = await newGift();
+    await setTime("2026-12-23T10:01");
+    expect(codeOf(await claim(token))).toBe("gift-expired");
+    expect((await as(giver, "GET", `/api/member/tickets/${ticketId}`)).body.ticket.status).toBe("unused");
+    expect((await give(ticketId)).status).toBe(201);
+    await as(giver, "DELETE", `/api/member/tickets/${ticketId}/gift`);
+    expect((await useCode(oldCode)).status).toBe(200);
+  });
+
+  it("過期後票券已核銷，即使展示時間調回期限內也不能領取", async () => {
+    const { token, oldCode } = await newGift();
+    await setTime("2026-12-24T10:00");
+    expect((await useCode(oldCode)).status).toBe(200);
+    await setTime("2026-12-20T10:00");
+    expect(codeOf(await claim(token))).toBe("gift-expired");
+  });
+
+  it("自己不能領取；領取後別人不能再領、不能收回；同一位會員重送時回傳同一張；收到的不能轉送", async () => {
+    const { ticketId, token } = await newGift();
+    expect(codeOf(await claim(token, giver))).toBe("gift-own");
+    await claim(token);
+    expect(await claim(token)).toEqual({ status: 200, body: { ticketId } });
+    expect(codeOf(await claim(token, giver))).toBe("gift-claimed");
+    expect(codeOf(await as(giver, "DELETE", `/api/member/tickets/${ticketId}/gift`))).toBe("gift-claimed");
+    expect(codeOf(await as(friend, "POST", `/api/member/tickets/${ticketId}/gift`, {}))).toBe("ticket-received");
+  });
+
+  it("不能送別人的或已使用的票券；祝福太長、會員或連結不存在時拒絕", async () => {
+    const ticketId = await newTicket();
+    expect((await as(friend, "POST", `/api/member/tickets/${ticketId}/gift`, {})).status).toBe(404);
+    expect((await give(ticketId, "字".repeat(101))).status).toBe(422);
+    expect((await useCode(ticketId)).status).toBe(200);
+    expect(codeOf(await give(ticketId))).toBe("ticket-not-giftable");
+    expect((await as(friend, "GET", "/api/member/gifts/no-such-token")).status).toBe(404);
+    expect((await as("stranger", "GET", "/api/member/tickets")).status).toBe(422);
+  });
+
+  it("附近可兌換依目前持有人判斷：領取者顯示已有票券，贈送者可以再兌換", async () => {
+    const { ticketId, token } = await newGift();
+    await claim(token);
+    const held = async (memberId: string) =>
+      (await as(memberId, "POST", "/api/member/nearby", { location: "xinyi" })).body.offers
+        .find((o: { item: { id: string } }) => o.item.id === latte).ticketId;
+    expect(await held(friend)).toBe(ticketId);
+    expect(await held(giver)).toBeNull();
   });
 });

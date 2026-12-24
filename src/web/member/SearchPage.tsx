@@ -25,6 +25,7 @@ import {
   Stack,
   TextLink,
 } from "../ui";
+import { AiFailureDialog } from "../AiFailureDialog";
 import { useLoad } from "../useLoad";
 import { intentText } from "./searchIntent";
 
@@ -166,6 +167,7 @@ export function SearchPage() {
         </Stack>
       </form>
 
+      <AiFailureDialog error={search.failure}><Button variant="primary" onClick={() => switchMode("keyword")}>改用關鍵字搜尋</Button></AiFailureDialog>
       {search.error && (
         <Stack>
           <Alert tone="danger">{search.error}</Alert>

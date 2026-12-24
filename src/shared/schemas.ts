@@ -1,7 +1,11 @@
 import { z } from "zod";
+import { ASSISTANT_HISTORY_TURNS, assistantTools } from "./assistant";
+import { GIFT_MESSAGE_MAX } from "./gift";
 import { placements } from "./campaign";
 import { detectImageType, MAX_IMAGE_BYTES } from "./images";
 import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, radiusOptions, testLocations, type TestLocationId } from "./search";
+import { operationGroupIds } from "./operation-log";
+import { roleIds } from "./roles";
 import { opinionKinds } from "./survey-summary";
 import { MAX_SURVEY_QUESTIONS } from "./templates";
 
@@ -20,6 +24,9 @@ export const redemptionRequestSchema = z.strictObject({
   requestId: z.uuid(),
   expectedPoints: z.number().int().positive(),
 });
+
+/** 送給好友時附上的祝福，可以留空 */
+export const giftSchema = z.strictObject({ message: z.string().trim().max(GIFT_MESSAGE_MAX).default("") });
 
 export const ticketUseSchema = z.strictObject({
   storeId: z.string().min(1).max(128),
@@ -45,6 +52,8 @@ export const campaignDraftSchema = z.object({
 });
 
 export const actorSchema = z.string().trim().min(1, "請填寫操作者名稱");
+
+export const roleSchema = z.enum(roleIds, { error: "不存在的角色" });
 
 export const displayTimeSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "格式為 YYYY-MM-DDTHH:MM");
 
@@ -103,18 +112,73 @@ export const aiSearchQuerySchema = searchQuerySchema.omit({ q: true }).extend({
   question: z.string().trim().min(1, "請輸入問句").max(200, "問句最多 200 個字"),
 });
 
-/** 附近可兌換：位置是測試位置，或會員手機的座標（只用來算這一次的距離，不保存） */
+/** 測試位置，或會員手機的座標（只用來算這一次的距離，不保存） */
+const memberLocationSchema = z.union([
+  z.enum(locationIds),
+  z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }),
+], { error: "不支援的位置" }).default(DEFAULT_LOCATION_ID);
+
+/** 附近可兌換：text 是關鍵字，省略時列出全部 */
 export const nearbySchema = z.strictObject({
-  location: z.union([
-    z.enum(locationIds),
-    z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }),
-  ], { error: "不支援的位置" }).default(DEFAULT_LOCATION_ID),
-  mode: z.enum(["ai", "keyword"]).default("keyword"),
+  location: memberLocationSchema,
   text: z.string().trim().max(200, "最多 200 個字").default(""),
-}).refine(({ mode, text }) => mode !== "ai" || text !== "", { error: "請輸入問句", path: ["text"] });
+});
+
+const comboLinesSchema = z.array(z.strictObject({
+  itemId: z.string().min(1).max(100), quantity: z.number().int().min(1).max(99),
+})).min(1).max(6);
+
+/** 問兌換助理：問題與最近幾輪對話 */
+export const assistantQuestionSchema = z.strictObject({
+  location: memberLocationSchema,
+  question: z.string().trim().min(1, "請輸入問題").max(200, "最多 200 個字"),
+  history: z.array(z.strictObject({
+    question: z.string().max(200), reply: z.string().max(1000),
+    itemIds: z.array(z.string().max(100)).max(12), combos: z.array(comboLinesSchema).max(6),
+  })).max(ASSISTANT_HISTORY_TURNS).default([]),
+});
+
+/** 兌換助理每一步的 AI 輸出：使用工具、反問或回答。不符合這個格式就要求修正，修正不了視為 AI 失敗 */
+const visitTimeSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null);
+
+export const assistantStepSchema = z.strictObject({
+  // 放在最前面：模型依欄位順序輸出，先拆解需求再決定動作
+  request: z.strictObject({
+    goal: z.string().max(200).describe("會員想達成什麼，一句話"),
+    wants: z.array(z.string().max(100)).max(8).default([]).describe("想要的每一樣東西或每一份，分開寫"),
+    people: z.number().int().min(1).nullable().default(null).describe("人數；沒說就 null"),
+    at: visitTimeSchema.describe("要去的時間，YYYY-MM-DDTHH:MM；沒說就 null"),
+    place: z.string().max(100).nullable().default(null).describe("要去的地區或門市；沒說就 null"),
+    reservePoints: z.number().int().min(0).nullable().default(null).describe("要保留幾點；沒說就 null"),
+    sameStore: z.boolean().default(false).describe("是否要求同一家店領齊"),
+    others: z.array(z.string().max(100)).max(8).default([]).describe("其他條件，例如口味、預算、送禮對象"),
+  }).nullable().default(null).describe("把會員的提問依語意拆成條件，包含前幾輪仍適用的條件"),
+  action: z.enum(["tools", "ask", "answer"]),
+  toolCalls: z.array(z.strictObject({
+    tool: z.enum(assistantTools),
+    area: z.enum(["current", ...locationIds]).default("current"),
+    category: z.string().max(20).nullable().default(null),
+    keywords: z.array(z.string().trim().min(1).max(30)).max(5).default([]),
+    maxPoints: z.number().int().min(0).nullable().default(null),
+    maxKm: z.number().positive().nullable().default(null),
+    at: visitTimeSchema,
+    combos: z.array(z.strictObject({ lines: comboLinesSchema })).max(6).default([]),
+    reservePoints: z.number().int().min(0).default(0),
+  })).max(5).default([]),
+  message: z.string().trim().max(800).default(""),
+  cards: z.array(z.strictObject({ itemId: z.string().max(100), storeId: z.string().max(100) })).max(12).default([])
+    .describe("顯示給會員兌換的品項卡片。會員問有哪些可以換時，列出所有點數足夠的品項，不要只列最近的"),
+  comboIds: z.array(z.string().max(20)).max(6).default([]).describe("推薦的組合；message 建議一次換好幾份或好幾項時一定要填"),
+});
 
 /** 問卷原文的頁碼；省略時回傳全部 */
 export const responsePageSchema = z.object({ page: z.coerce.number().int().min(1).optional() });
+
+/** 操作紀錄與系統問題的頁碼與篩選 */
+export const logPageSchema = z.object({ page: z.coerce.number().int().min(1).default(1) });
+export const operationQuerySchema = logPageSchema.extend({
+  group: z.enum(operationGroupIds, { error: "不支援的篩選" }).optional(),
+});
 
 /** AI 輸出的搜尋條件；不符合這個格式就視為 AI 失敗 */
 export const searchIntentSchema = z.strictObject({
@@ -122,12 +186,13 @@ export const searchIntentSchema = z.strictObject({
   keywords: z.array(z.string().trim().min(1).max(30)).max(5),
 });
 
-/** 管理端「模擬 AI 失敗」開關 */
-export const aiFailureSchema = z.object({ enabled: z.boolean() });
-
 /** 會員選擇的興趣（品牌類別） */
 export const interestsSchema = z.object({
   categoryIds: z.array(z.string().min(1)).max(10, "最多選 10 個興趣"),
+});
+
+export const readNotificationsSchema = z.strictObject({
+  keys: z.array(z.string().min(1).max(200)).max(100),
 });
 
 /** AI 輸出的問卷摘要；不符合這個格式就視為 AI 失敗。引用的回覆另由 acceptSummary 檢查 */

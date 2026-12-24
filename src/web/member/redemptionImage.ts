@@ -4,6 +4,13 @@ import latte from "./images/items/cloudbean-latte.webp";
 import cup from "./images/items/dailypick-cup.webp";
 import bento from "./images/items/haoshi-bento.webp";
 import milktea from "./images/items/sunnytea-milktea.webp";
+import cutlery from "./images/items/dailypick-cutlery.webp";
+import notebook from "./images/items/dailypick-notebook.webp";
+import tote from "./images/items/dailypick-tote.webp";
+import rice from "./images/items/haoshi-rice.webp";
+import soup from "./images/items/haoshi-soup.webp";
+import oolong from "./images/items/sunnytea-oolong.webp";
+import wintermelon from "./images/items/sunnytea-wintermelon.webp";
 import cloudbean from "./images/logos/cloudbean.svg";
 import dailypick from "./images/logos/dailypick.svg";
 import haoshi from "./images/logos/haoshi.svg";
@@ -20,6 +27,13 @@ const itemImages: Record<string, string> = {
   "redemption-sunnytea-milktea": milktea,
   "redemption-haoshi-bento": bento,
   "redemption-dailypick-cup": cup,
+  "redemption-dailypick-cutlery": cutlery,
+  "redemption-dailypick-notebook": notebook,
+  "redemption-dailypick-tote": tote,
+  "redemption-haoshi-rice": rice,
+  "redemption-haoshi-soup": soup,
+  "redemption-sunnytea-oolong": oolong,
+  "redemption-sunnytea-wintermelon": wintermelon,
 };
 const brandLogos: Record<string, string> = {
   "brand-cloudbean": cloudbean,

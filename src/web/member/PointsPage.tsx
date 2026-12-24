@@ -1,6 +1,6 @@
 import type { PointSummary, PointTransaction } from "../../shared/points";
 import { api } from "../api";
-import { Alert, Card, Heading, Loading, Muted, Points, RecordList, RecordRow, Stack, Text, TextLink } from "../ui";
+import { Alert, BalanceCard, Card, Heading, Loading, Muted, Points, RecordList, RecordRow, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { TaskBadge } from "./TaskBadge";
 
@@ -31,7 +31,7 @@ export function PointsPage() {
     <Stack gap={16}>
       <TextLink to="/me">返回個人</TextLink>
       <Heading level={1}>點數</Heading>
-      <Card balance><Text>點數餘額 <Points size="lg">{points.data?.balance ?? "…"} 點</Points></Text></Card>
+      <BalanceCard balance={points.data?.balance} />
       {!points.data ? <Loading /> : (
         <>
           <Records title="點數取得紀錄" empty="目前沒有點數取得紀錄。" items={transactions.filter(({ delta }) => delta > 0)} />

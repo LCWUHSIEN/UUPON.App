@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { TASK_GRANT_SOURCE, type PointGrantRecord, type PointSummary, type PointTransaction } from "../shared/points";
+import { BIRTHDAY_GIFT_SOURCE } from "../shared/birthday";
+import { DEMO_OPENING_SOURCE, TASK_GRANT_SOURCE, type PointGrantRecord, type PointSummary, type PointTransaction } from "../shared/points";
 import { REDEMPTION_SOURCE } from "../shared/redemption";
 import type { GrantUsage } from "../shared/task-verification";
 import type { Db } from "./db";
@@ -19,8 +20,10 @@ export function memberPoints(db: Db, memberId: string): PointSummary {
        LEFT JOIN redemptions r ON p.source_kind = ? AND r.id = p.source_id AND r.member_id = p.member_id
        WHERE p.member_id = ? ORDER BY p.at DESC, p.id DESC`,
     ).all(REDEMPTION_SOURCE, memberId) as (PointTransaction & { sourceLabel: string | null })[];
-    const history = transactions.map(({ sourceLabel, ...entry }) =>
-      sourceLabel === null ? entry : { ...entry, sourceLabel });
+    const history = transactions.map(({ sourceLabel, ...entry }) => {
+      const label = sourceLabels[entry.sourceKind] ?? sourceLabel;
+      return label === null ? entry : { ...entry, sourceLabel: label };
+    });
     return { balance: pointBalance(db, memberId), transactions: history };
   })();
 }
@@ -38,6 +41,8 @@ interface PointEntry extends Omit<PointTransaction, "id" | "campaignName" | "tem
   memberId: string;
   verificationId?: number;
 }
+
+const sourceLabels: Record<string, string> = { [DEMO_OPENING_SOURCE]: "示範點數", [BIRTHDAY_GIFT_SOURCE]: "生日禮" };
 
 /** 由呼叫端在同一筆交易內驗證資格並寫入相關資料。 */
 export function appendPointTransaction(db: Db, entry: PointEntry): string {

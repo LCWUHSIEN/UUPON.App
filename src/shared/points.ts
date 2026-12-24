@@ -1,4 +1,6 @@
 export const TASK_GRANT_SOURCE = "task-grant";
+/** 重建示範資料時預先給示範會員的點數，不是任務獎勵 */
+export const DEMO_OPENING_SOURCE = "demo-opening";
 
 export interface PointTransaction {
   id: string;

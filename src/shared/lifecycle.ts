@@ -50,14 +50,6 @@ export function canEdit(status: StoredStatus): boolean {
   return status === "draft" || status === "pending";
 }
 
-/** 點鑽人員按得到的動作。送審由系統執行：AI 產生的活動直接交給點鑽人員審核，手動建立的不必送審（ADR 0011）。 */
-const operatorActions: CampaignAction[] = ["approve-and-publish", "return", "cancel", "take-down"];
-
-/** 點鑽人員在目前狀態可以執行的動作 */
-export function availableActions(status: StoredStatus): CampaignAction[] {
-  return operatorActions.filter((a) => applyAction(status, a).ok);
-}
-
 interface Timed {
   status: StoredStatus;
   startDate: string | null;

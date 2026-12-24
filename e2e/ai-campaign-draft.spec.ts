@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { aiDialog, breakAi, draftFailed, shootDialog } from "./ai-failure";
 import { evidence } from "./evidence";
 
 function resetDemoDatabase() {
@@ -66,17 +67,20 @@ test("規則不符時提示修正，不會自動發布", async ({ page }) => {
   await page.screenshot({ path: evidence("mvp-10/4-needs-fix.png"), fullPage: true });
 });
 
-test("AI 失敗時保留輸入，可重試或手動建立活動", async ({ page, request }) => {
+test("AI 失敗時保留輸入，可重試或手動建立活動", async ({ page }) => {
   await fillBrief(page);
-  expect((await request.put("/api/settings/ai-failure", { data: { enabled: true } })).ok()).toBe(true);
+  await breakAi(page, "**/api/admin/campaign-draft", draftFailed, "quota");
   await page.getByRole("button", { name: "產生草稿" }).click();
+  await expect(aiDialog(page)).toContainText("原因：API 額度用完或請求太頻繁");
+  await expect(aiDialog(page)).toContainText("到 AI Studio 檢查每日額度");
+  await shootDialog(page, evidence("mvp-10/5-ai-failed.png"));
+  await aiDialog(page).getByRole("button", { name: "知道了" }).click();
   await expect(page.getByRole("alert")).toContainText("你填寫的內容已保留");
   await expect(page.getByLabel("行銷目標")).toHaveValue("推廣冬季新品");
   await expect(page.getByLabel("預算（點）")).toHaveValue("5000");
-  await page.screenshot({ path: evidence("mvp-10/5-ai-failed.png"), fullPage: true });
   await expect(page.getByRole("link", { name: "手動建立活動" }).first()).toBeVisible();
 
-  expect((await request.put("/api/settings/ai-failure", { data: { enabled: false } })).ok()).toBe(true);
+  await page.unroute("**/api/admin/campaign-draft");
   await page.getByRole("button", { name: "重試" }).click();
   await expect(page.getByLabel("活動名稱", { exact: true })).toHaveValue(/推廣冬季新品/);
 });

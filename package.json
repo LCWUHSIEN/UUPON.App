@@ -20,6 +20,7 @@
     "e2e": "playwright test --trace off",
     "e2e:evidence": "node scripts/e2e-evidence.mjs",
     "compare:search": "tsx src/server/compare-search-cli.ts",
+    "accept:assistant": "tsx src/server/assistant-acceptance-cli.ts",
     "check": "npm run typecheck && npm run check:architecture && npm run check:migrations && npm test && npm run build && npm run e2e",
     "theme:build": "astryx theme build src/web/ui/theme/uuponTheme.ts"
   },

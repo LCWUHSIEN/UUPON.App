@@ -6,6 +6,7 @@ import {
   intentHasCriteria,
   searchOffers,
   testLocations,
+  type SearchIntent,
   type SearchOffer,
   type SearchStore,
   type SearchTicket,
@@ -14,8 +15,8 @@ import type { Db } from "./db";
 import { pointBalance } from "./points";
 import { memberTickets, redemptionItems } from "./redemptions";
 import type { SearchIntentProvider } from "./ai/search-intent";
-import { HttpError } from "./errors";
-import { getAiFailure, getDisplayTime } from "./settings";
+import { AiError, failAi, invalidOutput } from "./ai/failure";
+import { getDisplayTime } from "./settings";
 
 interface StoreRow {
   id: string;
@@ -28,18 +29,18 @@ interface StoreRow {
 }
 
 /** 測試位置的編號，或會員手機的座標 */
-type Location = z.infer<typeof nearbySchema>["location"];
+export type Location = z.infer<typeof nearbySchema>["location"];
 export type SearchQuery = Omit<z.infer<typeof searchQuerySchema>, "location"> & { location: Location };
 export type AiSearchQuery = Omit<z.infer<typeof aiSearchQuerySchema>, "location"> & { location: Location };
 
-function resolveLocation(location: Location) {
+export function resolveLocation(location: Location) {
   if (typeof location === "object") return { id: "me", name: "我的位置", ...location };
   return testLocations.find((l) => l.id === location) ?? testLocations[0];
 }
 
 /** 會員的關鍵字折抵搜尋：收集目前可兌換的優惠、會員持有的票券與點數，交給共用規則判定。 */
-/** category：AI 搜尋的結構化類別條件；關鍵字搜尋不使用 */
-export function memberSearch(db: Db, memberId: string, query: SearchQuery, category: string | null = null) {
+/** category：AI 搜尋的結構化類別條件，關鍵字搜尋不使用；at：改用其他時間判斷是否營業，省略時用展示時間 */
+export function memberSearch(db: Db, memberId: string, query: SearchQuery, category: string | null = null, at?: string) {
   return db.transaction(() => {
     const location = resolveLocation(query.location);
     const stores = new Map(
@@ -69,7 +70,7 @@ export function memberSearch(db: Db, memberId: string, query: SearchQuery, categ
       brand: brandOf(t.brand), stores: resolve(t.stores),
     }));
     const balance = pointBalance(db, memberId);
-    const displayTime = getDisplayTime(db);
+    const displayTime = at ?? getDisplayTime(db);
     const results = searchOffers({
       keyword: query.q, category, location, radiusKm: query.radius, displayTime, balance, offers, tickets,
     });
@@ -77,9 +78,18 @@ export function memberSearch(db: Db, memberId: string, query: SearchQuery, categ
   })();
 }
 
-function aiUnavailable(): never {
-  const message = "AI 搜尋暫時無法使用，請改用關鍵字搜尋。";
-  throw new HttpError(503, message, [{ code: "ai-unavailable", message }]);
+async function parseQuestion(db: Db, provider: SearchIntentProvider, question: string): Promise<SearchIntent> {
+  try {
+    const categories = db.prepare("SELECT name FROM categories ORDER BY sort_order").pluck().all() as string[];
+    const parsed = searchIntentSchema.safeParse(await provider.parse(question, { categories }));
+    if (!parsed.success) throw invalidOutput(parsed.error);
+    if (parsed.data.category !== null && !categories.includes(parsed.data.category)) {
+      throw new AiError("invalid-output", "category：不是既有的品牌類別");
+    }
+    return parsed.data;
+  } catch (error) {
+    failAi(db, error, { source: "ai-search", provider: provider.name, reasonFor: "member", message: "AI 搜尋暫時無法使用，請改用關鍵字搜尋。" });
+  }
 }
 
 /** AI 搜尋：AI 把問句轉成搜尋條件，資格仍交給同一套規則判定。AI 失敗時丟出 503。 */
@@ -87,17 +97,7 @@ export async function memberAiSearch(
   db: Db, memberId: string, provider: SearchIntentProvider,
   query: AiSearchQuery,
 ) {
-  if (getAiFailure(db)) aiUnavailable();
-  const categories = db.prepare("SELECT name FROM categories ORDER BY sort_order").pluck().all() as string[];
-  let output: unknown;
-  try {
-    output = await provider.parse(query.question, { categories });
-  } catch {
-    aiUnavailable();
-  }
-  const parsed = searchIntentSchema.safeParse(output);
-  if (!parsed.success || (parsed.data.category !== null && !categories.includes(parsed.data.category))) aiUnavailable();
-  const intent = parsed.data;
+  const intent = await parseQuestion(db, provider, query.question);
   const understood = intentHasCriteria(intent);
   const ai = { provider: provider.name, simulated: provider.simulated, question: query.question, understood, intent };
   const { question: _question, ...where } = query;
@@ -107,19 +107,15 @@ export async function memberAiSearch(
 }
 
 /** 附近可兌換：同一套搜尋規則，整理成每個商品一筆。商城已經沒有的項目不列出，持有的票券在「我的票券」。 */
-export async function memberNearby(
-  db: Db, memberId: string, provider: SearchIntentProvider, { location, mode, text }: z.infer<typeof nearbySchema>,
-): Promise<NearbyResponse> {
-  const where = { location, radius: NEARBY_RADIUS_KM };
-  const search = mode === "ai"
-    ? await memberAiSearch(db, memberId, provider, { ...where, question: text })
-    : { ...memberSearch(db, memberId, { ...where, q: text }), ai: null };
+export function memberNearby(
+  db: Db, memberId: string, { location, text }: z.infer<typeof nearbySchema>,
+): NearbyResponse {
+  const search = memberSearch(db, memberId, { location, radius: NEARBY_RADIUS_KM, q: text });
   const items = new Map(redemptionItems(db, undefined).map((item) => [item.id, item]));
   return {
     location: search.location,
     radiusKm: search.radiusKm,
     balance: search.balance,
-    ai: search.ai,
     offers: nearestOffers(search.results).flatMap(({ itemId, store, pointsShort, ticketId }) => {
       const item = items.get(itemId);
       return item ? [{ item, store, pointsShort, ticketId }] : [];

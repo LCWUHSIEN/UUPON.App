@@ -1,5 +1,17 @@
 /* Astryx 沒有提供、或需要調整的樣式。顏色、間距、字級、圓角一律取自主題 token（theme/uuponTheme.ts）。 */
 html { color: var(--color-text-primary); background: var(--color-background-body); }
+/* 會員端的配色與圓角（ADR 0022）。寫在主題的根元素上，展示列、分頁導覽與對話框也一起套用 */
+[data-astryx-theme]:has(.ui-member) {
+  --color-background-body: var(--uupon-member-background); --color-border: var(--uupon-member-border); --color-border-control: var(--uupon-member-border-control);
+  --color-text-primary: var(--uupon-member-text); --color-text-accent: var(--uupon-member-text); --color-icon-accent: var(--uupon-member-text);
+  --color-text-secondary: var(--uupon-member-text-secondary); --focus-outline-color: var(--uupon-member-text);
+  --color-background-yellow: var(--uupon-member-survey); --color-text-yellow: var(--uupon-member-survey-text);
+  --color-background-red: var(--uupon-member-purchase); --color-text-red: var(--uupon-member-purchase-text);
+  --radius-container: 22px; --radius-element: 14px; }
+/* 會員端的卡片不畫邊線，用淡陰影浮在頁面底色上；按鈕是膠囊形 */
+.ui-member { --ui-shadow: 0 6px 18px -8px rgb(23 48 31 / 0.28); }
+.ui-member :is(.astryx-card, .astryx-clickable-card, .ui-item-card, .ui-shelf-media, .ui-banner) { border-color: transparent; box-shadow: var(--ui-shadow); }
+.ui-member .astryx-button { border-radius: var(--radius-full); }
 /* Astryx 的標題與段落沒有外距；卡片裡直接接著表格或說明時要留一點距離 */
 .ui-block-text { margin-block-end: var(--spacing-2); }
 [data-direction="horizontal"] > .ui-block-text { margin-block-end: 0; }
@@ -12,12 +24,26 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .astryx-clickable-card { isolation: isolate; }
 .astryx-clickable-card > :not(a:first-child) :is(a, button) { position: relative; z-index: 2; }
 
-/* 首頁精選與置頂的活動卡：金框 */
-.ui-card--featured { border: 2px solid var(--uupon-color-gold); }
+/* 首頁精選與置頂的活動卡：主色框 */
+.ui-member .ui-card--featured { border: 2px solid var(--color-accent); }
 
-/* 點數餘額：淡金漸層。紅字在淡金底上不夠清楚，改用深色字 */
-.ui-card--balance { background: linear-gradient(180deg, var(--uupon-color-balance-start), var(--uupon-color-balance-end)); border-color: var(--uupon-color-balance-border); }
-.ui-card--balance .ui-points { color: inherit; }
+/* 點數餘額：左邊上標題、下數字，右邊是點數紀錄按鈕 */
+.ui-balance { position: relative; }
+.ui-balance-card { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-2); padding: var(--spacing-4) var(--spacing-5);
+  border-radius: 28px; background: var(--color-background-surface); box-shadow: var(--ui-shadow); }
+.ui-balance-main { min-width: 0; margin: 0; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+.ui-balance-value { display: flex; flex-wrap: wrap; align-items: baseline; font-size: clamp(1.25rem, 14vw - 1.5rem, 2.25rem); font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.ui-balance-value .ui-points-icon { align-self: center; width: 0.8em; height: 0.8em; margin-inline-end: 0.25em; }
+.ui-balance-unit { color: var(--color-text-primary); font-size: var(--font-size-base); font-weight: 500; white-space: pre; }
+.ui-balance-records { flex: none; display: flex; align-items: center; min-height: 44px; padding-inline: var(--spacing-4) var(--spacing-3); border-radius: var(--radius-full);
+  background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; font-size: var(--font-size-sm); text-decoration: none; }
+.ui-balance-records svg { flex: none; width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ui-balance-records:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 2px; }
+@media (hover: hover) { .ui-balance-records:hover { text-decoration: underline; } }
+/* 首頁的吉祥物從餘額卡後面探出頭，在商標與鈴鐺之間；窄螢幕跟著縮小 */
+.ui-balance-mascot { position: absolute; bottom: calc(100% - 12px); inset-inline-end: 60px; width: min(124px, 100vw - 240px); aspect-ratio: 124 / 84; object-fit: cover; object-position: top; pointer-events: none; }
+/* 會員端沒有內容時的吉祥物 */
+.ui-member .ui-empty::before { content: ""; display: block; height: 7rem; margin-block-end: var(--spacing-2); background: url("./brand/mascot.webp") center / contain no-repeat; }
 
 /* 有商品圖的卡片。圖片疊在最底層，連結（z-index 1）仍蓋住整張卡片。
    直版的文字寬度與淡出位置一起決定對比：調整任一個都要用全黑的圖片重新確認文字對比至少 4.5:1 */
@@ -41,10 +67,10 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 @media (width >= 1024px) { .ui-tile-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); } }
 .ui-tile { display: grid; }
 .ui-item-card { display: flex; flex-direction: column; overflow: hidden; }
-.ui-item-media { position: relative; aspect-ratio: 1; background: var(--uupon-color-gold-muted); }
+.ui-item-media { position: relative; aspect-ratio: 1; background: var(--color-accent-muted); }
 .ui-item-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ui-item-tag { position: absolute; inset-block-end: var(--spacing-2); inset-inline-start: var(--spacing-2); padding: var(--spacing-0-5) var(--spacing-2);
-  border-radius: var(--radius-full); background: var(--uupon-color-gold-muted); color: var(--color-text-yellow); font-size: var(--font-size-sm); }
+  border-radius: var(--radius-full); background: var(--color-accent-muted); color: var(--color-text-yellow); font-size: var(--font-size-sm); }
 .ui-item-body { display: flex; flex: 1; flex-direction: column; gap: var(--spacing-1); padding: var(--spacing-3); }
 /* 名稱固定兩行高，超過截斷 */
 .ui-item-title > * { display: -webkit-box; min-height: 2lh; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--font-size-base); }
@@ -56,7 +82,7 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-modal .astryx-layout-header > div { padding: 0; }
 .ui-brand-mark { display: flex; align-items: center; gap: var(--spacing-1); min-width: 0; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
 .ui-brand-mark img, .ui-brand-initial { flex: none; object-fit: cover; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-full); }
-.ui-brand-initial { display: grid; place-items: center; background: var(--uupon-color-gold-muted); color: var(--color-text-yellow); }
+.ui-brand-initial { display: grid; place-items: center; background: var(--color-accent-muted); color: var(--color-text-yellow); }
 
 /* 首頁的商品架：比商品卡精簡，名稱與點數在框外 */
 .ui-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(8rem, 34%)), 1fr)); gap: var(--spacing-4) var(--spacing-3); margin: 0; padding: 0; list-style: none; }
@@ -73,10 +99,10 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 
 /* 品牌圖卡輪播：每張佔 90% 寬，露出一點相鄰的圖卡，看得出可以左右滑 */
 .ui-banners { min-width: 0; }
-.ui-banner-track { position: relative; display: flex; gap: var(--spacing-3); margin: 0; padding: 0; overflow-x: auto; overscroll-behavior-x: contain;
+.ui-banner-track { position: relative; display: flex; gap: var(--spacing-3); margin: 0; padding: 0 0 14px; overflow-x: auto; overscroll-behavior-x: contain;
   list-style: none; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .ui-banner { position: relative; isolation: isolate; flex: 0 0 90%; display: flex; align-items: center; min-height: 10.5rem; overflow: hidden; scroll-snap-align: center;
-  border-radius: var(--radius-container); background: linear-gradient(120deg, var(--uupon-color-balance-start), var(--uupon-color-balance-end)); }
+  box-sizing: border-box; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-surface); }
 .ui-banner:only-child { flex-basis: 100%; }
 .ui-banner:has(:focus-visible) { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: calc(-1 * var(--focus-outline-width)); }
 /* 圖片從 42% 開始、文字到 58% 為止，淡出方式和直版任務圖卡相同 */
@@ -87,7 +113,7 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-banner-description > * { margin: 0; font-size: var(--font-size-sm); }
 @media (width >= 640px) { .ui-banner { min-height: 13rem; } .ui-banner-body { padding: var(--spacing-6); } .ui-banner-title { font-size: var(--font-size-2xl); } }
 /* 圓點看起來小，可以點的範圍是 24px */
-.ui-banner-controls { display: flex; align-items: center; justify-content: center; margin-block-start: var(--spacing-1); }
+.ui-banner-controls { display: flex; align-items: center; justify-content: center; margin-block-start: -6px; }
 .ui-banner-controls button { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: var(--color-text-secondary); cursor: pointer; }
 .ui-banner-controls button:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); }
 .ui-banner-dot::before { content: ""; width: 0.625rem; height: 0.625rem; border-radius: var(--radius-full); background: var(--color-border-control); }
@@ -136,6 +162,8 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-chips { flex-wrap: wrap; gap: var(--spacing-2); }
 .ui-chips button { border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-full); }
 .ui-chips [aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
+/* 會員端沒選中的篩選是白底，只留淡邊線 */
+.ui-member .ui-chips button:not([aria-pressed="true"]) { border-color: var(--color-border); background: var(--color-background-surface); }
 
 /* 可複選的圓角標籤（Astryx 沒有外觀是標籤的勾選框） */
 .ui-chip { border: 1px solid var(--color-border-control); background: var(--color-background-surface); border-radius: var(--radius-full);
@@ -155,6 +183,28 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-table--numbered :is(th, td):first-child { min-width: 3.5rem; }
 .ui-table--pin-last :is(th, td):last-child { position: sticky; inset-inline-end: 0; min-width: 0; background: var(--color-background-body); }
 .ui-nowrap { white-space: nowrap; }
+/* 放不下時每一列改成卡片（由 Table 依欄數決定），欄位名稱寫在內容左邊 */
+.ui-table td:nth-child(1) { --ui-col: var(--ui-col-1); }
+.ui-table td:nth-child(2) { --ui-col: var(--ui-col-2); }
+.ui-table td:nth-child(3) { --ui-col: var(--ui-col-3); }
+.ui-table td:nth-child(4) { --ui-col: var(--ui-col-4); }
+.ui-table td:nth-child(5) { --ui-col: var(--ui-col-5); }
+.ui-table td:nth-child(6) { --ui-col: var(--ui-col-6); }
+.ui-table td:nth-child(7) { --ui-col: var(--ui-col-7); }
+.ui-table td:nth-child(8) { --ui-col: var(--ui-col-8); }
+.ui-table td:nth-child(9) { --ui-col: var(--ui-col-9); }
+.ui-table td:nth-child(10) { --ui-col: var(--ui-col-10); }
+.ui-table--cards { display: block; width: 100%; }
+.ui-table--cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ui-table--cards tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: var(--spacing-3); }
+.ui-table--cards tbody tr { display: block; padding: var(--spacing-3); background: var(--color-background-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); }
+.ui-table--cards tbody td { display: flow-root; min-width: 0; padding: var(--spacing-1) 0 var(--spacing-1) 6.25rem; border: 0; overflow-wrap: anywhere; white-space: normal; }
+.ui-table--cards tbody td::before { content: var(--ui-col); content: var(--ui-col) / ""; float: inline-start; width: 5.75rem; margin-inline-start: -6.25rem; color: var(--color-text-secondary); font-size: var(--font-size-sm); font-weight: 400; }
+.ui-table--cards tbody td:first-child { font-weight: 600; }
+.ui-table--cards.ui-table--pin-last tbody td:last-child { position: static; background: none; }
+/* 問卷的欄位名稱是整句題目，寫在回答上方 */
+.ui-table--cards.ui-table--numbered tbody td { padding-inline-start: 0; }
+.ui-table--cards.ui-table--numbered tbody td::before { float: none; display: block; width: auto; margin: 0; }
 
 /* 上下相鄰的勾選框要留間隔 */
 .ui-checkbox { padding-block: var(--spacing-1); }
@@ -166,14 +216,29 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 /* 版面 */
 /* 會員端：320px 起單欄；640px 起內文最寬 640px，有卡片格線的頁面 720px；1024px 起格線頁面 960px */
 .ui-member { max-width: 440px; margin: 0 auto;
-  padding: var(--spacing-4); padding-block-end: calc(6rem + env(safe-area-inset-bottom)); }
-html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  padding: var(--spacing-4); padding-block-end: calc(6.5rem + env(safe-area-inset-bottom)); }
+html:has(.ui-member) { scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
 @media (width >= 640px) {
   .ui-member { max-width: 640px; }
   .ui-member:has(.ui-grid) { max-width: 720px; }
 }
+/* 通知入口：和標題同一列、靠右，不佔高度；第一列留出鈴鐺的寬度。數字疊在鈴鐺右上角 */
+.ui-member { position: relative; }
+/* 頁首的淡綠色帶，底部是弧線，橫跨整個畫面 */
+.ui-member { isolation: isolate; }
+.ui-member::before { content: ""; position: absolute; z-index: -1; top: 0; inset-inline: calc(50% - 50vw); height: 200px; background: var(--color-accent-muted); border-radius: 0 0 50% 50% / 0 0 24px 24px; }
+html:has(.ui-member) { overflow-x: clip; }
+/* 有些頁面把返回連結、標題與說明包成一組，這時只縮短返回連結與標題 */
+.ui-bell + * > :first-child:not(:has(h1)), .ui-bell + * > :has(h1) > :is(:first-child, h1) { margin-inline-end: 52px; }
+.ui-bell { position: absolute; z-index: 1; top: var(--spacing-2); right: var(--spacing-4); display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+  border-radius: var(--radius-full); color: var(--color-text-primary); }
+.ui-bell svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.ui-bell span { position: absolute; top: 2px; right: 0; min-width: 20px; padding-inline: 5px; border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent);
+  font-size: 0.75rem; font-weight: 600; line-height: 20px; text-align: center; }
+.ui-bell[aria-current="page"] { background: var(--color-accent-muted); }
+.ui-bell:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: -2px; }
 .ui-wide { max-width: 1200px; margin: 0 auto; padding: var(--spacing-4); }
-/* 會員端最上方的展示列。淡金底上的字用深色 */
+/* 會員端最上方的展示列 */
 .ui-topbar { display: flex; flex-wrap: wrap; gap: var(--spacing-3); align-items: center; justify-content: space-between;
   padding: var(--spacing-2) var(--spacing-4); background: var(--uupon-color-header); color: var(--color-text-primary); font-size: var(--font-size-sm); }
 .ui-topbar a { color: inherit; text-decoration: underline; }
@@ -221,9 +286,13 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bo
   gap: 2px; text-align: center; text-decoration: none; color: var(--color-text-secondary); font-size: clamp(0.75rem, 3.4vw, 0.875rem); }
 .ui-tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
   box-sizing: content-box; padding: 2px var(--spacing-4); border-radius: var(--radius-full); }
-/* 選取中：圖示加主色底，文字用深色粗體 */
-.ui-tabbar a[aria-current="page"] { color: var(--color-text-primary); font-weight: 600; }
-.ui-tabbar a[aria-current="page"] svg { background: var(--color-accent); color: var(--color-on-accent); }
+/* 手機與平板：浮在畫面下方的圓角導覽列 */
+@media (width < 1024px) {
+  .ui-tabbar { inset-inline: 12px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: 640px; margin-inline: auto; padding: 6px; border: 0; border-radius: 26px; box-shadow: 0 8px 28px -6px rgb(23 48 31 / 0.4); }
+}
+/* 選取中：圖示加淡色底，圖示與粗體文字用主色 */
+.ui-tabbar a[aria-current="page"] { color: var(--color-accent); font-weight: 600; }
+.ui-tabbar a[aria-current="page"] svg { background: var(--color-accent-muted); }
 .ui-tabbar a:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: -2px; border-radius: var(--radius-element); }
 @media (width >= 1024px) {
   .ui-tabbar { position: sticky; top: 0; bottom: auto; border-top: 0; border-bottom: var(--border-width) solid var(--color-border); padding: var(--spacing-1); }

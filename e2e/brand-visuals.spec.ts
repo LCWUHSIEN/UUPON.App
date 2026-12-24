@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { evidence } from "./evidence";
 
 /* 品牌識別：商標、點數圖示、任務圖卡的商品圖，以及兩端的主色。 */
 
@@ -59,13 +60,56 @@ test("五個品牌類別的任務圖卡都有商品圖；點圖片也能進入�
   await expect(page).toHaveURL(/\/tasks\/campaign-haoshi-survey$/);
 });
 
-test("會員端主色是紅色配白字，管理端主色是金色配深色字", async ({ page }) => {
+/* 會員端的配色要和原生 App（金、橘、米白底）分得開（ADR 0022） */
+test("會員端主色是商標綠，卡片一律白底；管理端主色仍是金色配深色字", async ({ page }) => {
+  await page.goto("/birthday");
+  const claim = page.getByRole("button", { name: "領取 50 點" });
+  await expect(claim).toHaveCSS("background-color", "rgb(58, 119, 38)");
+  await expect(claim).toHaveCSS("color", "rgb(255, 255, 255)");
   await page.goto("/");
-  const all = page.getByRole("button", { name: "全部" });
-  await expect(all).toHaveCSS("background-color", "rgb(198, 40, 34)");
-  await expect(all).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(page.locator("html")).toHaveCSS("background-color", "rgb(246, 248, 243)");
+  await expect(page.getByRole("button", { name: "全部" })).toHaveCSS("background-color", "rgb(58, 119, 38)");
+  const banner = page.getByRole("region", { name: "品牌圖卡" }).getByRole("listitem").first();
+  for (const white of [banner, card(page), page.getByTestId("points-balance")]) {
+    await expect(white).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(white).toHaveCSS("background-image", "none");
+  }
   await page.goto("/admin");
   const add = page.getByRole("link", { name: "新增活動" });
   await expect(add).toHaveCSS("background-color", "rgb(235, 173, 58)");
   await expect(add).toHaveCSS("color", "rgb(31, 29, 26)");
+  await expect(page.locator("html")).toHaveCSS("background-color", "rgb(253, 251, 247)");
+});
+
+for (const width of [320, 390, 1280]) {
+  test(`${width}px 點數餘額：標題在上、數字放大，右邊是點數紀錄；六位數也放得下`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.route("**/api/member/home*", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), balance: 123456 } });
+    });
+    await page.goto("/");
+    const balance = page.getByTestId("points-balance");
+    await expect(balance.getByText("點數餘額 123456 點")).toBeVisible();
+    const [outer, text, value, records] = await Promise.all([balance, balance.getByText("點數餘額 123456 點"), balance.getByText("123456 點", { exact: true }),
+      balance.getByRole("link", { name: "點數紀錄" })].map(async (l) => (await l.boundingBox())!));
+    expect(value.y).toBeGreaterThanOrEqual(text.y + 16);
+    expect(value.height).toBeLessThan(60);
+    expect(value.x + value.width).toBeLessThanOrEqual(records.x);
+    expect(records.x + records.width).toBeLessThanOrEqual(outer.x + outer.width + 1);
+    expect(records.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+}
+
+test("會員端各頁在手機直式的樣子", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [name, path, text] of [["1-home", "/", "熱門兌換商品"], ["2-activities", "/tasks", "為你推薦"], ["3-mall", "/rewards", "全部商品"],
+    ["4-me", "/me", "目前沒有未使用的票券。"], ["5-points", "/points", "點數扣除紀錄"], ["6-birthday", "/birthday", "生日快樂！"]]) {
+    await page.goto(path);
+    await expect(page.getByText(text).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: evidence(`member-palette/${name}.png`) });
+  }
 });

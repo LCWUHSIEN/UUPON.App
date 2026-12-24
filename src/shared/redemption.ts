@@ -1,7 +1,7 @@
 export const REDEMPTION_SOURCE = "redemption";
 
 export const redemptionKindLabels = { product: "商品", coupon: "優惠券" } as const;
-export const ticketStatusLabels = { unused: "未使用", used: "已使用", expired: "失效" } as const;
+export const ticketStatusLabels = { unused: "未使用", gifting: "贈送中", used: "已使用", expired: "失效" } as const;
 
 export type RedemptionKind = keyof typeof redemptionKindLabels;
 export type StoredTicketStatus = "unused" | "used";
@@ -53,10 +53,18 @@ export interface MemberTicket {
   stores: ApplicableStore[];
   status: TicketStatus;
   expiresOn: string | null;
-  pointsSpent: number;
+  /** 出示給門市核銷的票券編號；好友領取後會換新 */
+  code: string;
+  /** 兌換扣除的點數；好友送的票券不顯示，是 null */
+  pointsSpent: number | null;
+  /** 取得時間：兌換或領取 */
   at: string;
   usedAt: string | null;
   usedStore: NamedLink | null;
+  /** 等待好友領取的贈送；沒有時是 null */
+  gift: { token: string; message: string; expiresAt: string } | null;
+  /** 好友送的票券：贈送者與祝福 */
+  received: { from: string; message: string } | null;
 }
 
 export interface TicketUseResult {
@@ -69,6 +77,8 @@ export interface TicketUseResult {
 export interface AdminRedemption {
   redemptionId: string;
   ticketId: string;
+  /** 票券編號 */
+  code: string;
   memberId: string;
   brandName: string;
   itemName: string;
@@ -77,6 +87,8 @@ export interface AdminRedemption {
   at: string;
   usedAt: string | null;
   usedStoreName: string | null;
+  /** 已被領取的贈送；memberId 是兌換的會員，toMemberId 是領取的會員 */
+  gift: { toMemberId: string; at: string } | null;
 }
 
 type Offer = Pick<RedemptionItem, "pointCost" | "expiresOn" | "stores"> & { brand: NamedLink; active: boolean };
@@ -92,14 +104,17 @@ export const ticketUseRejectionLabels = {
   "ticket-used": "此票券已使用，無法再次核銷。",
   "ticket-expired": "此票券已失效，無法核銷。",
   "store-not-applicable": "此票券不適用於本門市。",
+  "ticket-gifting": "此票券正在贈送中，收回後才能核銷。",
 } as const;
 
 function isExpired(expiresOn: string | null, today: string): boolean {
   return expiresOn !== null && today > expiresOn;
 }
 
-export function ticketStatus(status: StoredTicketStatus, expiresOn: string | null, today: string): TicketStatus {
-  return status === "unused" && isExpired(expiresOn, today) ? "expired" : status;
+export function ticketStatus(status: StoredTicketStatus, expiresOn: string | null, today: string, gifting = false): TicketStatus {
+  if (status === "used") return "used";
+  if (isExpired(expiresOn, today)) return "expired";
+  return gifting ? "gifting" : "unused";
 }
 
 export function isRedemptionItemAvailable(item: Offer, today: string): boolean {
@@ -131,12 +146,13 @@ keyof typeof redemptionRejectionLabels | null {
 }
 
 export function ticketUseRejection(
-  ticket: { status: StoredTicketStatus; expiresOn: string | null; brandId: string; stores: readonly Pick<ApplicableStore, "id" | "brandId">[] },
+  ticket: { status: StoredTicketStatus; expiresOn: string | null; gifting: boolean; brandId: string; stores: readonly Pick<ApplicableStore, "id" | "brandId">[] },
   storeId: string,
   today: string,
 ): keyof typeof ticketUseRejectionLabels | null {
   if (ticket.status === "used") return "ticket-used";
   if (isExpired(ticket.expiresOn, today)) return "ticket-expired";
+  if (ticket.gifting) return "ticket-gifting";
   if (!ticket.stores.some((s) => s.id === storeId && s.brandId === ticket.brandId)) return "store-not-applicable";
   return null;
 }

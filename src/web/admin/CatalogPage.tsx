@@ -21,8 +21,10 @@ import {
   TableRow,
   TextArea,
 } from "../ui";
+import { can } from "../../shared/roles";
 import { useLoad } from "../useLoad";
 import { DataTable } from "./DataTable";
+import { useOperator } from "./operator";
 import { ImageFields, imageSlots, type ImageChanges, type SlotName } from "./ImageFields";
 
 type Tab = "brands" | "products" | "audiences" | "stores";
@@ -45,6 +47,8 @@ interface Data {
 
 /** 維護品牌、產品或服務、目標客群與門市 */
 export function CatalogPage() {
+  const operator = useOperator();
+  const editable = can(operator.role, "catalog-edit");
   const [tab, setTab] = useState<Tab>("brands");
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
   const [images, setImages] = useState<ImageChanges>({});
@@ -81,15 +85,15 @@ export function CatalogPage() {
     let id = savedId as string | undefined;
     setSaving(true);
     try {
-      const { item } = await api<{ item: { id: string } }>(`/admin/${tab}${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", body });
+      const { item } = await api<{ item: { id: string } }>(`/admin/${tab}${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", body, operator });
       id = item.id;
       const remaining = { ...images };
       try {
         for (const [slot, change] of Object.entries(images) as [SlotName, ImageChanges[SlotName]][]) {
           if (change === undefined) continue;
           const path = `/admin/${tab}/${id}/${slot}`;
-          if (change) await uploadImage(path, change.blob);
-          else await api(path, { method: "DELETE" });
+          if (change) await uploadImage(path, change.blob, operator);
+          else await api(path, { method: "DELETE", operator });
           delete remaining[slot];
         }
       } catch (e) {
@@ -138,11 +142,11 @@ export function CatalogPage() {
     <Stack gap={16}>
       <Row align="between">
         <Heading level={1}>品牌與門市</Heading>
-        <Button variant="primary" onClick={() => startEditing({ ...blank[tab] })}>新增{tabLabel}</Button>
+        {editable && <Button variant="primary" onClick={() => startEditing({ ...blank[tab] })}>新增{tabLabel}</Button>}
       </Row>
       <Chips label="資料類別" value={tab} onChange={(t) => (setTab(t), setEditing(null), setMessage(null))} items={tabs} />
       {message && !editing && <Alert tone={message.tone}>{message.text}</Alert>}
-      {editing && (
+      {editable && editing && (
         <Card key={String(editing.id ?? "new")}>
           <Stack>
             <Heading level={2}>{editing.id ? "編輯" : "新增"}{tabLabel}</Heading>
@@ -197,11 +201,11 @@ export function CatalogPage() {
         </Card>
       )}
 
-      <DataTable pinLast head={[...heads[tab], "操作"]} items={rows[tab]} empty={{ title: `目前沒有${tabLabel}。`, description: `按「新增${tabLabel}」建立第一筆。` }}>
+      <DataTable pinLast={editable} head={editable ? [...heads[tab], "操作"] : heads[tab]} items={rows[tab]} empty={{ title: `目前沒有${tabLabel}。`, description: editable ? `按「新增${tabLabel}」建立第一筆。` : undefined }}>
         {(r) => (
           <TableRow key={r.id}>
             {r.cells.map((c, i) => <TableCell key={i} wide={i === r.cells.length - 1}>{c}</TableCell>)}
-            <TableCell><Button name={`編輯 ${r.cells[0]}`} onClick={() => startEditing({ ...r.item })}>編輯</Button></TableCell>
+            {editable && <TableCell><Button name={`編輯 ${r.cells[0]}`} onClick={() => startEditing({ ...r.item })}>編輯</Button></TableCell>}
           </TableRow>
         )}
       </DataTable>

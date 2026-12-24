@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, availableActions, canEdit, displayStatus, hasBeenPublished, isVisibleToMembers, type StoredStatus } from "./lifecycle";
+import { applyAction, canEdit, displayStatus, hasBeenPublished, isVisibleToMembers, type StoredStatus } from "./lifecycle";
 
 describe("活動狀態轉換", () => {
   it.each([
@@ -47,18 +47,6 @@ describe("會員端可見性與顯示狀態", () => {
 
   it.each(["draft", "pending", "cancelled", "taken-down"] as const)("%s 的活動在活動期間內也看不到", (status) => {
     expect(isVisibleToMembers({ status, ...period }, "2027-01-15")).toBe(false);
-  });
-});
-
-describe("點鑽人員可以做的事", () => {
-  it.each([
-    ["draft", ["approve-and-publish", "cancel"]],
-    ["pending", ["approve-and-publish", "return", "cancel"]],
-    ["published", ["take-down"]],
-    ["cancelled", []],
-    ["taken-down", []],
-  ] as const)("%s 可以執行 %j；送審由系統執行，不列入", (status, actions) => {
-    expect(availableActions(status)).toEqual(actions);
   });
 });
 

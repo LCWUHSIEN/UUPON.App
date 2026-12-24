@@ -7,8 +7,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type AnchorHTMLAttributes,
   type ChangeEvent,
+  type CSSProperties,
   type MouseEventHandler,
   type ReactElement,
   type ReactNode,
@@ -52,6 +54,7 @@ import "./theme/uupon.css";
 import "./ui.css";
 import { uuponTheme } from "./theme/uupon";
 import logoUrl from "./brand/uupon-logo.png";
+import mascotUrl from "./brand/mascot.webp";
 import pointsIconUrl from "./brand/points-icon.png";
 
 /* 介面元件。頁面只使用這裡的元件；只有這個資料夾可以引用 @astryxdesign/*（ADR 0009）。 */
@@ -118,7 +121,7 @@ export function Logo() {
   return <img src={logoUrl} alt="UUPON" width={380} height={111} className="ui-logo" />;
 }
 
-/** 點數數字，全站同一種寫法，前面是點數圖示。紅字只放在白底或頁面底色上。 */
+/** 點數數字，全站同一種寫法，前面是點數圖示。 */
 export function Points({ children, size = "md" }: { children: ReactNode; size?: "md" | "lg" }) {
   return <AstryxText size={size === "lg" ? "3xl" : "xl"} weight="bold" hasTabularNumbers className="ui-points"><img src={pointsIconUrl} alt="" className="ui-points-icon" />{children}</AstryxText>;
 }
@@ -197,7 +200,7 @@ export function Loading() {
 
 /** 空清單：說明沒有內容，並給下一步 */
 export function Empty({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
-  return <EmptyState title={title} description={description} actions={action} isCompact />;
+  return <div className="ui-empty"><EmptyState title={title} description={description} actions={action} isCompact /></div>;
 }
 
 export function Muted({ children }: { children: ReactNode }) {
@@ -205,17 +208,33 @@ export function Muted({ children }: { children: ReactNode }) {
 }
 
 /** 卡片。有 to 時整張可點，label 是卡片標題，也是報讀器唸出的連結名稱；卡片裡的其他連結仍可單獨點。 */
-export function Card({ children, featured, balance, subdued, testId, ...link }: {
+export function Card({ children, featured, subdued, testId, ...link }: {
   children: ReactNode;
   featured?: boolean;
-  /** 點數餘額：淡金底，點數改用深色字 */
-  balance?: boolean;
   /** 弱化，用在已經結束、只供查閱的內容 */
   subdued?: boolean;
   testId?: string;
 } & ({ to: string; label: string } | { to?: undefined; label?: undefined })) {
-  const props = { className: featured ? "ui-card--featured" : balance ? "ui-card--balance" : undefined, "data-testid": testId, padding: 4, variant: subdued ? "muted" : "default", children } as const;
+  const props = { className: featured ? "ui-card--featured" : undefined, "data-testid": testId, padding: 4, variant: subdued ? "muted" : "default", children } as const;
   return link.to === undefined ? <AstryxCard {...props} /> : <ClickableCard href={link.to} label={link.label} {...props} />;
+}
+
+/** 點數餘額卡：左邊是餘額，右邊是點數紀錄入口（在點數紀錄頁時省略）。還沒載入時先顯示「…」，版面不跳動。 */
+export function BalanceCard({ balance, recordsTo, mascot }: { balance: number | undefined; recordsTo?: string; mascot?: boolean }) {
+  return (
+    <div className="ui-balance">
+      {mascot && <img src={mascotUrl} alt="" className="ui-balance-mascot" />}
+      <div className="ui-balance-card" data-testid="points-balance">
+        <p className="ui-balance-main">
+          點數餘額{" "}
+          <span className="ui-balance-value ui-points"><img src={pointsIconUrl} alt="" className="ui-points-icon" />{balance ?? "…"}<span className="ui-balance-unit"> 點</span></span>
+        </p>
+        {recordsTo && (
+          <Link to={recordsTo} className="ui-balance-records">點數紀錄<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></Link>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -614,6 +633,22 @@ export function Alert({ tone, children, items }: { tone: keyof typeof bannerStat
 }
 
 /** 表格。畫面太窄時表格本身左右捲動，不把欄位內容擠成一字一行。children 是 TableRow。 */
+/** 螢幕比這個寬度窄時，表格改成卡片；欄位越多越早換。兩欄的表格在手機上也放得下，不換。 */
+const cardsBelow = (columns: number) => (columns >= 10 ? 1200 : columns >= 7 ? 1024 : columns >= 3 ? 768 : 0);
+
+function useNarrowerThan(width: number): boolean {
+  const query = `(width < ${width}px)`;
+  return useSyncExternalStore((onChange) => {
+    const media = window.matchMedia(query);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, () => window.matchMedia(query).matches);
+}
+
+/**
+ * 表格。螢幕放不下時（例如直式的手機與平板），每一列改成一張卡片，欄位名稱寫在內容旁邊，不必左右捲動。
+ * 改變 display 會讓瀏覽器丟掉表格的語意，所以明寫 role。
+ */
 export function Table({ head, numbered, pinLast, children }: {
   head: string[];
   /** 第一欄是編號，用最小寬度 */
@@ -622,23 +657,26 @@ export function Table({ head, numbered, pinLast, children }: {
   pinLast?: boolean;
   children: ReactNode;
 }) {
+  const cards = useNarrowerThan(cardsBelow(head.length));
+  // 欄位名稱交給樣式，寫在每一格前面
+  const labels = Object.fromEntries(head.map((h, i) => [`--ui-col-${i + 1}`, JSON.stringify(h)])) as CSSProperties;
   return (
-    <AstryxTable density="compact" verticalAlign="top" className={["ui-table", numbered && "ui-table--numbered", pinLast && "ui-table--pin-last"].filter(Boolean).join(" ")}>
-      <TableHeader>
-        <AstryxTableRow isHeaderRow>{head.map((h) => <TableHeaderCell key={h} scope="col">{h}</TableHeaderCell>)}</AstryxTableRow>
+    <AstryxTable role="table" style={labels} density="compact" verticalAlign="top" className={["ui-table", cards && "ui-table--cards", numbered && "ui-table--numbered", pinLast && "ui-table--pin-last"].filter(Boolean).join(" ")}>
+      <TableHeader role="rowgroup">
+        <AstryxTableRow isHeaderRow role="row">{head.map((h) => <TableHeaderCell key={h} scope="col" role="columnheader">{h}</TableHeaderCell>)}</AstryxTableRow>
       </TableHeader>
-      <TableBody>{children}</TableBody>
+      <TableBody role="rowgroup">{children}</TableBody>
     </AstryxTable>
   );
 }
 
 export function TableRow({ children, testId }: { children: ReactNode; testId?: string }) {
-  return <AstryxTableRow data-testid={testId}>{children}</AstryxTableRow>;
+  return <AstryxTableRow role="row" data-testid={testId}>{children}</AstryxTableRow>;
 }
 
 /** nowrap 用在日期、時間與編號，窄螢幕時不折行；wide 用在名稱與說明等較長的文字 */
 export function TableCell({ children, nowrap, wide }: { children?: ReactNode; nowrap?: boolean; wide?: boolean }) {
-  return <AstryxTableCell className={nowrap ? "ui-nowrap" : wide ? "ui-cell-wide" : undefined}>{children}</AstryxTableCell>;
+  return <AstryxTableCell role="cell" className={nowrap ? "ui-nowrap" : wide ? "ui-cell-wide" : undefined}>{children}</AstryxTableCell>;
 }
 
 /** 圓角標籤樣式的勾選項，外觀與 Chips 一致，可以複選。 */
@@ -745,14 +783,19 @@ const tabIcons = {
   me: "M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9M4 21c0-4 3.5-6 8-6s8 2 8 6",
 } as const;
 
+const bellIcon = "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4";
+
 /**
  * 會員端外框。1024px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
  * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
  */
-export function MemberFrame({ children, tabs }: {
+export function MemberFrame({ children, tabs, notifications }: {
   children: ReactNode;
   tabs: { to: string; text: string; icon: keyof typeof tabIcons; current: boolean }[];
+  /** 右上方的通知入口，和頁面的第一列（標題或返回連結）並排；unread 是未讀則數 */
+  notifications: { to: string; unread: number; current: boolean };
 }) {
+  const { to, unread, current } = notifications;
   return (
     <>
       <nav className="ui-tabbar" aria-label="會員端導覽">
@@ -763,7 +806,13 @@ export function MemberFrame({ children, tabs }: {
           </Link>
         ))}
       </nav>
-      <main className="ui-member">{children}</main>
+      <main className="ui-member">
+        <Link className="ui-bell" to={to} aria-current={current ? "page" : undefined} aria-label={unread ? `通知，${unread} 則未讀` : "通知"}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={bellIcon} /></svg>
+          {unread > 0 && <span aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}
+        </Link>
+        {children}
+      </main>
     </>
   );
 }

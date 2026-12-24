@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { detectImageType } from "../shared/images";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
+import { logOperation } from "./operations";
 
 /** 可以放圖片的位置：對象（品牌、產品）與欄位 */
 export const imageSlots = [
-  { path: "brands", slot: "logo", kind: "brand", table: "brands", column: "logo_image_id" },
-  { path: "brands", slot: "photo", kind: "brand", table: "brands", column: "photo_image_id" },
-  { path: "products", slot: "photo", kind: "product", table: "products", column: "photo_image_id" },
+  { path: "brands", slot: "logo", kind: "brand", table: "brands", column: "logo_image_id", label: "商標" },
+  { path: "brands", slot: "photo", kind: "brand", table: "brands", column: "photo_image_id", label: "活動圖" },
+  { path: "products", slot: "photo", kind: "product", table: "products", column: "photo_image_id", label: "商品圖" },
 ] as const;
 type ImageSlot = (typeof imageSlots)[number];
 
@@ -15,9 +16,9 @@ type ImageSlot = (typeof imageSlots)[number];
 export const imageUrl = (id: unknown): string | null => (typeof id === "string" ? `/api/images/${id}` : null);
 
 /** 換成新的圖片，或傳入 null 移除；舊圖同時刪除 */
-export function replaceImage(db: Db, { table, column }: ImageSlot, ownerId: string, bytes: Uint8Array | null): void {
+export function replaceImage(db: Db, { kind, table, column, label }: ImageSlot, ownerId: string, bytes: Uint8Array | null, actor: string): void {
   db.transaction(() => {
-    const owner = db.prepare(`SELECT ${column} AS imageId FROM ${table} WHERE id = ?`).get(ownerId) as { imageId: string | null } | undefined;
+    const owner = db.prepare(`SELECT name, ${column} AS imageId FROM ${table} WHERE id = ?`).get(ownerId) as { name: string; imageId: string | null } | undefined;
     if (!owner) throw new HttpError(404, "找不到資料");
     const id = bytes ? randomUUID() : null;
     if (bytes) {
@@ -25,6 +26,7 @@ export function replaceImage(db: Db, { table, column }: ImageSlot, ownerId: stri
     }
     db.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`).run(id, ownerId);
     if (owner.imageId) db.prepare("DELETE FROM images WHERE id = ?").run(owner.imageId);
+    if (bytes || owner.imageId) logOperation(db, actor, bytes ? "upload-image" : "remove-image", { kind, id: ownerId, name: owner.name }, label);
   })();
 }
 

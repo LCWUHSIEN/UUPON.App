@@ -64,8 +64,19 @@ describe("線上展示：同一個網址提供畫面與 API", () => {
     expect(res.headers.get("x-robots-tag")).toBe("noindex");
   });
 
-  it("沒有設定密碼或密碼太短時不啟動", () => {
-    expect(() => sitePasswordFromEnv({})).toThrow("UUPON_SITE_PASSWORD");
+  it("沒有設定密碼時，從其他網站點連結也能直接開啟", async () => {
+    const db = openDatabase(":memory:");
+    seedDemo(db);
+    const open = createSite(createApp(db), { dist, password: sitePasswordFromEnv({}) });
+    const fromOtherSite = { headers: { referer: "https://example.com/", "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" } };
+    for (const path of ["/", "/admin", "/gifts/some-token", "/assets/app-1.js", "/api/settings"]) {
+      expect((await open.request(path, fromOtherSite)).status, path).toBe(200);
+    }
+  });
+
+  it("密碼是選用的；設定了但太短時不啟動", () => {
+    expect(sitePasswordFromEnv({})).toBeNull();
+    expect(sitePasswordFromEnv({ UUPON_SITE_PASSWORD: "" })).toBeNull();
     expect(() => sitePasswordFromEnv({ UUPON_SITE_PASSWORD: "short" })).toThrow("至少 12 個字");
     expect(sitePasswordFromEnv({ UUPON_SITE_PASSWORD: password })).toBe(password);
   });

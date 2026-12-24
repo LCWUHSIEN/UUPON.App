@@ -60,7 +60,7 @@ test("手機一排兩張、平板三張、電腦四張，每張一樣大", async
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/rewards");
     const cards = page.getByTestId(/^redemption-/);
-    await expect(cards).toHaveCount(5);
+    await expect(cards).toHaveCount(12);
     const boxes = await Promise.all((await cards.all()).map(async (c) => (await c.boundingBox())!));
     expect(boxes.filter((b) => Math.abs(b.y - boxes[0].y) < 1), `${width}`).toHaveLength(columns);
     for (const b of boxes) {

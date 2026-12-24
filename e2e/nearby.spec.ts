@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { aiDialog, breakAi, shootDialog } from "./ai-failure";
 import { evidence } from "./evidence";
 import { demoAnswers } from "./facts";
 
@@ -24,8 +25,8 @@ test("從商城切換到附近可兌換：直接列出商品，點數足夠的�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/rewards");
   await page.getByRole("button", { name: "附近可兌換" }).click();
-  await expect(page.getByText("10 公里內有 5 項商品，其中 2 項點數足夠")).toBeVisible();
-  expect((await names(page)).slice(0, 2)).toEqual(["燕麥拿鐵兌換券", "珍珠奶茶兌換券"]);
+  await expect(page.getByText("10 公里內有 12 項商品，其中 8 項點數足夠")).toBeVisible();
+  expect((await names(page)).slice(0, 2)).toEqual(["燕麥拿鐵兌換券", "滷肉飯兌換券"]);
   const latte = page.getByTestId("redemption-redemption-cloudbean-latte");
   await expect(latte).toContainText("0.4 公里・營業中");
   await expect(latte).toContainText("雲豆咖啡 信義店");
@@ -44,7 +45,7 @@ test("從商城切換到附近可兌換：直接列出商品，點數足夠的�
   await latte.getByRole("link", { name: "查看票券" }).click();
   await expect(page).toHaveURL(/\/tickets\//);
   await page.goBack();
-  await expect(page.getByText(/公里內有 5 項商品/)).toBeVisible();
+  await expect(page.getByText(/公里內有 12 項商品/)).toBeVisible();
 });
 
 test("我的位置：點選後才詢問定位；座標不出現在網址，只取到約 100 公尺", async ({ page, context }) => {
@@ -53,7 +54,7 @@ test("我的位置：點選後才詢問定位；座標不出現在網址，只�
   const sent: { url: string; body: string | null }[] = [];
   page.on("request", (r) => { if (r.url().includes("/api/")) sent.push({ url: r.url(), body: r.postData() }); });
   await page.goto("/rewards?view=nearby");
-  await expect(cards(page)).toHaveCount(5);
+  await expect(cards(page)).toHaveCount(12);
   expect(sent.some(({ body }) => body?.includes("lat"))).toBe(false);
   await place(page, "我的位置").click();
   await expect(page.getByTestId("redemption-redemption-cloudbean-latte")).toContainText("雲豆咖啡 大安店");
@@ -70,7 +71,7 @@ test("附近沒有合作門市時說明原因，一鍵改看信義區", async ({
   await expect(page.getByText("我的位置 10 公里內沒有可兌換的商品。示範門市都在台北市。")).toBeVisible();
   await expect(cards(page)).toHaveCount(0);
   await page.getByRole("button", { name: "改看信義區附近" }).click();
-  await expect(cards(page)).toHaveCount(5);
+  await expect(cards(page)).toHaveCount(12);
   await expect(place(page, "信義區")).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -79,37 +80,78 @@ test("不允許定位時保留原本的清單，仍可選擇地區", async ({ pa
     navigator.geolocation.getCurrentPosition = (_ok, fail) => fail?.({ code: 1 } as GeolocationPositionError);
   });
   await page.goto("/rewards?view=nearby");
-  await expect(cards(page)).toHaveCount(5);
+  await expect(cards(page)).toHaveCount(12);
   await place(page, "我的位置").click();
   await expect(page.getByText(/無法取得你的位置/)).toBeVisible();
-  await expect(cards(page)).toHaveCount(5);
+  await expect(cards(page)).toHaveCount(12);
   await expect(place(page, "信義區")).toHaveAttribute("aria-pressed", "true");
   await place(page, "中山區").click();
   await expect(page.getByText(/無法取得你的位置/)).toHaveCount(0);
 });
 
-test("用一句話找：標明模擬 AI；AI 失敗時可改用關鍵字", async ({ page, request }) => {
+const assistantFailed = "兌換助理暫時無法使用，請改用關鍵字搜尋。";
+const openAssistant = async (page: Page, member?: string) => {
   await page.goto("/rewards?view=nearby");
-  await page.getByRole("button", { name: "用一句話找（AI 搜尋）" }).click();
-  await expect(page.getByText(/目前為模擬 AI（規則對照），只驗證操作流程/)).toBeVisible();
-  await page.getByLabel("想找什麼？").fill("附近哪裡可以用點數折抵咖啡？");
-  await page.getByRole("button", { name: "搜尋", exact: true }).click();
-  await expect(page.getByText(/^AI 理解為：/)).toBeVisible();
-  await expect(cards(page)).toHaveCount(2);
-  await page.getByRole("button", { name: "看全部附近商品" }).click();
-  await expect(cards(page)).toHaveCount(5);
+  if (member) await page.getByLabel("示範會員").selectOption({ label: member });
+  await page.getByRole("button", { name: "問兌換助理（AI）" }).click();
+};
 
-  expect((await request.put("/api/settings/ai-failure", { data: { enabled: true } })).ok()).toBe(true);
-  await page.getByLabel("想找什麼？").fill("拿鐵");
-  await page.getByRole("button", { name: "搜尋", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("AI 搜尋暫時無法使用");
-  await page.getByRole("button", { name: "改用關鍵字搜尋" }).click();
+test("兌換助理：提問、追問、兌換組合裡的品項；AI 不會自己扣點", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAssistant(page, "小樂");
+  await expect(page.getByText(/目前為模擬 AI，只能回答下面的範例提問，只驗證操作流程/)).toBeVisible();
+  await expect(cards(page)).toHaveCount(12);
+  await page.screenshot({ path: evidence("assistant/1-open.png"), fullPage: true });
+
+  await page.getByRole("button", { name: "三個人中午各吃一個便當，點數夠嗎？" }).click();
+  await expect(page.getByTestId("assistant-reply")).toContainText("三個雞腿便當要 240 點，可用 200 點，還差 40 點。");
+  await expect(page.getByTestId("assistant-reply")).toContainText("查了：附近品項、點數組合");
+  await expect(page.getByTestId("combo-1")).toContainText("好食堂 內湖店，可一次領齊");
+  await expect(page.getByTestId("combo-1")).toContainText("180 點");
+  // 對話時只留回答推薦的品項
+  await expect(cards(page)).toHaveCount(2);
+  await expect(page.getByText("點數餘額 200 點")).toBeVisible();
+  await page.screenshot({ path: evidence("assistant/2-answer.png"), fullPage: true });
+
+  await page.getByRole("button", { name: "那至少留 50 點，怎麼換？" }).click();
+  await expect(page.getByTestId("combo-1")).toContainText("150 點");
+  await expect(page.getByTestId("combo-2")).toHaveCount(0);
+  await expect(page.getByText(/^推薦過：/)).toBeVisible();
+  await page.screenshot({ path: evidence("assistant/3-follow-up.png"), fullPage: true });
+
+  // 同一品項可以換好幾份，每次都要確認
+  const rice = page.getByTestId("redemption-redemption-haoshi-rice");
+  for (const balance of [150, 100]) {
+    await rice.getByRole("button", { name: "兌換" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "確認兌換" }).click();
+    await expect(page.getByRole("dialog").getByText("兌換成功，已扣除 50 點。")).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "繼續逛" }).click();
+    await expect(page.getByText(`點數餘額 ${balance} 點`)).toBeVisible();
+  }
+
+  await page.getByRole("button", { name: "重新開始" }).click();
+  await expect(page.getByTestId("assistant-reply")).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(12);
+});
+
+test("兌換助理失敗時跳出視窗並保留提問，可改用關鍵字搜尋", async ({ page }) => {
+  await openAssistant(page);
+  await breakAi(page, "**/api/member/assistant", assistantFailed);
+  await page.getByLabel("想怎麼用點數？").fill("拿鐵");
+  await page.getByRole("button", { name: "問助理" }).click();
+  await expect(aiDialog(page)).toContainText(assistantFailed);
+  await shootDialog(page, evidence("assistant/4-failed.png"));
+  await aiDialog(page).getByRole("button", { name: "改用關鍵字搜尋" }).click();
+  await expect(aiDialog(page)).toBeHidden();
+  await expect(page.getByLabel("想怎麼用點數？")).toHaveValue("拿鐵");
   await expect(cards(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "看全部附近商品" }).click();
+  await expect(cards(page)).toHaveCount(12);
 });
 
 test("各寬度都沒有左右捲動", async ({ page }) => {
   await page.goto("/rewards?view=nearby");
-  await expect(cards(page)).toHaveCount(5);
+  await expect(cards(page)).toHaveCount(12);
   for (const width of [320, 390, 640, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width}`).toBeLessThanOrEqual(0);

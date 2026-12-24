@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Db } from "./db";
-import { TASK_GRANT_SOURCE } from "../shared/points";
-import { DEMO_MEMBER_ID } from "./members";
+import { DEMO_OPENING_SOURCE, TASK_GRANT_SOURCE } from "../shared/points";
+import { DEMO_FRIEND_ID, DEMO_MEMBER_ID, demoMembers } from "../shared/members";
+import { appendPointTransaction } from "./points";
 import { wallClock } from "./settings";
 
 type Hours = ({ open: string; close: string } | null)[];
@@ -21,6 +22,8 @@ export const DEMO_DISPLAY_TIME = "2026-12-20T10:00";
 export function seedDemo(db: Db): void {
   db.transaction(() => {
     for (const table of [
+      "notification_reads",
+      "ticket_gifts",
       "ticket_uses",
       "ticket_stores",
       "tickets",
@@ -34,6 +37,8 @@ export function seedDemo(db: Db): void {
       "member_interests",
       "members",
       "campaign_log",
+      "operation_log",
+      "system_issues",
       "campaign_stores",
       "campaigns",
       "stores",
@@ -46,8 +51,12 @@ export function seedDemo(db: Db): void {
       db.prepare(`DELETE FROM ${table}`).run();
     }
 
-    db.prepare("INSERT INTO members (id) VALUES (?)").run(DEMO_MEMBER_ID);
+    for (const { id, birthMonth } of demoMembers) db.prepare("INSERT INTO members (id, birth_month) VALUES (?, ?)").run(id, birthMonth);
     db.prepare("INSERT INTO settings (key, value) VALUES ('display_time', ?)").run(DEMO_DISPLAY_TIME);
+    // 小樂一開始就有點數，用來示範兌換助理的點數組合；小安從 0 點開始走累點主線
+    appendPointTransaction(db, {
+      memberId: DEMO_FRIEND_ID, campaignId: null, sourceKind: DEMO_OPENING_SOURCE, sourceId: DEMO_FRIEND_ID, delta: 200, at: wallClock(),
+    });
 
     const brand = db.prepare("INSERT INTO brands (id, name, category_id, description) VALUES (?, ?, ?, ?)");
     brand.run("brand-cloudbean", "雲豆咖啡", "coffee", "以淺焙單品與季節特調為主的虛構咖啡品牌，僅供展示。");
@@ -238,6 +247,14 @@ function seedMoreMerchants(db: Db, now: string) {
   linkStore.run("campaign-sunnytea-survey", "store-sunnytea-shilin");
   log.run("campaign-sunnytea-survey", now);
 
+  const extra = (id: string, brandId: string, name: string, description: string, kind: string, title: string, points: number, storeId: string) => {
+    product.run(`product-${id}`, brandId, name, description);
+    offer.run(`redemption-${id}`, `product-${id}`, kind, title, points);
+    offerStore.run(`redemption-${id}`, storeId);
+  };
+  extra("sunnytea-oolong", "brand-sunnytea", "四季春青茶", "無糖的原味清茶", "coupon", "晴茶飲四季春青茶兌換券", 20, "store-sunnytea-shilin");
+  extra("sunnytea-wintermelon", "brand-sunnytea", "冬瓜檸檬", "不含咖啡因的冬瓜茶加檸檬汁", "coupon", "晴茶飲冬瓜檸檬兌換券", 25, "store-sunnytea-shilin");
+
   brand.run("brand-haoshi", "好食堂", "dining", "提供家常便當的虛構餐飲品牌，僅供展示。");
   product.run("product-haoshi-bento", "brand-haoshi", "雞腿便當", "炭烤雞腿搭配三樣時蔬");
   store.run("store-haoshi-neihu", "brand-haoshi", "好食堂 內湖店", "台北市內湖區內湖路一段 300 號",
@@ -250,6 +267,9 @@ function seedMoreMerchants(db: Db, now: string) {
   linkStore.run("campaign-haoshi-purchase", "store-haoshi-neihu");
   log.run("campaign-haoshi-purchase", now);
 
+  extra("haoshi-rice", "brand-haoshi", "滷肉飯", "一碗滷肉飯附半顆滷蛋", "coupon", "好食堂滷肉飯兌換券", 50, "store-haoshi-neihu");
+  extra("haoshi-soup", "brand-haoshi", "味噌湯", "豆腐與海帶芽熱湯", "coupon", "好食堂味噌湯兌換券", 15, "store-haoshi-neihu");
+
   brand.run("brand-dailypick", "日日選物", "retail", "販售環保生活用品的虛構選物店，僅供展示。");
   product.run("product-dailypick-cup", "brand-dailypick", "環保隨行杯", "可重複使用的 350ml 隨行杯");
   store.run("store-dailypick-nangang", "brand-dailypick", "日日選物 南港店", "台北市南港區忠孝東路七段 400 號",
@@ -261,6 +281,10 @@ function seedMoreMerchants(db: Db, now: string) {
     50, 150, 7500, "home-featured", now, now);
   linkStore.run("campaign-dailypick-survey", "store-dailypick-nangang");
   log.run("campaign-dailypick-survey", now);
+
+  extra("dailypick-tote", "brand-dailypick", "棉麻購物袋", "可摺疊收納的購物袋", "product", "日日選物棉麻購物袋", 50, "store-dailypick-nangang");
+  extra("dailypick-cutlery", "brand-dailypick", "不鏽鋼餐具組", "筷子、湯匙與收納盒，外食自備", "product", "日日選物不鏽鋼餐具組", 70, "store-dailypick-nangang");
+  extra("dailypick-notebook", "brand-dailypick", "再生紙筆記本", "用回收紙製作的 A5 筆記本", "product", "日日選物再生紙筆記本", 40, "store-dailypick-nangang");
 
   // 每個已發布的品牌都有問卷與指定消費兩種任務；指定消費任務的模擬 POS 交易在 seedDemo 建立
   const more = [

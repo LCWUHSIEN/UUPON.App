@@ -44,7 +44,7 @@ function habitCategoryIds(db: Db, memberId: string): string[] {
          SELECT brand_id, at, id FROM redemptions WHERE member_id = @memberId
          UNION ALL
          SELECT r.brand_id, u.at, u.id FROM ticket_uses u JOIN tickets t ON t.id = u.ticket_id
-           JOIN redemptions r ON r.id = t.redemption_id WHERE r.member_id = @memberId
+           JOIN redemptions r ON r.id = t.redemption_id WHERE t.holder_id = @memberId
        ) ORDER BY at DESC, id LIMIT ${HABIT_WINDOW}
      ) h JOIN brands b ON b.id = h.brand_id`,
   ).pluck().all({ memberId }) as string[];
@@ -54,7 +54,7 @@ function habitCategoryIds(db: Db, memberId: string): string[] {
  * 可參與的任務：依平台規則判定可領點（taskGrantEligibility 已包含「會員端看得到」），
  * 完成條件由任務模板提供。
  */
-function eligibleTasks(db: Db, memberId: string) {
+export function eligibleTasks(db: Db, memberId: string) {
   const today = displayDate(db);
   const brands = new Map(
     (db.prepare(
@@ -68,17 +68,20 @@ function eligibleTasks(db: Db, memberId: string) {
       const brand = c.brandId ? brands.get(c.brandId) : undefined;
       if (!template || !brand) return [];
       return [{
-        id: c.id, name: c.name, copy: c.copy, brand, reward: c.reward, startDate: c.startDate ?? "", placement: c.placement,
+        id: c.id, name: c.name, copy: c.copy, brand, reward: c.reward, startDate: c.startDate ?? "", endDate: c.endDate ?? "", placement: c.placement,
         requirement: template.requirement(c.templateFields), isSurvey: Boolean(template.survey),
       }];
     });
 }
 
+/** 會員的興趣，加上最近使用紀錄的類別 */
+export const preferredCategoryIds = (db: Db, memberId: string): string[] =>
+  [...memberInterests(db, memberId).selected, ...habitCategoryIds(db, memberId)];
+
 /** 任務推薦：可參與與否與挑選方式都由平台規則決定，不呼叫 AI（ADR 0016）。每次讀取重新隨機挑選。 */
 export function memberRecommendations(db: Db, memberId: string): { tasks: RecommendedTask[] } {
-  const preferred = [...memberInterests(db, memberId).selected, ...habitCategoryIds(db, memberId)];
   return {
-    tasks: pickRecommendations(eligibleTasks(db, memberId), preferred)
-      .map(({ startDate: _start, placement: _placement, ...t }) => ({ ...t, eligibility: "eligible" })),
+    tasks: pickRecommendations(eligibleTasks(db, memberId), preferredCategoryIds(db, memberId))
+      .map(({ startDate: _start, endDate: _end, placement: _placement, ...t }) => ({ ...t, eligibility: "eligible" })),
   };
 }

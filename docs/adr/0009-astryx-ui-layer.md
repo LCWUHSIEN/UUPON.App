@@ -7,7 +7,7 @@
 - **套件**：`@astryxdesign/core`、`@astryxdesign/theme-neutral`、`@stylexjs/stylex`，開發用 `@astryxdesign/cli`。版本鎖定，不用 `^`；四個 Astryx 相關套件一起升級。
 - **引用範圍**：只有 `src/web/ui/` 可以引用 `@astryxdesign/*`。頁面仍然只用 `src/web/ui/` 的元件（`AGENTS.md` R3）。
 - **主題**：原始檔是 `src/web/ui/theme/uuponTheme.ts`，用 `npm run theme:build` 產生同資料夾的 `uupon.*`，兩者一起提交。升級 Astryx 後也要重新產生。只做淺色。
-- **配色**：見 [ADR 0012](0012-brand-palette-and-card-images.md)。焦點框、連結與輸入框邊線用深色，不用主色。
+- **配色**：管理端見 [ADR 0012](0012-brand-palette-and-card-images.md)，會員端見 [ADR 0022](0022-member-green-palette-distinct-from-native-app.md)。焦點框、連結與輸入框邊線用深色，不用主色。
 - **觸控尺寸依 `pointer: coarse` 判斷**，不依螢幕寬度。
 - **最低支援 iOS 17**：Astryx 正式支援的下限是 Safari 17。需要 CSS anchor positioning（Safari 26）才能準確定位的元件，例如 Selector 與日期彈出視窗，不使用；選單與日期用原生元素。
 - **不執行 `astryx init`**：它會改寫 `AGENTS.md`。

@@ -77,7 +77,8 @@ test("首頁依寬度排成一、二、三欄；1024px 以上導覽在內容上�
     const nav = (await page.getByRole("navigation", { name: "會員端導覽" }).boundingBox())!;
     const main = (await page.getByRole("main").boundingBox())!;
     if (top) expect(nav.y + nav.height).toBeLessThanOrEqual(main.y + 1);
-    else expect(Math.round(nav.y + nav.height)).toBe(900);
+    // 導覽列浮在畫面底部上方 10px（ADR 0022）
+    else expect(Math.round(nav.y + nav.height)).toBe(890);
   }
 });
 

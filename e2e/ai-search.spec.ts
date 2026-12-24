@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { aiDialog, breakAi, searchFailed, shootDialog } from "./ai-failure";
 import { evidence } from "./evidence";
 
 const latte = "redemption-cloudbean-latte";
 const question = "我現在附近哪裡可以用點數折抵咖啡？";
 
 function resetDemoDatabase() {
-  // 專案只用一個 worker，這個資料庫只給 E2E 使用；重建時也會關閉「模擬 AI 失敗」。
+  // 專案只用一個 worker，這個資料庫只給 E2E 使用。
   execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
     env: { ...process.env, UUPON_DB: "data/e2e.db" },
   });
@@ -57,31 +58,20 @@ test("AI 無法理解問句時提示，並可改用關鍵字搜尋", async ({ pa
   await expect(page.getByRole("textbox", { name: "關鍵字", exact: true })).toBeVisible();
 });
 
-test("管理端可以開關「模擬 AI 失敗」", async ({ page, request }) => {
-  await page.goto("/admin");
-  await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith("/api/settings/ai-failure") && r.ok()),
-    page.getByLabel("模擬 AI 失敗", { exact: true }).check(),
-  ]);
-  expect((await (await request.get("/api/settings")).json()).aiFailure).toBe(true);
-  await page.reload();
-  await expect(page.getByLabel("模擬 AI 失敗", { exact: true })).toBeChecked();
-});
-
-test("AI 失敗時不留下上一題的結果，會員改用關鍵字搜尋繼續查找", async ({ page, request }) => {
+test("AI 失敗時不留下上一題的結果，會員改用關鍵字搜尋繼續查找", async ({ page }) => {
   await page.goto(`/search?mode=ai&ask=${encodeURIComponent(question)}&location=xinyi&radius=3`);
   await expect(page.getByTestId(/^result-/).first()).toBeVisible();
 
   // 同一個頁面裡，AI 開始失敗後再問新問題
-  expect((await request.put("/api/settings/ai-failure", { data: { enabled: true } })).ok()).toBe(true);
+  await breakAi(page, "**/api/member/search/ai?*", searchFailed);
   await page.getByLabel("想找什麼？", { exact: true }).fill("附近哪裡可以折抵拿鐵？");
   await page.getByRole("button", { name: "搜尋", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("AI 搜尋暫時無法使用");
+  await expect(aiDialog(page)).toContainText(searchFailed);
   await expect(page.getByTestId(/^result-/)).toHaveCount(0);
   await expect(page.getByText("AI 理解為")).toHaveCount(0);
-  await page.screenshot({ path: evidence("mvp-06/4-ai-failed.png"), fullPage: true });
+  await shootDialog(page, evidence("mvp-06/4-ai-failed.png"));
 
-  await page.getByRole("button", { name: "改用關鍵字搜尋" }).click();
+  await aiDialog(page).getByRole("button", { name: "改用關鍵字搜尋" }).click();
   await page.getByRole("textbox", { name: "關鍵字", exact: true }).fill("拿鐵");
   await page.getByRole("button", { name: "搜尋", exact: true }).click();
   await expect(page.getByTestId(`result-${latte}-store-cloudbean-xinyi`)).toContainText("需先兌券");

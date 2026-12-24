@@ -1,5 +1,5 @@
 import type { RedemptionItem } from "./redemption";
-import type { SearchIntent, SearchResult } from "./search";
+import type { SearchResult } from "./search";
 
 /** 附近可兌換固定的搜尋範圍（公里） */
 export const NEARBY_RADIUS_KM = 10;
@@ -13,8 +13,6 @@ export interface NearbyResponse {
   location: { id: string; name: string };
   radiusKm: number;
   balance: number;
-  /** 用 AI 搜尋時，AI 對問句的理解 */
-  ai: { simulated: boolean; understood: boolean; intent: SearchIntent } | null;
   offers: NearbyOffer[];
 }
 
