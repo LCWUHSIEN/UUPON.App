@@ -68,7 +68,7 @@ export function eligibleTasks(db: Db, memberId: string) {
       const brand = c.brandId ? brands.get(c.brandId) : undefined;
       if (!template || !brand) return [];
       return [{
-        id: c.id, name: c.name, copy: c.copy, brand, reward: c.reward, startDate: c.startDate ?? "", endDate: c.endDate ?? "", placement: c.placement,
+        id: c.id, name: c.name, copy: c.copy, brand, reward: c.reward, startDate: c.startDate ?? "", endDate: c.endDate ?? "",
         requirement: template.requirement(c.templateFields), isSurvey: Boolean(template.survey),
       }];
     });
@@ -82,6 +82,6 @@ export const preferredCategoryIds = (db: Db, memberId: string): string[] =>
 export function memberRecommendations(db: Db, memberId: string): { tasks: RecommendedTask[] } {
   return {
     tasks: pickRecommendations(eligibleTasks(db, memberId), preferredCategoryIds(db, memberId))
-      .map(({ startDate: _start, endDate: _end, placement: _placement, ...t }) => ({ ...t, eligibility: "eligible" })),
+      .map(({ startDate: _start, endDate: _end, ...t }) => ({ ...t, eligibility: "eligible" })),
   };
 }

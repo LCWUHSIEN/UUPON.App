@@ -78,9 +78,12 @@ describe("審核規則", () => {
       ["獎勵點數", { reward: null }],
       ["名額", { quota: null }],
       ["預算", { budget: null }],
-      ["版位", { placement: null }],
     ] as const)("缺少%s時不能通過", (_label, overrides) => {
       expect(codes(surveyCampaign(overrides))).toContain("missing-field");
+    });
+
+    it("版位是選填，不指定也能通過", () => {
+      expect(codes(surveyCampaign({ placement: null }))).toEqual([]);
     });
 
     it("沒有選任何適用門市時不能通過", () => {

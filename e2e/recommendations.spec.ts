@@ -5,8 +5,6 @@ import { evidence } from "./evidence";
 const bakery = "campaign-wheatfield-demo";
 const coffeeSurvey = "campaign-cloudbean-survey";
 const coffeePurchase = "campaign-cloudbean-purchase";
-/** 示範資料中版位是「為你推薦」的活動 */
-const assigned = "campaign-haoshi-purchase";
 
 function resetDemoDatabase() {
   // 專案只用一個 worker，這個資料庫只給 E2E 使用；重建時也會清掉興趣與使用紀錄。
@@ -55,9 +53,9 @@ test("在「個人」選擇咖啡興趣後，活動與 U 問卷優先推薦咖�
     await expect(page.locator(`[data-testid="campaign-${id}"], [data-testid="recommendation-${id}"]`).first()).toBeVisible();
   }
 
-  // 活動：點鑽人員指定的排最前面，接著是符合興趣的
+  // 活動：符合興趣的排最前面
   await page.goto("/tasks");
-  expect((await recommendedOrder(page)).slice(0, 2)).toEqual([assigned, coffeePurchase]);
+  expect((await recommendedOrder(page))[0]).toBe(coffeePurchase);
   const purchase = page.getByTestId(`recommendation-${coffeePurchase}`);
   await expect(purchase).toContainText("資格：可參與");
   await expect(purchase).toContainText("條件：在適用門市消費滿 NT$150");
@@ -67,18 +65,6 @@ test("在「個人」選擇咖啡興趣後，活動與 U 問卷優先推薦咖�
   await purchase.getByRole("link", { name: "指定消費：雲豆咖啡門市消費" }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${coffeePurchase}$`));
   await expect(page.getByRole("heading", { level: 1, name: "雲豆咖啡門市消費" })).toBeVisible();
-});
-
-test("點鑽人員把版位指定為「為你推薦」並發布後，會員在推薦的第一個看到", async ({ page }) => {
-  await page.goto(`/admin/campaigns/${coffeeSurvey}`);
-  await page.getByLabel("版位").selectOption({ label: "為你推薦" });
-  await page.getByRole("button", { name: "儲存" }).click();
-  await page.getByRole("button", { name: "核准並發布" }).click();
-  await expect(page.getByText("已發布", { exact: true }).first()).toBeVisible();
-  for (let i = 0; i < 3; i++) {
-    await page.goto("/surveys");
-    expect((await recommendedOrder(page))[0]).toBe(coffeeSurvey);
-  }
 });
 
 test("重新進入頁面時，隨機推薦的內容會改變", async ({ page }) => {

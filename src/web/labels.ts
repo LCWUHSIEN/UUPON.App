@@ -4,7 +4,7 @@ import { taskTemplates } from "../shared/templates";
 import type { Tone } from "./ui";
 
 export const taskTemplateName = (id: string | null) => (id ? (taskTemplates[id]?.name ?? id) : "未選擇");
-export const placementName = (id: string | null) => (id ? placements[id as keyof typeof placements] : "未選擇");
+export const placementName = (id: string | null) => (id ? placements[id as keyof typeof placements] : "不指定");
 
 export const statusTone: Record<DisplayStatus, Tone> = {
   draft: "neutral",

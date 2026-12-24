@@ -1498,24 +1498,22 @@ describe("任務推薦（#8）", () => {
     expect((await call("PUT", "/api/member/interests", { categoryIds: ["mars"] })).status).toBe(422);
   });
 
-  const haoshiPurchase = "campaign-haoshi-purchase";
   /** 推薦每次隨機挑選，所以多讀幾次，確認規則每次都成立 */
   const orders = async (isSurvey: boolean) => Promise.all(Array.from({ length: 20 }, async () =>
     ((await recommend()).body.tasks as { id: string; isSurvey: boolean }[]).filter((t) => t.isSurvey === isSurvey).map((t) => t.id)));
 
-  it("活動與問卷各最多 3 個，每次隨機挑選；版位是「為你推薦」的任務固定在最前面", async () => {
+  it("活動與問卷各最多 3 個，每次隨機挑選", async () => {
     await publishCoffeeTasks();
     const [surveys, others] = [await orders(true), await orders(false)];
     for (const ids of [...surveys, ...others]) expect(ids).toHaveLength(3);
-    expect(new Set(surveys.map(String)).size).toBeGreaterThan(1);
-    for (const ids of others) expect(ids[0]).toBe(haoshiPurchase);
+    for (const list of [surveys, others]) expect(new Set(list.map(String)).size).toBeGreaterThan(1);
   });
 
   it("選了咖啡興趣後，合格的咖啡任務每次都排在不相關的任務前面", async () => {
     await publishCoffeeTasks();
     await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] });
     for (const ids of await orders(true)) expect(ids[0]).toBe(coffeeSurvey);
-    for (const ids of await orders(false)) expect(ids.slice(0, 2)).toEqual([haoshiPurchase, coffeePurchase]);
+    for (const ids of await orders(false)) expect(ids[0]).toBe(coffeePurchase);
   });
 
   it("沒選興趣時依使用習慣優先推薦：完成任務與兌換都算，其他會員的紀錄不算", async () => {
@@ -1537,13 +1535,12 @@ describe("任務推薦（#8）", () => {
     expect(Object.keys(task).sort()).toEqual(["brand", "copy", "eligibility", "id", "isSurvey", "name", "requirement", "reward"]);
   });
 
-  it("點鑽人員可以把活動的版位指定為「為你推薦」", async () => {
-    const templates = (await call("GET", "/api/templates")).body;
-    expect(templates.placements).toContainEqual({ id: "recommended", name: "為你推薦" });
-    const id = await createDraft({ placement: "recommended" });
-    await act(id, "submit");
-    await act(id, "approve-and-publish");
-    for (const ids of await orders(true)) expect(ids[0]).toBe(id);
+  it("「為你推薦」不是版位；不指定版位的活動可以發布，並列在會員端", async () => {
+    expect((await call("GET", "/api/templates")).body.placements.map((p: { name: string }) => p.name)).toEqual(["首頁精選", "列表置頂"]);
+    expect((await call("POST", "/api/admin/campaigns", { actor: "小美", draft: { ...validDraft, placement: "recommended" } })).status).toBe(422);
+    const id = await createDraft({ placement: null });
+    expect((await act(id, "approve-and-publish")).status).toBe(200);
+    expect(await homeCampaignIds()).toContain(id);
   });
 
   it("推薦的任務附上資格、條件與獎勵", async () => {
@@ -2241,7 +2238,7 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
       campaign: {
         status: "pending", brandId: "brand-cloudbean", templateId: "survey", startDate: "2026-12-20", endDate: "2027-01-31",
         budget: 5000, reward: 50, quota: 100, storeIds: ["store-cloudbean-daan", "store-cloudbean-xinyi"],
-        placement: "task-center-top",
+        placement: null,
       },
     });
     expect(body.campaign.name).toContain("推廣冬季新品");
@@ -2264,6 +2261,7 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
     const { body } = await generate({ constraints: "獎勵 40 點，名額 20，只在大安店，放首頁" });
     expect(body.campaign).toMatchObject({ reward: 40, quota: 20, storeIds: ["store-cloudbean-daan"], placement: "home-featured" });
     expect(body.estimate).toMatchObject({ maxPoints: 800 });
+    expect((await generate({ constraints: "清單置頂" })).body.campaign.placement).toBe("task-center-top");
   });
 
   it("指定消費模板由模板自己產生專屬欄位", async () => {
@@ -2504,7 +2502,7 @@ describe("示範商家與任務：累點與兌點", () => {
     const placementOf = (id: string) => home.find((c) => c.id === id)?.placement;
     expect(placementOf(tea.survey)).toBe("home-featured");
     expect(placementOf(daily.survey)).toBe("home-featured");
-    expect(placementOf(diner.purchase)).toBe("recommended");
+    expect(placementOf(diner.purchase)).toBe("task-center-top");
     for (const brand of [tea.brand, diner.brand, daily.brand]) {
       expect((await call("GET", `/api/member/brands/${brand}`)).body.stores.length).toBeGreaterThan(0);
     }
@@ -3266,6 +3264,20 @@ describe("每日簽到（ADR 0026）", () => {
     run(migrationFiles.find((f) => f.startsWith("016"))!);
     expect(old.prepare("SELECT date FROM daily_check_ins ORDER BY date").pluck().all()).toEqual(["2026-12-19", "2026-12-20"]);
     expect(old.prepare("SELECT status FROM campaigns ORDER BY id").pluck().all()).toEqual(["taken-down", "cancelled", "published"]);
+    old.close();
+  });
+});
+
+describe("版位改為選填（ADR 0027）", () => {
+  it("升級時把原本指定為「為你推薦」的活動改成不指定，其他版位不變", () => {
+    const old = new Database(":memory:");
+    const run = (name: string) => old.exec(readFileSync(new URL(`./migrations/${name}`, import.meta.url), "utf8"));
+    for (const name of migrationFiles.filter((f) => f < "017")) run(name);
+    for (const [id, placement] of [["a", "recommended"], ["b", "home-featured"]]) {
+      old.prepare("INSERT INTO campaigns (id, status, placement, created_at, updated_at) VALUES (?, 'published', ?, 'at', 'at')").run(id, placement);
+    }
+    run(migrationFiles.find((f) => f.startsWith("017"))!);
+    expect(old.prepare("SELECT placement FROM campaigns ORDER BY id").pluck().all()).toEqual([null, "home-featured"]);
     old.close();
   });
 });

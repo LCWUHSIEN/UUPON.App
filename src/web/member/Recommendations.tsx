@@ -13,7 +13,7 @@ export const useRecommendations = () => useLoad(() => api<{ tasks: RecommendedTa
 export const recommendedFor = (kind: TaskKind, data: { tasks: RecommendedTask[] } | null) =>
   data?.tasks.filter((t) => kindOf(t.isSurvey) === kind) ?? [];
 
-/** 為你推薦：點鑽人員指定的任務，加上隨機挑選的任務。興趣在「個人」設定。推薦失敗時提示改看一般任務清單。 */
+/** 為你推薦：由系統隨機挑選，優先挑符合興趣與使用習慣的。興趣在「個人」設定。推薦失敗時提示改看一般任務清單。 */
 export function Recommendations({ recommendations, kind, campaigns }: {
   recommendations: ReturnType<typeof useRecommendations>;
   kind: TaskKind;
