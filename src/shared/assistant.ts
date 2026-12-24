@@ -17,6 +17,9 @@ export const assistantExamples = [
   "那至少留 50 點，怎麼換？",
 ] as const;
 
+/** 提問時一併附給 AI 的附近品項數量；更多的要用工具查 */
+export const ASSISTANT_NEARBY_ITEMS = 20;
+
 export const assistantTools = ["member", "find-items", "calculate", "stores"] as const;
 export type AssistantTool = (typeof assistantTools)[number];
 export const assistantToolLabels: Record<AssistantTool, string> = {

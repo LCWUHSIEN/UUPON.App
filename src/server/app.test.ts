@@ -1830,6 +1830,17 @@ describe("兌換助理", () => {
     expect(body.offers[0].store.openNow).toBe(false);
   });
 
+  it("一開始就附上附近的品項、門市與營業時間，AI 不必先查就能回答", async () => {
+    const seen = script({ action: "answer", message: "拿鐵 40 點，距離 0.4 公里。", cards: [{ itemId: latte, storeId: "store-cloudbean-xinyi" }] });
+    expect((await ask("想喝咖啡")).body).toMatchObject({ kind: "answer", used: ["find-items"], offers: [{ item: { id: latte } }] });
+    expect(seen).toHaveLength(1);
+    const { nearby } = seen[0];
+    expect(nearby).toMatchObject({ radiusKm: 10, hasMore: false });
+    expect(nearby.items).toHaveLength(12);
+    expect(nearby.items.find((i) => i.itemId === latte)).toMatchObject({ pointCost: 40, storeIds: ["store-cloudbean-xinyi", "store-cloudbean-daan"] });
+    expect(nearby.stores.find((s) => s.storeId === "store-cloudbean-daan")).toMatchObject({ openNow: true, hours: "週一公休、週二三四五六日 09:00–18:00" });
+  });
+
   it("可以先反問，不查任何資料", async () => {
     script({ action: "ask", message: "想吃正餐還是點心？" });
     expect((await ask("推薦一下")).body).toMatchObject({ kind: "ask", message: "想吃正餐還是點心？", offers: [], combos: [], used: [] });
@@ -1946,7 +1957,7 @@ describe("兌換助理", () => {
     }
   });
 
-  it("接上 Gemini 時用較強的模型；忙碌或額度用完時改用另一個，金鑰錯誤則直接失敗", async () => {
+  it("接上 Gemini 時用較強的模型；忙碌、額度用完或太慢時改用另一個，金鑰錯誤則直接失敗", async () => {
     const calls: string[] = [];
     const using = (status: number | null) => {
       calls.length = 0;
@@ -1960,7 +1971,7 @@ describe("兌換助理", () => {
     };
     expect((await using(null)).status).toBe(200);
     expect(calls).toEqual(["smart"]);
-    for (const status of [429, 503]) {
+    for (const status of [429, 503, 504]) {
       expect((await using(status)).status).toBe(200);
       expect(calls).toEqual(["smart", "fast"]);
     }
@@ -2354,6 +2365,18 @@ describe("Gemini 連線設定（ADR 0008，以假的 fetch 走過官方 SDK，�
     expect(calls).toBe(2);
     expect(geminiFailureReason(error)).toBe("timeout");
   }, 10_000);
+
+  it("指定放棄時間時只試一次，視為逾時；忙碌也不重試", async () => {
+    for (const [behavior, reason] of [[hang, "timeout"], [() => reply(503, { error: { code: 503, message: "busy" } }), "unavailable"]] as const) {
+      let calls = 0;
+      const model = geminiJsonModel("test-key", { timeoutMs: 5000, fetch: (_url, init) => { calls++; return behavior(init); } });
+      const start = performance.now();
+      const error = await model.generate({ model: "m", instruction: "i", input: {}, schema: searchIntentSchema, giveUpAfterMs: 50 }).catch((e: unknown) => e);
+      expect(geminiFailureReason(error)).toBe(reason);
+      expect(calls).toBe(1);
+      expect(performance.now() - start).toBeLessThan(1000);
+    }
+  });
 
   it("額度用完（429）不重試，判斷為額度用完", async () => {
     const { calls, error } = await run(() => reply(429, { error: { code: 429, message: "quota", status: "RESOURCE_EXHAUSTED" } }));

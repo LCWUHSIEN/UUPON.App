@@ -14,3 +14,14 @@ export function isOpenAt(hours: WeeklyHours, displayTime: string): boolean {
   const time = displayTime.slice(11, 16);
   return time >= today.open && time < today.close;
 }
+
+/** 一行文字的每週營業時間，時間相同的日子寫在一起，例如「週一公休、週二三四五六日 09:00–18:00」 */
+export function weeklyHoursText(hours: WeeklyHours): string {
+  const days = new Map<string, string>();
+  for (const i of weekdayDisplayOrder) {
+    const day = hours[i];
+    const text = day ? ` ${day.open}–${day.close}` : "公休";
+    days.set(text, (days.get(text) ?? "") + weekdayLabels[i]);
+  }
+  return [...days].map(([text, names]) => (names.length === 7 ? `每天${text}` : `週${names}${text}`)).join("、");
+}

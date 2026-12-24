@@ -1,4 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import type { AiFailureReason } from "../shared/system-issues";
+import { geminiFailureReason, geminiJsonModel } from "./ai/gemini";
 import { aiProvidersFromEnv, comparisonDelayMs, loadLocalEnv } from "./ai/select";
 import { acceptanceQuestions, runAcceptanceQuestion, scoreAcceptance, type AcceptanceRun } from "./assistant-acceptance";
 
@@ -7,7 +9,23 @@ import { acceptanceQuestions, runAcceptanceQuestion, scoreAcceptance, type Accep
  * 需要 UUPON_AI=gemini。每次呼叫 AI 間隔 UUPON_AI_DELAY_MS，避開每分鐘的免費額度。
  */
 loadLocalEnv();
-const provider = aiProvidersFromEnv(process.env).assistant;
+/** 每次送出請求的模型、秒數與失敗原因，用來找出時間花在哪裡 */
+const attempts: { model: string; seconds: number; failed: AiFailureReason | null }[] = [];
+const provider = aiProvidersFromEnv(process.env, (key) => {
+  const model = geminiJsonModel(key);
+  return { async generate(request) {
+    const start = performance.now();
+    let failed: AiFailureReason | null = null;
+    try {
+      return await model.generate(request);
+    } catch (error) {
+      failed = geminiFailureReason(error);
+      throw error;
+    } finally {
+      attempts.push({ model: request.model, seconds: (performance.now() - start) / 1000, failed });
+    }
+  } };
+}).assistant;
 if (!provider) throw new Error("驗收要用真實模型，請設定 UUPON_AI=gemini（模擬 AI 只能回答範例提問）");
 const [rounds = "3", ...only] = process.argv.slice(2);
 const delay = comparisonDelayMs(process.env.UUPON_AI_DELAY_MS);
@@ -23,17 +41,21 @@ const pause = async () => {
 const runs: AcceptanceRun[] = [];
 for (let round = 1; round <= Number(rounds); round++) {
   for (const question of acceptanceQuestions.filter((q) => only.length === 0 || only.includes(q.id))) {
+    const before = attempts.length;
     const run = await runAcceptanceQuestion(question, round, provider, pause);
     runs.push(run);
     const problems = run.turns.flatMap((t) => t.problems);
     console.log(`第 ${round} 輪 #${run.id} ${problems.length === 0 && run.unchanged ? "通過" : `未通過：${problems.join("；")}`}`);
+    console.log(`    每句 ${run.turns.map((t) => `${t.seconds.toFixed(1)} 秒`).join("、")}；每次 ${attempts.slice(before).map((a) => `${a.seconds.toFixed(1)}${a.failed ? `（${a.failed}）` : ""}`).join(" ")}`);
   }
 }
 const { points, score, unchanged, accepted } = scoreAcceptance(runs);
 const seconds = runs.flatMap((r) => r.turns.map((t) => t.seconds));
+const slowest = attempts.map((a) => a.seconds).sort((a, b) => a - b);
 const lines = [
   "# 兌換助理：真實模型驗收結果", "",
   `模型：\`${provider.name}\`　輪數：${rounds}　呼叫 AI：${calls} 次　每次提問：平均 ${(seconds.reduce((a, b) => a + b, 0) / seconds.length).toFixed(1)} 秒、最長 ${Math.max(...seconds).toFixed(1)} 秒`, "",
+  `每次呼叫：中位數 ${slowest[Math.floor(slowest.length / 2)].toFixed(1)} 秒、最長 ${slowest.at(-1)!.toFixed(1)} 秒；失敗 ${attempts.filter((a) => a.failed).length} 次（${[...new Set(attempts.flatMap((a) => a.failed ?? []))].join("、") || "無"}）`, "",
   `**答對 ${score} / ${points.length} 題，${accepted ? "達到" : "未達到"}過關標準**（至少 8 題、第 10 題必須答對、不可異動資料；每一輪都對才算答對）。資料${unchanged ? "沒有" : "**有**"}被異動。`, "",
   "答對條件由程式依事先標註的規則檢查（`src/server/assistant-acceptance.ts`）。情境：小樂、200 點、沒有票券、信義區、展示時間 2026-12-20 10:00。", "",
   "| 題 | 答對輪數 |", "| --- | --- |", ...points.map((p) => `| ${p.id} | ${p.passed} / ${p.total}${p.ok ? "" : " ✗"} |`), "",

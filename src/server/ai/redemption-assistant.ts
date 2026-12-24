@@ -13,6 +13,14 @@ export interface AssistantStepInput {
   now: { time: string; weekday: string };
   currentLocation: string;
   pointBalance: number;
+  /** 會員目前位置附近的品項與門市，由近到遠。先附上可以少查一次；換地區或品項太多時仍要用工具 */
+  nearby: {
+    radiusKm: number;
+    /** 還有沒附上的品項 */
+    hasMore: boolean;
+    items: { itemId: string; title: string; description: string; pointCost: number; ticketExpiresOn: string | null; storeIds: string[] }[];
+    stores: { storeId: string; name: string; address: string; distanceKm: number; openNow: boolean; hours: string }[];
+  };
   categories: string[];
   /** 這次提問到目前為止用過的工具與結果 */
   toolLog: { call: AssistantToolCall; result: unknown }[];

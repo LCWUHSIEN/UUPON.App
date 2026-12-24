@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import {
+  ASSISTANT_NEARBY_ITEMS,
   ASSISTANT_MAX_CALLS,
   ASSISTANT_TIMEOUT_MS,
   collectNumbers,
@@ -11,7 +12,7 @@ import {
   type AssistantReply,
   type ComboLine,
 } from "../shared/assistant";
-import { isOpenAt, weekdayLabels, type WeeklyHours } from "../shared/hours";
+import { isOpenAt, weekdayLabels, weeklyHoursText, type WeeklyHours } from "../shared/hours";
 import type { RedemptionItem } from "../shared/redemption";
 import { NEARBY_RADIUS_KM, type NearbyOffer } from "../shared/nearby";
 import { assistantStepSchema, type assistantQuestionSchema } from "../shared/schemas";
@@ -156,6 +157,28 @@ function assistantTools(db: Db, memberId: string, location: Location) {
     }
   };
 
+  /** 提問時一併附給 AI 的附近品項與門市 */
+  const nearby = (): AssistantStepInput["nearby"] => {
+    const results = memberSearch(db, memberId, { q: "", location, radius: NEARBY_RADIUS_KM }).results
+      .filter((r) => items.has(r.itemId)).sort((a, b) => a.store.distanceKm - b.store.distanceKm);
+    results.forEach(remember);
+    const ids = [...new Set(results.map((r) => r.itemId))];
+    const shown = results.filter((r) => ids.slice(0, ASSISTANT_NEARBY_ITEMS).includes(r.itemId));
+    const stores = new Map(shown.map((r) => [r.store.id, r.store]));
+    return {
+      radiusKm: NEARBY_RADIUS_KM, hasMore: ids.length > ASSISTANT_NEARBY_ITEMS,
+      items: ids.slice(0, ASSISTANT_NEARBY_ITEMS).map((id) => {
+        const item = items.get(id)!;
+        return {
+          itemId: id, title: item.title, description: item.description, pointCost: item.pointCost, ticketExpiresOn: item.expiresOn,
+          storeIds: shown.filter((r) => r.itemId === id).map((r) => r.store.id),
+        };
+      }),
+      stores: [...stores.values()].map((s) => ({
+        storeId: s.id, name: s.name, address: s.address, distanceKm: roundKm(s.distanceKm), openNow: s.openNow, hours: weeklyHoursText(hoursOf.get(s.id) ?? []),
+      })),
+    };
+  };
   /** 卡片：先用查到過的，沒查過就從會員目前的位置算。平台沒有這個品項與門市時是 undefined */
   const offerAt = (itemId: string, storeId: string): NearbyOffer | undefined => {
     const key = `${itemId}@${storeId}`;
@@ -170,7 +193,7 @@ function assistantTools(db: Db, memberId: string, location: Location) {
     const options = (items.get(itemId)?.stores ?? []).flatMap((s) => offerAt(itemId, s.id) ?? []);
     return options.find((o) => preferred.includes(o.store.name)) ?? options.sort((a, b) => a.store.distanceKm - b.store.distanceKm)[0];
   };
-  return { run, items, balance, now, categories, combos, offerAt, offerFor, limits, shortages: () => shortages };
+  return { run, nearby, items, balance, now, categories, combos, offerAt, offerFor, limits, shortages: () => shortages };
 }
 
 /** 一次提問：AI 逐步決定查什麼，平台執行唯讀工具並檢查回答。失敗時丟出 503，畫面退回關鍵字搜尋。 */
@@ -192,6 +215,7 @@ export async function askAssistant(
     now: { time: tools.now, weekday: `星期${weekdayLabels[weekdayOf(tools.now)]}` },
     currentLocation: resolveLocation(location).name,
     pointBalance: tools.balance,
+    nearby: tools.nearby(),
     categories: tools.categories,
     toolLog: [], callsLeft: ASSISTANT_MAX_CALLS, problem: null,
   };
@@ -213,7 +237,7 @@ export async function askAssistant(
       return null;
     }
     if (!step.message) return refuse("message：沒有內容");
-    const known = collectNumbers([input.pointBalance, ...input.toolLog.map((entry) => entry.result)]);
+    const known = collectNumbers([input.pointBalance, input.nearby, ...input.toolLog.map((entry) => entry.result)]);
     asked.forEach((n) => { known.points.add(n); known.km.add(n); });
     const invented = unsupportedNumbers(step.message, known);
     // 只記件數，不記內容，避免把會員的提問寫進系統問題
@@ -235,7 +259,8 @@ export async function askAssistant(
     }
     const reply: AssistantReply = {
       kind: step.action, message: step.message, balance: tools.balance, offers: [...offers.values()], combos,
-      used: [...new Set(input.toolLog.map((entry) => entry.call.tool))],
+      // 附近品項一開始就附給 AI，所以回答一定參考過
+      used: [...new Set([...input.toolLog.map((entry) => entry.call.tool), ...(answer ? ["find-items" as const] : [])])],
     };
     // 規則都符合，但可能漏了對會員有用的資訊：提醒一次，要不要改由 AI 決定
     const reminders = answer && !reminded && input.callsLeft > 1 ? [

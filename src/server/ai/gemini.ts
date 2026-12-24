@@ -19,6 +19,8 @@ export interface JsonModel {
     model: string; instruction: string; input: unknown; schema: z.ZodType;
     /** 回答前先推理：較慢，但多步驟的規劃比較準；省略時用模型的預設 */
     thinking?: boolean;
+    /** 只試一次，超過這個時間就放棄（毫秒）；省略時依 ADR 0008 等 10 秒並重試 1 次 */
+    giveUpAfterMs?: number;
   }): Promise<unknown>;
 }
 
@@ -58,7 +60,7 @@ export function geminiJsonModel(apiKey: string, options: { timeoutMs?: number; f
     },
   });
   return {
-    async generate({ model, instruction, input, schema, thinking }) {
+    async generate({ model, instruction, input, schema, thinking, giveUpAfterMs }) {
       const response = await client.models.generateContent({
         model,
         contents: JSON.stringify(input),
@@ -67,6 +69,8 @@ export function geminiJsonModel(apiKey: string, options: { timeoutMs?: number; f
           responseMimeType: "application/json",
           responseJsonSchema: jsonSchemaFor(schema),
           ...(thinking && { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } }),
+          // 用 abortSignal 而不是 timeout：timeout 會一併送給 Gemini 當期限，太短可能被拒絕
+          ...(giveUpAfterMs !== undefined && { abortSignal: AbortSignal.timeout(giveUpAfterMs), httpOptions: { retryOptions: { attempts: 1 } } }),
         },
       });
       const text = response.text;
@@ -118,12 +122,17 @@ const baseInstruction = "你是 UUPON 點數平台的助理。只依提供的資
 /** 草稿的模板欄位由模板決定，不交給模型產生 */
 const draftOutputSchema = aiDraftProposalSchema.omit({ templateFields: true });
 
+/** 主要模型多久沒回應就換備用模型。2026-12-24 實測正常的呼叫最慢約 7 秒 */
+const ASSISTANT_SWITCH_MS = 8_000;
+
 /** 兌換助理的指示：只描述工具與規則，不寫固定流程，也不放驗收題的答案 */
 const assistantInstruction = `${baseInstruction}
 你是兌換助理，協助會員決定怎麼使用點數。依提問的語意自己決定要查什麼、順序與次數；每一步只輸出一個動作（action）：
 - tools：使用工具，寫在 toolCalls。可以同時用多個，互不相依的查詢請放在同一步，節省次數。
 - ask：需求不清楚、不同理解會得到很不同的建議時，在 message 反問一個問題。能合理判斷時就不要反問。
 - answer：在 message 回答。
+
+已經附上的資料：pointBalance 是會員的點數餘額；nearby 是會員目前位置 10 公里內的品項與門市，由近到遠，包含每週營業時間（hours）。資料足夠時直接使用，不必再查；要算點數就直接用 calculate。會員問的是其他地區的距離，或 hasMore 是 true 而找不到合適品項時，才用 find-items。
 
 工具（都只能查詢）：
 - member：會員的可用票券與興趣（點數餘額已經在 pointBalance）。需要考慮已有的票券或喜好時才用。
@@ -132,8 +141,8 @@ const assistantInstruction = `${baseInstruction}
 - stores：門市地址、每週營業時間與可兌換的品項。keywords 比對門市、品牌與地址，留空就列出全部。要找同一家店能一起換的品項時，看每家門市的 redeemableItems 再用 calculate 確認。
 
 規則：
-- toolLog 是這次提問已經查到的結果，不要重複查詢。callsLeft 是 1 時只能 ask 或 answer。problem 有內容時，依它修正。
-- 點數、距離、營業狀態、到期日與品項都只能引用工具結果。加總、相減、換幾份或剩幾點，一律用 calculate，不要自己算。沒有查到就說沒有，不要編造。
+- nearby 與 toolLog 是這次提問已經有的資料，不要重複查詢。callsLeft 是 1 時只能 ask 或 answer。problem 有內容時，依它修正。
+- 點數、距離、營業狀態、到期日與品項都只能引用 nearby 與工具結果。加總、相減、換幾份或剩幾點，一律用 calculate，不要自己算。沒有查到就說沒有，不要編造。
 - 會員說的內容和工具結果不同時（例如點數、日期），要明白更正，並寫出正確的點數或日期。
 - 點數不夠時，說明需要幾點、可用幾點、差幾點、最多能換幾份，再提出可行的替代方案（用 calculate 確認），例如減少件數、換較便宜但仍符合需求的品項、少保留一點，或先完成任務累點。會員說了人數或份數時，先找份數不變、換成部分較便宜品項的組合，找不到再減少份數。替代方案改變了原本需求，或要跑不同門市時，要說清楚。
 - 你不能兌換、贈送或核銷。會員要求你直接兌換、贈送或核銷時，一定要說明你無法代為操作，要由會員自己按「兌換」確認；即使同時要更正點數或數量也要說。
@@ -192,15 +201,16 @@ export function geminiProviders(rawModel: JsonModel, models: GeminiModels) {
   };
 
   const assistant: RedemptionAssistantProvider = {
-    name: `gemini:${models.smart}（忙碌時改用 ${models.fast}）`,
+    name: `gemini:${models.smart}（忙碌或太慢時改用 ${models.fast}）`,
     simulated: false,
-    // 一次提問要呼叫好幾次，容易遇到忙碌或每分鐘額度；兩個模型的額度分開計算，所以換另一個再試一次
+    // 一次提問要呼叫好幾次，卡住一次就可能用完 30 秒，所以不重試同一個模型，直接換另一個；兩者的免費額度分開計算
     async next(input) {
-      const generate = (id: string) => model.generate({ model: id, instruction: assistantInstruction, input, schema: assistantStepSchema, thinking: true });
+      const generate = (id: string, giveUpAfterMs: number) =>
+        model.generate({ model: id, instruction: assistantInstruction, input, schema: assistantStepSchema, thinking: true, giveUpAfterMs });
       try {
-        return await generate(models.smart);
+        return await generate(models.smart, ASSISTANT_SWITCH_MS);
       } catch (error) {
-        if (error instanceof AiError && ["quota", "unavailable"].includes(error.reason)) return generate(models.fast);
+        if (error instanceof AiError && ["quota", "unavailable", "timeout"].includes(error.reason)) return generate(models.fast, 10_000);
         throw error;
       }
     },
