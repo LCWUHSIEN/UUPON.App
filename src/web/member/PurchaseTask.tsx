@@ -46,6 +46,7 @@ export function PurchaseTask({ path, data, reload }: {
           <Facts>
             <Fact label="獎勵"><Points>{data.reward ?? "—"} 點</Points></Fact>
             <Fact label="最低消費">NT${data.minSpend ?? "—"}</Fact>
+            <Fact label="完成條件">{data.requirement}</Fact>
             <Fact label="活動期間">{data.startDate} 至 {data.endDate}</Fact>
             <Fact label="資格">{taskDecisionLabels[eligibility]}</Fact>
           </Facts>

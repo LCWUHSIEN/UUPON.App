@@ -132,7 +132,7 @@ describe("會員端依活動期間顯示", () => {
     const id = await createDraft({ startDate: "2027-01-10", endDate: "2027-01-31" });
     await act(id, "submit");
     await act(id, "approve-and-publish");
-    expect((await call("GET", `/api/admin/campaigns/${id}`)).body.campaign.displayStatus).toBe("published-not-started");
+    expect((await call("GET", `/api/admin/campaigns/${id}`)).body.campaign.displayStatus).toBe("scheduled");
     expect(await homeCampaignIds()).not.toContain(id);
 
     await call("PUT", "/api/settings/display-time", { displayTime: "2027-01-10T09:00" });
@@ -1175,8 +1175,8 @@ describe("指定消費 API（正式 Migration 005）", () => {
     expect(detail.status).toBe(200);
     expect(detail.body).toMatchObject({ kind: "purchase", minSpend: 150, balance: 0 });
     expect(detail.body.transactions.map((row: { id: string }) => row.id).sort()).toEqual([
-      "demo-pos-100", "demo-pos-180", "demo-pos-daan", "demo-pos-dailypick", "demo-pos-haoshi", "demo-pos-refunded",
-      "demo-pos-sunnytea", "demo-pos-voided", "demo-pos-wheatfield",
+      "demo-pos-100", "demo-pos-180", "demo-pos-daan", "demo-pos-dailypick", "demo-pos-dailypick-october", "demo-pos-dailypick-return", "demo-pos-haoshi", "demo-pos-refunded",
+      "demo-pos-sunnytea", "demo-pos-sunnytea-offpeak", "demo-pos-voided", "demo-pos-wheatfield",
     ]);
     const grant = await post(id);
     expect(grant.status).toBe(201);
@@ -1399,7 +1399,7 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
     seedDemo(db);
     seedDemo(db);
     expect(db.pragma("foreign_key_check")).toEqual([]);
-    expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(10);
+    expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(13);
     expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(12);
     expect((await ticketList()).body.tickets).toEqual([]);
     expect((await points()).body).toEqual({ balance: 0, transactions: [] });
@@ -1528,7 +1528,8 @@ describe("任務推薦（#8）", () => {
 
     const answers = [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "少糖" }];
     expect((await call("POST", "/api/member/tasks/campaign-sunnytea-survey/survey", { answers })).status).toBe(201);
-    for (const ids of await orders(false)) expect(ids.slice(1).sort()).toEqual([coffeePurchase, "campaign-sunnytea-purchase"].sort());
+    const preferred = [coffeePurchase, "campaign-sunnytea-purchase", "campaign-sunnytea-off-peak", "campaign-sunnytea-gift-share"];
+    for (const ids of await orders(false)) expect(preferred).toEqual(expect.arrayContaining(ids.slice(1)));
   });
 
   it("推薦不回傳推薦原因", async () => {
@@ -2540,7 +2541,7 @@ describe("示範商家都有問卷與指定消費兩種任務", () => {
     expect(brands.length).toBe(5);
     for (const brand of brands) {
       const kinds = new Set(campaigns.filter((c) => c.brandId === brand.id).map((c) => c.templateId));
-      expect([brand.id, [...kinds].sort()]).toEqual([brand.id, ["purchase", "survey"]]);
+      expect([brand.id, [...kinds]]).toEqual([brand.id, expect.arrayContaining(["purchase", "survey"])]);
     }
     for (const [id, pos] of [
       ["campaign-wheatfield-purchase", "demo-pos-wheatfield"],
@@ -3053,5 +3054,153 @@ describe("好友贈券", () => {
         .find((o: { item: { id: string } }) => o.item.id === latte).ticketId;
     expect(await held(friend)).toBe(ticketId);
     expect(await held(giver)).toBeNull();
+  });
+});
+
+describe("排程發布（ADR 0023）", () => {
+  const setNow = (displayTime: string) => call("PUT", "/api/settings/display-time", { displayTime });
+  const task = (id: string) => call("GET", `/api/member/tasks/${id}`);
+
+  it("發布日前看不到；發布日到開始日之間是預告，不能參加；開始日後可以領點", async () => {
+    const id = await createDraft({ publishDate: "2026-12-28", startDate: "2026-12-31" });
+    const approved = await act(id, "approve-and-publish");
+    expect(approved.body.campaign).toMatchObject({ status: "published", displayStatus: "scheduled" });
+    expect(approved.body.log.at(-1).detail).toBe("將於 2026-12-28 發布，2026-12-31 開始");
+    expect(await homeCampaignIds()).not.toContain(id);
+    expect((await task(id)).status).toBe(404);
+
+    await setNow("2026-12-28T00:00");
+    const home = await call("GET", "/api/member/home");
+    expect(home.body.campaigns.find((c: { id: string }) => c.id === id)).toMatchObject({ upcoming: true });
+    expect((await task(id)).body.eligibility).toBe("not-started");
+    const early = await call("POST", `/api/member/tasks/${id}/survey`, { answers: [{ questionIndex: 0, optionId: "interested" }] });
+    expect(early).toMatchObject({ status: 409, body: { violations: [{ code: "not-started" }] } });
+    const recommended = await call("GET", "/api/member/recommendations");
+    expect(recommended.body.tasks.map((t: { id: string }) => t.id)).not.toContain(id);
+
+    await setNow("2026-12-31T00:00");
+    expect((await task(id)).body.eligibility).toBe("eligible");
+  });
+
+  it("已排程的活動可以附原因取消排程，回到草稿改期；會員看得到之後只能下架", async () => {
+    const id = await createDraft({ publishDate: "2026-12-28", startDate: "2026-12-31" });
+    await act(id, "approve-and-publish");
+    expect((await act(id, "unschedule")).status).toBe(422);
+    const back = await act(id, "unschedule", "改期");
+    expect(back.body.campaign).toMatchObject({ status: "draft", returnReason: "改期" });
+    await act(id, "approve-and-publish");
+    await setNow("2026-12-28T09:00");
+    expect((await act(id, "unschedule", "太晚了")).status).toBe(409);
+    expect((await act(id, "take-down", "太晚了")).status).toBe(200);
+  });
+
+  it("開始日已過時要先選擇今天開始或整段順延，才能核准", async () => {
+    const dates = { startDate: "2026-12-15", endDate: "2026-12-28" };
+    const first = await createDraft(dates);
+    const blocked = await act(first, "approve-and-publish");
+    expect(blocked).toMatchObject({ status: 422, body: { violations: [{ code: "start-passed" }] } });
+    const approve = (id: string, lateStart: string) =>
+      call("POST", `/api/admin/campaigns/${id}/actions`, { actor: "阿明", action: "approve-and-publish", lateStart });
+    expect((await approve(first, "start-today")).body.campaign).toMatchObject({ status: "published", startDate: "2026-12-20", endDate: "2026-12-28" });
+    const shifted = await approve(await createDraft(dates), "shift");
+    expect(shifted.body.campaign).toMatchObject({ startDate: "2026-12-20", endDate: "2027-01-02" });
+    expect(shifted.body.log.some((l: { action: string; detail: string }) => l.action === "edit" && l.detail.includes("2027-01-02"))).toBe(true);
+  });
+
+  it("順延後仍要通過審核規則，沒通過時不會改到期間", async () => {
+    const id = await createDraft({ startDate: "2026-12-15", endDate: "2026-12-28", budget: 1 });
+    const res = await call("POST", `/api/admin/campaigns/${id}/actions`, { actor: "阿明", action: "approve-and-publish", lateStart: "shift" });
+    expect(res.status).toBe(422);
+    expect((await call("GET", `/api/admin/campaigns/${id}`)).body.campaign).toMatchObject({ status: "draft", startDate: "2026-12-15" });
+  });
+
+  it("待審核的活動接近或超過發布日時標示提醒", async () => {
+    const id = await createDraft({ startDate: "2026-12-23" });
+    await act(id, "submit");
+    const urgency = async () => (await call("GET", `/api/admin/campaigns/${id}`)).body.campaign.approvalUrgency;
+    expect(await urgency()).toBe("soon");
+    await setNow("2026-12-24T10:00");
+    expect(await urgency()).toBe("overdue");
+  });
+
+  it("AI 產生活動草稿可以指定發布日；自動發布後成為已排程，開始日已過則停在待審核", async () => {
+    const brief = { actor: "小美", brandId: "brand-cloudbean", goal: "推廣冬季新品", endDate: "2027-01-31", budget: 5000, templateId: "off-peak", autoPublish: true };
+    const planned = await call("POST", "/api/admin/campaign-draft", { ...brief, publishDate: "2026-12-28", startDate: "2026-12-31" });
+    expect(planned.body).toMatchObject({ autoPublished: true, campaign: { displayStatus: "scheduled", publishDate: "2026-12-28" } });
+    const late = await call("POST", "/api/admin/campaign-draft", { ...brief, startDate: "2026-12-19" });
+    expect(late.body).toMatchObject({ autoPublished: false, campaign: { status: "pending" } });
+  });
+});
+
+describe("離峰消費、好久不見、用券回饋、好友同享（ADR 0024）", () => {
+  const as = async (memberId: string, method: string, path: string, body?: unknown) => {
+    const res = await app.request(`/api/member${path}`, {
+      method, headers: { "content-type": "application/json", "x-member": memberId }, body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const an = "demo-member", le = "demo-friend";
+  const code = (res: { body: { violations: { code: string }[] } }) => res.body.violations[0].code;
+  const redeem = async (memberId: string, itemId: string, expectedPoints: number) =>
+    (await as(memberId, "POST", "/redemptions", { itemId, requestId: crypto.randomUUID(), expectedPoints })).body.ticketId as string;
+  const gift = async (from: string, to: string, ticketId: string) => {
+    await as(from, "POST", `/tickets/${ticketId}/gift`, {});
+    const token = db.prepare("SELECT token FROM ticket_gifts WHERE ticket_id = ?").pluck().get(ticketId) as string;
+    expect((await as(to, "POST", `/gifts/${token}/claim`)).status).toBe(200);
+  };
+
+  it("離峰消費：指定時段的交易才發點", async () => {
+    const path = "/tasks/campaign-sunnytea-off-peak/purchase";
+    expect(code(await as(an, "POST", path, { transactionId: "demo-pos-sunnytea" }))).toBe("purchase-outside-hours");
+    expect((await as(an, "POST", path, { transactionId: "demo-pos-sunnytea-offpeak" })).body.transaction.delta).toBe(25);
+  });
+
+  it("好久不見：只有久未消費的會員看得到，回訪那一筆才發點", async () => {
+    const id = "campaign-dailypick-win-back";
+    const visible = async (m: string) => (await as(m, "GET", "/home")).body.campaigns.some((c: { id: string }) => c.id === id);
+    expect(await visible(an)).toBe(true);
+    expect(await visible(le)).toBe(false);
+    expect((await as(le, "GET", "/brands/brand-dailypick")).body.campaigns.map((c: { id: string }) => c.id)).not.toContain(id);
+    expect((await as(le, "GET", `/tasks/${id}`)).body.eligibility).toBe("not-invited");
+    expect(code(await as(an, "POST", `/tasks/${id}/purchase`, { transactionId: "demo-pos-dailypick" }))).toBe("purchase-too-recent");
+    expect((await as(an, "POST", `/tasks/${id}/purchase`, { transactionId: "demo-pos-dailypick-return" })).status).toBe(201);
+    expect((await as(an, "GET", `/tasks/${id}`)).body.eligibility).toBe("already-claimed");
+  });
+
+  it("用券回饋：核銷後才有紀錄可選，一筆核銷只能發點一次", async () => {
+    const id = "campaign-haoshi-ticket-use";
+    const ticketId = await redeem(le, "redemption-haoshi-soup", 15);
+    expect((await as(le, "GET", `/tasks/${id}`)).body).toMatchObject({ kind: "ticket", eligibility: "eligible", records: [] });
+    const { code: ticketCode } = (await as(le, "GET", `/tickets/${ticketId}`)).body.ticket;
+    expect((await call("POST", `/api/store/tickets/${ticketCode}/use`, { storeId: "store-haoshi-neihu" })).status).toBe(200);
+    const [record] = (await as(le, "GET", `/tasks/${id}`)).body.records;
+    expect(record).toMatchObject({ detail: "好食堂 內湖店", occurredAt: "2026-12-20T10:00", used: false });
+    expect((await as(an, "POST", `/tasks/${id}/ticket`, { recordId: record.id })).status).toBe(404);
+    expect((await as(le, "POST", `/tasks/${id}/ticket`, { recordId: record.id })).body).toMatchObject({ balance: 195, transaction: { delta: 10 } });
+
+    const other = await createDraft({ brandId: "brand-haoshi", storeIds: ["store-haoshi-neihu"], templateId: "ticket-use", templateFields: {} });
+    await act(other, "approve-and-publish");
+    expect(code(await as(le, "POST", `/tasks/${other}/ticket`, { recordId: record.id }))).toBe("ticket-already-used");
+  });
+
+  it("好友同享：好友領取後贈送者可以領點；同一位好友在同一品牌只算一次", async () => {
+    const id = "campaign-sunnytea-gift-share";
+    await gift(le, an, await redeem(le, "redemption-sunnytea-oolong", 20));
+    const [record] = (await as(le, "GET", `/tasks/${id}`)).body.records;
+    expect(record).toMatchObject({ detail: "送給小安", occurredAt: "2026-12-20T10:00" });
+    expect((await as(an, "GET", `/tasks/${id}`)).body.records).toEqual([]);
+    expect((await as(le, "POST", `/tasks/${id}/ticket`, { recordId: record.id })).status).toBe(201);
+
+    const other = await createDraft({ brandId: "brand-sunnytea", storeIds: ["store-sunnytea-shilin"], templateId: "gift-share", templateFields: {} });
+    await act(other, "approve-and-publish");
+    await gift(le, an, await redeem(le, "redemption-sunnytea-wintermelon", 25));
+    const second = (await as(le, "GET", `/tasks/${other}`)).body.records.find((r: { used: boolean }) => !r.used);
+    expect(code(await as(le, "POST", `/tasks/${other}/ticket`, { recordId: second.id }))).toBe("gift-friend-repeated");
+  });
+
+  it("示範的已排程活動在發布日前看不到", async () => {
+    const { body } = await call("GET", "/api/admin/campaigns/campaign-wheatfield-new-year");
+    expect(body.campaign.displayStatus).toBe("scheduled");
+    expect(await homeCampaignIds()).not.toContain("campaign-wheatfield-new-year");
   });
 });

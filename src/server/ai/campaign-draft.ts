@@ -16,7 +16,7 @@ export interface CampaignDraftProvider {
     brand: { id: string; name: string };
     audience: { id: string; name: string } | null;
     stores: { id: string; name: string }[];
-    template: { id: string; name: string; suggestedReward: number; draftFields: Record<string, unknown> };
+    template: { id: string; name: string; suggestedReward: number; requirement: string; draftFields: Record<string, unknown> };
   }): Promise<unknown>;
 }
 

@@ -96,8 +96,8 @@ export function claimGift(db: Db, memberId: string, token: string): { ticketId: 
     const gift = findGift(db, token, memberId);
     if (gift.toMemberId === memberId) return { ticketId: gift.ticketId };
     if (gift.rejection) reject(gift.rejection);
-    db.prepare("UPDATE ticket_gifts SET status = 'claimed', to_member_id = ?, closed_at = ? WHERE id = ?")
-      .run(memberId, wallClock(), gift.id);
+    db.prepare("UPDATE ticket_gifts SET status = 'claimed', to_member_id = ?, closed_at = ?, claimed_display_time = ? WHERE id = ?")
+      .run(memberId, wallClock(), getDisplayTime(db), gift.id);
     db.prepare("UPDATE tickets SET holder_id = ?, code = ? WHERE id = ?").run(memberId, randomUUID(), gift.ticketId);
     return { ticketId: gift.ticketId };
   }).immediate();

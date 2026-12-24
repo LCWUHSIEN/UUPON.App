@@ -132,6 +132,8 @@ export function seedDemo(db: Db): void {
     seedAutumnSurvey(db, now);
     seedMoreMerchants(db, now);
 
+    seedStickinessTasks(db, now);
+
     const otherMember = "demo-pos-other";
     db.prepare("INSERT INTO members (id) VALUES (?)").run(otherMember);
     const pos = db.prepare(
@@ -150,7 +152,42 @@ export function seedDemo(db: Db): void {
     pos.run("demo-pos-wheatfield", DEMO_MEMBER_ID, "brand-wheatfield", "store-wheatfield-zhongshan", 120, "2026-12-20T09:52", "completed");
     pos.run("demo-pos-sunnytea", DEMO_MEMBER_ID, "brand-sunnytea", "store-sunnytea-shilin", 75, "2026-12-20T09:54", "completed");
     pos.run("demo-pos-dailypick", DEMO_MEMBER_ID, "brand-dailypick", "store-dailypick-nangang", 260, "2026-12-20T09:56", "completed");
+    // 離峰消費：12/17 是星期四下午；好久不見：上次在日日選物消費是 10 月
+    pos.run("demo-pos-sunnytea-offpeak", DEMO_MEMBER_ID, "brand-sunnytea", "store-sunnytea-shilin", 90, "2026-12-17T15:10", "completed");
+    pos.run("demo-pos-dailypick-october", DEMO_MEMBER_ID, "brand-dailypick", "store-dailypick-nangang", 180, "2026-10-20T19:00", "completed");
+    pos.run("demo-pos-dailypick-return", DEMO_MEMBER_ID, "brand-dailypick", "store-dailypick-nangang", 320, "2026-12-18T19:20", "completed");
   })();
+}
+
+/** 離峰消費、好久不見、用券回饋、好友同享各一個已發布的活動，以及一個已排程的活動 */
+function seedStickinessTasks(db: Db, now: string) {
+  const campaign = db.prepare(
+    `INSERT INTO campaigns (id, status, name, brand_id, template_id, template_fields, copy, publish_date, start_date, end_date,
+       reward, quota, budget, placement, created_at, updated_at)
+     VALUES (@id, 'published', @name, @brandId, @templateId, @fields, @copy, @publishDate, @startDate, '2027-01-31',
+       @reward, @quota, @budget, 'task-center-top', @now, @now)`,
+  );
+  for (const { storeId, ...c } of [
+    { id: "campaign-sunnytea-off-peak", name: "晴茶飲平日午茶", brandId: "brand-sunnytea", templateId: "off-peak",
+      fields: { minSpend: 60, days: [1, 2, 3, 4, 5], from: "14:00", to: "17:00" }, copy: "平日下午來杯茶",
+      reward: 25, quota: 200, budget: 5000, storeId: "store-sunnytea-shilin" },
+    { id: "campaign-dailypick-win-back", name: "日日選物好久不見", brandId: "brand-dailypick", templateId: "win-back",
+      fields: { minSpend: 200, inactiveDays: 30 }, copy: "好一陣子沒見，回來逛逛",
+      reward: 50, quota: 100, budget: 5000, storeId: "store-dailypick-nangang" },
+    { id: "campaign-haoshi-ticket-use", name: "好食堂用券回饋", brandId: "brand-haoshi", templateId: "ticket-use",
+      fields: {}, copy: "用掉票券，再拿點數",
+      reward: 10, quota: 200, budget: 2000, storeId: "store-haoshi-neihu" },
+    { id: "campaign-sunnytea-gift-share", name: "晴茶飲請好友喝茶", brandId: "brand-sunnytea", templateId: "gift-share",
+      fields: {}, copy: "送好友一杯茶",
+      reward: 10, quota: 200, budget: 2000, storeId: "store-sunnytea-shilin" },
+    { id: "campaign-wheatfield-new-year", name: "麥穗烘焙所新年早餐", brandId: "brand-wheatfield", templateId: "off-peak",
+      fields: { minSpend: 80, days: [1, 2, 3, 4, 5, 6, 0], from: "08:00", to: "10:30" }, copy: "新年第一份早餐",
+      reward: 30, quota: 100, budget: 3000, storeId: "store-wheatfield-zhongshan", publishDate: "2026-12-28", startDate: "2027-01-01" },
+  ]) {
+    campaign.run({ publishDate: null, startDate: "2026-12-10", ...c, fields: JSON.stringify(c.fields), now });
+    db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, ?)").run(c.id, storeId);
+    db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, '示範資料', 'approve-and-publish', '由 seed 建立')").run(c.id, now);
+  }
 }
 
 /** 已結束的雲豆咖啡問卷：18 位模擬會員的去識別化回覆，供問卷摘要與原文回查（#9）示範 */

@@ -246,8 +246,8 @@ export function useTicket(db: Db, code: string, storeId: string): TicketUseResul
       throw new HttpError(409, message, [{ code: reason, message }]);
     }
     const usedAt = wallClock();
-    db.prepare("INSERT INTO ticket_uses (id, ticket_id, store_id, at) VALUES (?, ?, ?, ?)")
-      .run(randomUUID(), ticketId, storeId, usedAt);
+    db.prepare("INSERT INTO ticket_uses (id, ticket_id, store_id, at, display_time) VALUES (?, ?, ?, ?, ?)")
+      .run(randomUUID(), ticketId, storeId, usedAt, getDisplayTime(db));
     db.prepare("UPDATE tickets SET status = 'used' WHERE id = ? AND status = 'unused'").run(ticketId);
     return { ticketId, status: "used" as const, usedAt, store };
   }).immediate();

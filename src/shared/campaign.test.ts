@@ -11,6 +11,7 @@ function surveyCampaign(overrides: Partial<CampaignDraft> = {}): CampaignDraft {
     templateId: "survey",
     templateFields: { questions: ["你想試喝本季新品嗎？"] },
     copy: "填問卷送 50 點",
+    publishDate: null,
     startDate: "2027-01-01",
     endDate: "2027-01-31",
     reward: 50,
@@ -38,8 +39,14 @@ describe("審核規則", () => {
   });
 
   describe("活動期間", () => {
-    it("開始日與結束日同一天時不能通過", () => {
-      expect(codes(surveyCampaign({ startDate: "2027-01-10", endDate: "2027-01-10" }))).toContain("period-order");
+    it("開始日與結束日同一天是一日活動，可以通過", () => {
+      expect(codes(surveyCampaign({ startDate: "2027-01-10", endDate: "2027-01-10" }))).toEqual([]);
+    });
+
+    it("發布日可以早於或等於開始日，不能晚於開始日", () => {
+      expect(codes(surveyCampaign({ publishDate: "2026-12-28" }))).toEqual([]);
+      expect(codes(surveyCampaign({ publishDate: "2027-01-01" }))).toEqual([]);
+      expect(codes(surveyCampaign({ publishDate: "2027-01-02" }))).toEqual(["publish-after-start"]);
     });
 
     it("開始日晚於結束日時不能通過", () => {
@@ -131,6 +138,36 @@ describe("審核規則", () => {
     it("指定消費沒有最低消費金額或金額為 0 違反模板", () => {
       expect(codes(purchase({ templateFields: {} }))).toContain("template-violation");
       expect(codes(purchase({ templateFields: { minSpend: 0 } }))).toContain("template-violation");
+    });
+
+    const offPeak = (fields: Record<string, unknown> = {}, overrides: Partial<CampaignDraft> = {}) => surveyCampaign({
+      templateId: "off-peak", templateFields: { minSpend: 100, days: [1, 2, 3, 4, 5], from: "14:00", to: "17:00", ...fields }, ...overrides,
+    });
+
+    it("離峰消費要有星期與時段，結束時間要晚於開始時間", () => {
+      expect(codes(offPeak())).toEqual([]);
+      for (const bad of [{ days: [] }, { days: [7] }, { from: "" }, { to: "14:00" }, { minSpend: 0 }]) {
+        expect(codes(offPeak(bad))).toContain("template-violation");
+      }
+    });
+
+    it("離峰消費的活動期間沒有任何指定的星期時不能通過", () => {
+      // 2027-01-09 是星期六
+      expect(codes(offPeak({}, { startDate: "2027-01-09", endDate: "2027-01-10" }))).toEqual(["template-violation"]);
+      expect(codes(offPeak({}, { startDate: "2027-01-09", endDate: "2027-01-11" }))).toEqual([]);
+    });
+
+    it("好久不見的天數須為 7–365", () => {
+      const winBack = (inactiveDays: unknown) => surveyCampaign({ templateId: "win-back", templateFields: { minSpend: 100, inactiveDays } });
+      expect(codes(winBack(30))).toEqual([]);
+      for (const bad of [6, 366, null, 7.5]) expect(codes(winBack(bad))).toContain("template-violation");
+    });
+
+    it("用券回饋與好友同享不需要專屬欄位，獎勵最多 50 點", () => {
+      for (const templateId of ["ticket-use", "gift-share"]) {
+        expect(codes(surveyCampaign({ templateId, templateFields: {} }))).toEqual([]);
+        expect(codes(surveyCampaign({ templateId, templateFields: {}, reward: 51, budget: 5100 }))).toEqual(["template-violation"]);
+      }
     });
   });
 });

@@ -1,4 +1,4 @@
-import { applyAction, type CampaignAction, type StoredStatus } from "./lifecycle";
+import { applyAction, isActionAvailable, type CampaignAction, type DisplayStatus, type StoredStatus } from "./lifecycle";
 
 /** 點鑽管理端的權限。查看活動、品牌與門市、兌換紀錄不需要權限，每種角色都看得到。 */
 export type Permission = "campaign-edit" | "campaign-review" | "catalog-edit" | "operations-view" | "issues-view" | "demo-settings";
@@ -18,13 +18,13 @@ export const roles = {
     description: "可以使用所有功能。",
     permissions: ["campaign-edit", "campaign-review", "catalog-edit", "operations-view", "issues-view", "demo-settings"],
     // 管理者自己就能核准，不必先送審
-    actions: { draft: ["approve-and-publish", "cancel"], pending: ["approve-and-publish", "return", "cancel"], published: ["take-down"] },
+    actions: { draft: ["approve-and-publish", "cancel"], pending: ["approve-and-publish", "return", "cancel"], published: ["unschedule", "take-down"] },
   },
   reviewer: {
     label: "審核者",
-    description: "核准並發布、退回、取消待審核的活動，下架已發布的活動；可以查閱操作紀錄。不能修改內容。",
+    description: "核准並發布、退回、取消待審核的活動，取消排程與下架已發布的活動；可以查閱操作紀錄。不能修改內容。",
     permissions: ["campaign-review", "operations-view"],
-    actions: { pending: ["approve-and-publish", "return", "cancel"], published: ["take-down"] },
+    actions: { pending: ["approve-and-publish", "return", "cancel"], published: ["unschedule", "take-down"] },
   },
   editor: {
     label: "編輯",
@@ -47,13 +47,13 @@ export function can(role: Role, permission: Permission): boolean {
   return (roles[role].permissions as readonly Permission[]).includes(permission);
 }
 
-/** 這個角色在活動目前狀態看得到的動作 */
-export function availableActions(status: StoredStatus, role: Role): CampaignAction[] {
+/** 這個角色在活動目前狀態看得到的動作；shown 是依展示時間推算的狀態 */
+export function availableActions(status: StoredStatus, role: Role, shown: DisplayStatus = status): CampaignAction[] {
   const actions: RoleSpec["actions"] = roles[role].actions;
-  return (actions[status] ?? []).filter((a) => applyAction(status, a).ok);
+  return (actions[status] ?? []).filter((a) => applyAction(status, a).ok && isActionAvailable(a, shown));
 }
 
 /** 這個角色能不能執行動作。管理者不受限制；活動狀態是否允許另由 applyAction 判斷。 */
-export function mayPerform(role: Role, status: StoredStatus, action: CampaignAction): boolean {
-  return role === "admin" || availableActions(status, role).includes(action);
+export function mayPerform(role: Role, status: StoredStatus, action: CampaignAction, shown: DisplayStatus = status): boolean {
+  return role === "admin" || availableActions(status, role, shown).includes(action);
 }

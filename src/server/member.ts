@@ -1,9 +1,10 @@
-import { isVisibleToMembers } from "../shared/lifecycle";
+import { isUpcoming, isVisibleToMembers } from "../shared/lifecycle";
 import { TASK_GRANT_SOURCE } from "../shared/points";
 import { isOpenAt, type WeeklyHours } from "../shared/hours";
 import { findCampaign, listCampaigns, type Campaign } from "./campaigns";
 import type { Db } from "./db";
 import { imageUrl } from "./images";
+import { isInvited } from "./invitations";
 import { displayDate, getDisplayTime } from "./settings";
 
 interface BrandRow {
@@ -28,9 +29,10 @@ const toBrand = (r: BrandRow) => ({
   photoUrl: imageUrl(r.photo_image_id),
 });
 
-function visibleCampaigns(db: Db): Campaign[] {
+/** 會員看得到的活動，包含還沒開始的預告；只給部分會員的任務，不符合的會員看不到 */
+function visibleCampaigns(db: Db, memberId: string): Campaign[] {
   const today = displayDate(db);
-  return listCampaigns(db).filter((c) => isVisibleToMembers(c, today));
+  return listCampaigns(db).filter((c) => isVisibleToMembers(c, today) && isInvited(db, memberId, c));
 }
 
 function memberCampaign(db: Db, c: Campaign) {
@@ -43,14 +45,15 @@ function memberCampaign(db: Db, c: Campaign) {
     reward: c.reward,
     startDate: c.startDate,
     endDate: c.endDate,
+    upcoming: isUpcoming(c, displayDate(db)),
     placement: c.placement,
     stores: c.storeIds.map((id) => db.prepare("SELECT id, name FROM stores WHERE id = ?").get(id) as { id: string; name: string }),
     brand: toBrand(brand),
   };
 }
 
-export function memberHome(db: Db, categoryId?: string) {
-  const campaigns = visibleCampaigns(db)
+export function memberHome(db: Db, memberId: string, categoryId?: string) {
+  const campaigns = visibleCampaigns(db, memberId)
     .map((c) => memberCampaign(db, c))
     .filter((c) => !categoryId || c.brand.category.id === categoryId);
   return { displayTime: getDisplayTime(db), campaigns };
@@ -91,13 +94,13 @@ function memberStore(db: Db, r: StoreRow) {
   };
 }
 
-export function brandPage(db: Db, brandId: string) {
+export function brandPage(db: Db, memberId: string, brandId: string) {
   const row = db.prepare(`${brandQuery} WHERE b.id = ?`).get(brandId) as BrandRow | undefined;
   if (!row) return null;
   const stores = (db.prepare("SELECT * FROM stores WHERE brand_id = ? ORDER BY name").all(brandId) as StoreRow[]).map(
     (s) => memberStore(db, s),
   );
-  const campaigns = visibleCampaigns(db)
+  const campaigns = visibleCampaigns(db, memberId)
     .filter((c) => c.brandId === brandId)
     .map((c) => memberCampaign(db, c));
   return { brand: toBrand(row), stores, campaigns };

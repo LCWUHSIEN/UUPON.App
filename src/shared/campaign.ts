@@ -1,3 +1,4 @@
+import { periodDays, type Schedule } from "./schedule";
 import { getTaskTemplate } from "./templates";
 
 export const placements = {
@@ -15,6 +16,8 @@ export interface CampaignDraft {
   templateId: string | null;
   templateFields: Record<string, unknown>;
   copy: string;
+  /** 會員開始看得到的日期；null 表示和開始日同一天 */
+  publishDate: string | null;
   startDate: string | null;
   endDate: string | null;
   reward: number | null;
@@ -35,11 +38,21 @@ export interface Violation {
   message: string;
 }
 
-const DAY_MS = 86_400_000;
-
-/** 活動期間的天數，含開始日與結束日 */
-export function periodDays(startDate: string, endDate: string): number {
-  return Math.round((Date.parse(endDate) - Date.parse(startDate)) / DAY_MS) + 1;
+/** 活動期間的規則：順序、長度上限與是否已過期。產生草稿前的提示與審核規則共用。 */
+export function reviewPeriod(s: Schedule, templateId: string | null, today: string): Violation[] {
+  const violations: Violation[] = [];
+  const template = getTaskTemplate(templateId);
+  if (s.startDate && s.endDate) {
+    if (s.startDate > s.endDate) violations.push({ code: "period-order", message: "開始日不能晚於結束日" });
+    if (template && periodDays(s.startDate, s.endDate) > template.maxDays) {
+      violations.push({ code: "period-too-long", message: `${template.name}活動最長 ${template.maxDays} 天` });
+    }
+  }
+  if (s.publishDate && s.startDate && s.publishDate > s.startDate) {
+    violations.push({ code: "publish-after-start", message: "發布日不能晚於開始日" });
+  }
+  if (s.endDate && s.endDate < today) violations.push({ code: "period-ended", message: "結束日不能早於展示時間" });
+  return violations;
 }
 
 const blank = (v: string | null) => v === null || v.trim() === "";
@@ -92,13 +105,10 @@ export function reviewCampaign(draft: CampaignDraft, ctx: ReviewContext): Violat
     }
   }
 
-  if (draft.startDate && draft.endDate) {
-    if (draft.startDate >= draft.endDate) add("period-order", "開始日必須早於結束日");
-    if (template && periodDays(draft.startDate, draft.endDate) > template.maxDays) {
-      add("period-too-long", `${template.name}活動最長 ${template.maxDays} 天`);
-    }
+  violations.push(...reviewPeriod(draft, draft.templateId, ctx.today));
+  if (template?.checkPeriod && draft.startDate && draft.endDate && draft.startDate <= draft.endDate) {
+    for (const message of template.checkPeriod(draft.templateFields, draft.startDate, draft.endDate)) add("template-violation", message);
   }
-  if (draft.endDate && draft.endDate < ctx.today) add("period-ended", "結束日不能早於展示時間");
 
   if (draft.reward !== null && draft.quota !== null && draft.budget !== null) {
     const cost = draft.reward * draft.quota;

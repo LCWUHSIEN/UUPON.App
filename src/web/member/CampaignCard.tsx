@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { MemberCampaign } from "../api";
 import { taskTemplateName } from "../labels";
-import { ClauseText, Heading, Muted, PhotoCard, Points, Row, Stack, TextLink } from "../ui";
+import { Badge, ClauseText, Heading, Muted, PhotoCard, Points, Row, Stack, TextLink } from "../ui";
 import { brandImage } from "./brandImage";
 import { StoreLine } from "./StoreLine";
 import { TaskBadge } from "./TaskBadge";
@@ -22,7 +22,9 @@ export function CampaignCard({ campaign, featured, testId = `campaign-${campaign
       <Stack gap={8}>
         <Heading level={3}>{campaign.name}</Heading>
         {details ?? <ClauseText>{campaign.copy}</ClauseText>}
-        <Muted>{campaign.endDate} 截止</Muted>
+        {campaign.upcoming
+          ? <Row><Badge tone="info">即將開始</Badge><Muted>{campaign.startDate} 開始</Muted></Row>
+          : <Muted>{campaign.endDate} 截止</Muted>}
         <Row>
           <TextLink to={`/brands/${encodeURIComponent(campaign.brand.id)}`}>{campaign.brand.name}</TextLink>
           <Muted>{campaign.brand.category.name}</Muted>

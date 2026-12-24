@@ -8,6 +8,10 @@ import {
   hasBeenPublished,
   type CampaignAction,
 } from "../../shared/lifecycle";
+import { weekdayDisplayOrder, weekdayLabels, weekdaysText } from "../../shared/hours";
+import {
+  approvalUrgencyLabels, effectivePublishDate, isStartPassed, lateStartOptions, periodDays, publishPlan, rescheduleLateStart, type LateStart,
+} from "../../shared/schedule";
 import { availableActions, can, roles, type Role } from "../../shared/roles";
 import { getTaskTemplate, type TemplateField } from "../../shared/templates";
 import { api, ApiError, type Brand, type CampaignDetail, type Store, type TemplateInfo } from "../api";
@@ -19,6 +23,7 @@ import {
   Button,
   type ButtonVariant,
   Card,
+  CheckChip,
   Checkbox,
   Fact,
   Facts,
@@ -41,12 +46,13 @@ import {
 } from "../ui";
 import { useLoad } from "../useLoad";
 import { useOperator } from "./operator";
+import { CampaignPeriod } from "./CampaignPeriod";
 import { SurveySummary } from "./SurveySummary";
 import { Participation } from "./Participation";
 
 const emptyDraft: CampaignDraft = {
   name: "", brandId: null, storeIds: [], templateId: null, templateFields: {}, copy: "",
-  startDate: null, endDate: null, reward: null, quota: null, budget: null, placement: null,
+  publishDate: null, startDate: null, endDate: null, reward: null, quota: null, budget: null, placement: null,
 };
 
 /** 從活動取出草稿欄位（去掉狀態、時間等） */
@@ -58,6 +64,7 @@ const actionVariant: Record<CampaignAction, ButtonVariant> = {
   "approve-and-publish": "primary",
   return: "default",
   cancel: "danger",
+  unschedule: "default",
   "take-down": "danger",
 };
 
@@ -68,6 +75,7 @@ interface Refs {
   stores: Store[];
   templates: TemplateInfo[];
   placements: { id: Placement; name: string }[];
+  today: string;
 }
 
 function TemplateFieldInput({ field, fields, onChange }: {
@@ -86,6 +94,27 @@ function TemplateFieldInput({ field, fields, onChange }: {
       </Field>
     );
   }
+  if (field.kind === "weekdays") {
+    const days = Array.isArray(value) ? (value as number[]) : [];
+    return (
+      <Fieldset legend={field.label}>
+        <Row>
+          {weekdayDisplayOrder.map((d) => (
+            <CheckChip key={d} label={`週${weekdayLabels[d]}`} checked={days.includes(d)}
+              onChange={(checked) => onChange({ ...fields, [field.key]: checked ? [...days, d] : days.filter((x) => x !== d) })} />
+          ))}
+        </Row>
+      </Fieldset>
+    );
+  }
+  if (field.kind === "time") {
+    return (
+      <Field label={field.label}>
+        <Input type="time" value={typeof value === "string" ? value : ""}
+          onChange={(e) => onChange({ ...fields, [field.key]: e.target.value })} />
+      </Field>
+    );
+  }
   return (
     <Field label={field.label}>
       <Input
@@ -98,8 +127,9 @@ function TemplateFieldInput({ field, fields, onChange }: {
 }
 
 /** 側欄的一句話：現在該做什麼。可做的動作只看 availableActions。 */
-function nextStep({ campaign, violations, log }: CampaignDetail, actions: CampaignAction[], role: Role): string {
+function nextStep({ campaign, violations, log, today }: CampaignDetail, actions: CampaignAction[], role: Role): string {
   const passed = violations.length === 0;
+  const plan = isStartPassed(campaign, today) ? "開始日已過，核准時要選擇今天開始或整段順延。" : `核准後${publishPlan(campaign, today)}。`;
   if (campaign.status === "draft" && actions.includes("submit")) {
     return passed ? "已通過所有檢查，可以送審，由審核者或管理者核准並發布。" : "請先修正未通過的規則，再送審。";
   }
@@ -112,20 +142,26 @@ function nextStep({ campaign, violations, log }: CampaignDetail, actions: Campai
   if (campaign.status === "pending") {
     if (!passed && !can(role, "campaign-edit")) return "還有規則未通過，請退回給編輯修改。";
     const source = log.some((l) => l.action === "ai-draft") ? "這是 AI 產生的活動，" : "";
-    return source + (passed ? "請審核內容，再核准並發布或退回。" : "還有規則未通過。請修改內容，或退回成草稿。");
+    return source + (passed ? `請審核內容，再核准並發布或退回。${plan}` : "還有規則未通過。請修改內容，或退回成草稿。");
   }
   if (actions.includes("approve-and-publish")) {
-    return passed ? "已通過所有檢查，可以核准並發布。" : "請先修正未通過的規則，規則全部通過才能核准並發布。";
+    return passed ? `已通過所有檢查，可以核准並發布。${plan}` : "請先修正未通過的規則，規則全部通過才能核准並發布。";
   }
   switch (campaign.displayStatus) {
     case "published": return "會員看得到這個活動。";
-    case "published-not-started": return `會員從 ${campaign.startDate} 起看得到這個活動。`;
+    case "published-not-started": return `會員看得到預告，${campaign.startDate} 起可以參加。`;
+    case "scheduled": return `會員從 ${effectivePublishDate(campaign)} 起看得到這個活動${campaign.publishDate ? `，${campaign.startDate} 起可以參加` : ""}。${
+      actions.includes("unschedule") ? "要改期可以取消排程，回到草稿修改。" : ""}`;
     default: return `活動${statusLabel(campaign.displayStatus)}，會員看不到。`;
   }
 }
 
+const lateStartLabels: Record<LateStart, string> = { "start-today": "今天開始", shift: "整段順延" };
+
 const none = "未填寫";
-const templateValue = (value: unknown): ReactNode => {
+const templateValue = (kind: TemplateField["kind"], value: unknown): ReactNode => {
+  if (kind === "weekdays") return Array.isArray(value) && value.length > 0 ? weekdaysText(value as number[]) : none;
+  if (kind === "time") return typeof value === "string" && value ? value : none;
   if (!Array.isArray(value)) return typeof value === "number" ? value : none;
   const lines = value.map(String).filter((line) => line.trim() !== "");
   return lines.length > 0 ? <BulletList items={lines} /> : none;
@@ -153,7 +189,7 @@ function CampaignFacts({ draft, refs }: { draft: CampaignDraft; refs: Refs }) {
           {/* 清單欄位的標籤後半是填寫說明，只看內容時不需要 */}
           {template?.fields.map((f) => (
             <Fact key={f.key} label={f.kind === "lines" ? f.label.split("（")[0] : f.label}>
-              {templateValue(draft.templateFields[f.key])}
+              {templateValue(f.kind, draft.templateFields[f.key])}
             </Fact>
           ))}
         </Facts>
@@ -161,6 +197,7 @@ function CampaignFacts({ draft, refs }: { draft: CampaignDraft; refs: Refs }) {
       <Card>
         <Heading level={2}>期間與版位</Heading>
         <Facts wide>
+          <Fact label="發布日">{draft.publishDate ?? (draft.startDate ? `${draft.startDate}（與開始日相同）` : none)}</Fact>
           <Fact label="開始日">{draft.startDate ?? none}</Fact>
           <Fact label="結束日">{draft.endDate ?? none}</Fact>
           <Fact label="版位">{placementName(draft.placement)}</Fact>
@@ -193,12 +230,13 @@ export function CampaignEditor() {
   const navigate = useNavigate();
   const op = useOperator();
   const refs = useLoad<Refs>(async () => {
-    const [b, s, t] = await Promise.all([
+    const [b, s, t, settings] = await Promise.all([
       api<{ items: Brand[] }>("/admin/brands"),
       api<{ items: Store[] }>("/admin/stores"),
       api<{ templates: TemplateInfo[]; placements: { id: Placement; name: string }[] }>("/templates"),
+      api<{ displayTime: string }>("/settings"),
     ]);
-    return { brands: b.items, stores: s.items, templates: t.templates, placements: t.placements };
+    return { brands: b.items, stores: s.items, templates: t.templates, placements: t.placements, today: settings.displayTime.slice(0, 10) };
   }, []);
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
   const [draft, setDraft] = useState<CampaignDraft>(emptyDraft);
@@ -206,6 +244,8 @@ export function CampaignEditor() {
   const [reason, setReason] = useState("");
   /** 按下退回、取消或下架後，等待填寫原因的動作 */
   const [pendingReasonAction, setPendingReasonAction] = useState<CampaignAction | null>(null);
+  /** 開始日已過，核准前要先選擇怎麼調整期間 */
+  const [choosingStart, setChoosingStart] = useState(false);
   /** 結果顯示在按下的按鈕旁邊：操作的在側欄，儲存的在儲存列 */
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
   const [saveMessage, setSaveMessage] = useState<Message | null>(null);
@@ -213,6 +253,7 @@ export function CampaignEditor() {
 
   useEffect(() => {
     setPendingReasonAction(null);
+    setChoosingStart(false);
     setReason("");
     setLoadError(null);
     if (!id) {
@@ -264,20 +305,21 @@ export function CampaignEditor() {
     }
   };
 
-  const run = async (action: CampaignAction) => {
+  const run = async (action: CampaignAction, lateStart?: LateStart) => {
     if (!detail) return;
     setSaveMessage(null);
     try {
       const updated = await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}/actions`, {
         method: "POST",
         operator: op,
-        body: { actor: op.name, action, reason },
+        body: { actor: op.name, action, reason, lateStart },
       });
       setDetail(updated);
       setDraft(toDraft(updated.campaign));
       setDirty(false);
       setReason("");
       setPendingReasonAction(null);
+      setChoosingStart(false);
       setActionMessage({ tone: "ok", text: `已${actionLabels[action]}` });
     } catch (e) {
       setActionMessage(failure(e));
@@ -290,7 +332,10 @@ export function CampaignEditor() {
   const { brands, stores, templates, placements } = refs.data;
   const brandStores = stores.filter((s) => s.brandId === draft.brandId);
   const template = templates.find((t) => t.id === draft.templateId);
-  const actions = detail ? availableActions(status, op.role) : [];
+  const actions = detail ? availableActions(status, op.role, detail.campaign.displayStatus) : [];
+  const late = detail !== null && isStartPassed(detail.campaign, detail.today);
+  const latePlans = detail && late && choosingStart && actions.includes("approve-and-publish")
+    ? lateStartOptions.map((option) => ({ option, ...rescheduleLateStart(toDraft(detail.campaign), detail.today, option) })) : null;
   // 狀態改變後若已不能做這個動作，就收起原因欄位
   const reasonAction = pendingReasonAction && actions.includes(pendingReasonAction) ? pendingReasonAction : null;
   const savedTemplate = detail ? getTaskTemplate(detail.campaign.templateId) : undefined;
@@ -304,6 +349,9 @@ export function CampaignEditor() {
             <Row>
               <Text strong>狀態</Text>
               <Badge tone={statusTone[detail.campaign.displayStatus]}>{statusLabel(detail.campaign.displayStatus)}</Badge>
+              {detail.campaign.approvalUrgency && (
+                <Badge tone={detail.campaign.approvalUrgency === "overdue" ? "danger" : "warn"}>{approvalUrgencyLabels[detail.campaign.approvalUrgency]}</Badge>
+              )}
             </Row>
             <Text>{nextStep(detail, actions, op.role)}</Text>
             {actionMessage && <MessageAlert message={actionMessage} />}
@@ -326,6 +374,22 @@ export function CampaignEditor() {
         {actions.length > 0 && (
           <>
             <Heading level={2}>操作（{op.name}／{roles[op.role].label}）</Heading>
+            {latePlans && (
+              <Stack>
+                <Text>開始日 {detail?.campaign.startDate} 已過，請選擇：</Text>
+                {latePlans.map(({ option, startDate, endDate }) => (
+                  <Text key={option}>
+                    {lateStartLabels[option]}：{startDate} – {endDate}{startDate && endDate && startDate <= endDate && `（${periodDays(startDate, endDate)} 天）`}
+                  </Text>
+                ))}
+                <Row>
+                  {latePlans.map(({ option }) => (
+                    <Button key={option} variant="primary" disabled={unsaved} onClick={() => run("approve-and-publish", option)}>{lateStartLabels[option]}</Button>
+                  ))}
+                  <Button onClick={() => setChoosingStart(false)}>返回</Button>
+                </Row>
+              </Stack>
+            )}
             {unsaved && <Muted>請先儲存修改，再進行操作。</Muted>}
             {reasonAction ? (
               <Stack>
@@ -340,11 +404,12 @@ export function CampaignEditor() {
                   <Button onClick={() => { setPendingReasonAction(null); setReason(""); }}>返回</Button>
                 </Row>
               </Stack>
-            ) : (
+            ) : !latePlans && (
               <Row>
                 {actions.map((a) => (
                   <Button key={a} variant={actionVariant[a]} disabled={unsaved}
-                    onClick={() => (actionsRequiringReason.includes(a) ? setPendingReasonAction(a) : run(a))}>
+                    onClick={() => (actionsRequiringReason.includes(a) ? setPendingReasonAction(a)
+                      : a === "approve-and-publish" && late ? setChoosingStart(true) : run(a))}>
                     {actionLabels[a]}
                   </Button>
                 ))}
@@ -416,6 +481,7 @@ export function CampaignEditor() {
                       <Muted>
                         {template.name}：獎勵 {template.minReward}–{template.maxReward} 點，活動最長 {template.maxDays} 天。
                       </Muted>
+                      {template.fields.length === 0 && <Muted>不需要另外設定。會員的完成條件：{getTaskTemplate(template.id)?.requirement({})}</Muted>}
                       {template.fields.map((f) => (
                         <TemplateFieldInput
                           key={f.key}
@@ -431,13 +497,8 @@ export function CampaignEditor() {
               <Card>
                 <Stack>
                   <Heading level={2}>期間與版位</Heading>
+                  <CampaignPeriod value={draft} onChange={update} templateId={draft.templateId} quota={draft.quota} today={refs.data.today} />
                   <FieldRow>
-                    <Field label="開始日">
-                      <Input type="date" value={draft.startDate ?? ""} onChange={(e) => update({ startDate: e.target.value || null })} />
-                    </Field>
-                    <Field label="結束日">
-                      <Input type="date" value={draft.endDate ?? ""} onChange={(e) => update({ endDate: e.target.value || null })} />
-                    </Field>
                     <Field label="版位">
                       <Select
                         placeholder="請選擇"

@@ -43,6 +43,7 @@ export const campaignDraftSchema = z.object({
   templateId: optionalText.default(null),
   templateFields: z.record(z.string(), z.unknown()).default({}),
   copy: z.string().default(""),
+  publishDate: optionalText.pipe(z.iso.date().nullable()).default(null),
   startDate: optionalText.pipe(z.iso.date().nullable()).default(null),
   endDate: optionalText.pipe(z.iso.date().nullable()).default(null),
   reward: optionalInt.default(null),
@@ -91,6 +92,10 @@ export const storeSchema = z.object({
   lat: z.number().min(-90).max(90).nullable().default(null),
   lng: z.number().min(-180).max(180).nullable().default(null),
   hours: z.array(hoursOfDay).length(7, "需要 7 天的營業時間"),
+});
+
+export const ticketTaskSubmissionSchema = z.strictObject({
+  recordId: z.string().trim().min(1, "請選擇票券紀錄").max(100),
 });
 
 export const purchaseSubmissionSchema = z.strictObject({
@@ -210,6 +215,8 @@ export const campaignBriefSchema = z.strictObject({
   brandId: z.string().trim().min(1, "請選擇品牌"),
   audienceId: z.string().trim().min(1).nullable().default(null),
   goal: z.string().trim().min(1, "請填寫行銷目標").max(200, "行銷目標最多 200 字"),
+  /** 沒有填寫時，發布日就是開始日 */
+  publishDate: z.iso.date("發布日的格式為 YYYY-MM-DD").nullable().default(null),
   startDate: z.iso.date("請填寫開始日（YYYY-MM-DD）"),
   endDate: z.iso.date("請填寫結束日（YYYY-MM-DD）"),
   budget: z.number("請填寫預算").int("預算必須是整數").min(1, "預算至少 1 點"),
