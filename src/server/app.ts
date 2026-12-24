@@ -15,6 +15,7 @@ import {
   operationQuerySchema,
   productSchema,
   purchaseSubmissionSchema,
+  ticketTaskSubmissionSchema,
   aiSearchQuerySchema,
   interestsSchema,
   readNotificationsSchema,
@@ -32,6 +33,7 @@ import {
 import { describeChanges } from "../shared/operation-log";
 import { can, mayPerform, roles, type Permission, type Role } from "../shared/roles";
 import { radiusOptions, testLocations } from "../shared/search";
+import { lateStartOptions } from "../shared/schedule";
 import { getTaskTemplate, taskTemplates } from "../shared/templates";
 import {
   campaignLog,
@@ -68,7 +70,9 @@ import { memberNotifications, readNotifications } from "./notifications";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
 import { summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
 import { memberAiSearch, memberNearby, memberSearch } from "./search";
-import { getDisplayTime, setDisplayTime } from "./settings";
+import { displayDate, getDisplayTime, setDisplayTime } from "./settings";
+import { submitCheckIn } from "./check-ins";
+import { submitTicketTask } from "./ticket-tasks";
 import { campaignParticipation, campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
 const campaignWriteSchema = z.object({ actor: actorSchema, draft: campaignDraftSchema });
@@ -76,6 +80,8 @@ const actionSchema = z.object({
   actor: actorSchema,
   action: z.enum(campaignActions),
   reason: z.string().optional(),
+  /** 開始日已過才核准時，要今天開始還是整段順延 */
+  lateStart: z.enum(lateStartOptions).optional(),
 });
 
 /** 以 schema 驗證資料，不通過時丟出 422 */
@@ -172,7 +178,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/categories", (c) => c.json({ categories: catalog.categories() }));
   app.get("/templates", (c) =>
     c.json({
-      templates: Object.values(taskTemplates).map(({ checkFields: _, survey: _survey, purchase: _purchase, ...t }) => t),
+      templates: Object.values(taskTemplates).map(({ checkFields: _, survey: _survey, purchase: _purchase, ticket: _ticket, checkIn: _checkIn, ...t }) => t),
       placements: Object.entries(placements).map(([id, name]) => ({ id, name })),
     }),
   );
@@ -228,6 +234,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     return {
       campaign: withDisplayStatus(db, campaign),
       violations: reviewStored(db, campaign),
+      today: displayDate(db),
       log: campaignLog(db, id),
     };
   };
@@ -260,13 +267,13 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     return c.json(detail(c.req.param("id")));
   });
   app.post("/admin/campaigns/:id/actions", async (c) => {
-    const { actor, action, reason } = await parse(c, actionSchema);
-    const { status } = findCampaign(db, c.req.param("id"));
+    const { actor, action, reason, lateStart } = await parse(c, actionSchema);
+    const { status, displayStatus } = withDisplayStatus(db, findCampaign(db, c.req.param("id")));
     const role = roleOf(c);
-    if (!mayPerform(role, status, action)) {
+    if (!mayPerform(role, status, action, displayStatus)) {
       throw new HttpError(403, `${roles[role].label}不能對${statusLabels[status]}的活動執行「${actionLabels[action]}」。`);
     }
-    performAction(db, c.req.param("id"), signed(c, actor), action, reason);
+    performAction(db, c.req.param("id"), signed(c, actor), action, reason, lateStart);
     return c.json(detail(c.req.param("id")));
   });
 
@@ -295,7 +302,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
 
   // 會員端
   app.get("/member/home", (c) => c.json({
-    ...memberHome(db, c.req.query("category")),
+    ...memberHome(db, member(c), c.req.query("category")),
     balance: pointBalance(db, member(c)),
     popularRedemptionItems: popularRedemptionItems(db, c.req.query("category")),
   }));
@@ -350,9 +357,14 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     const { transactionId } = await parse(c, purchaseSubmissionSchema);
     return c.json(submitPurchase(db, member(c), c.req.param("id"), transactionId), 201);
   });
+  app.post("/member/tasks/:id/check-in", (c) => c.json(submitCheckIn(db, member(c), c.req.param("id")), 201));
+  app.post("/member/tasks/:id/ticket", async (c) => {
+    const { recordId } = await parse(c, ticketTaskSubmissionSchema);
+    return c.json(submitTicketTask(db, member(c), c.req.param("id"), recordId), 201);
+  });
   app.get("/member/brands", (c) => c.json({ brands: brandDirectory(db, c.req.query("category")) }));
   app.get("/member/brands/:id", (c) => {
-    const page = brandPage(db, c.req.param("id"));
+    const page = brandPage(db, member(c), c.req.param("id"));
     return page ? c.json(page) : c.json({ error: "找不到品牌" }, 404);
   });
   app.get("/member/stores/:id", (c) => {

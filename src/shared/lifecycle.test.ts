@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, canEdit, displayStatus, hasBeenPublished, isVisibleToMembers, type StoredStatus } from "./lifecycle";
+import { applyAction, canEdit, displayStatus, hasBeenPublished, isActionAvailable, isUpcoming, isVisibleToMembers, type StoredStatus } from "./lifecycle";
 
 describe("活動狀態轉換", () => {
   it.each([
@@ -9,6 +9,7 @@ describe("活動狀態轉換", () => {
     ["pending", "return", "draft"],
     ["draft", "cancel", "cancelled"],
     ["pending", "cancel", "cancelled"],
+    ["published", "unschedule", "draft"],
     ["published", "take-down", "taken-down"],
   ] as const)("%s 經 %s 成為 %s", (from, action, to) => {
     expect(applyAction(from, action)).toEqual({ ok: true, status: to });
@@ -19,6 +20,7 @@ describe("活動狀態轉換", () => {
     ["published", "approve-and-publish"],
     ["published", "cancel"],
     ["pending", "take-down"],
+    ["pending", "unschedule"],
     ["cancelled", "submit"],
     ["taken-down", "approve-and-publish"],
   ] as const)("%s 不能執行 %s", (from, action) => {
@@ -32,10 +34,10 @@ describe("活動狀態轉換", () => {
 });
 
 describe("會員端可見性與顯示狀態", () => {
-  const period = { startDate: "2027-01-10", endDate: "2027-01-31" };
+  const period = { publishDate: null, startDate: "2027-01-10", endDate: "2027-01-31" };
 
   it.each([
-    ["2027-01-09", "published-not-started", false],
+    ["2027-01-09", "scheduled", false],
     ["2027-01-10", "published", true],
     ["2027-01-31", "published", true],
     ["2027-02-01", "ended", false],
@@ -43,6 +45,24 @@ describe("會員端可見性與顯示狀態", () => {
     const c = { status: "published" as const, ...period };
     expect(displayStatus(c, today)).toBe(shown);
     expect(isVisibleToMembers(c, today)).toBe(visible);
+  });
+
+  it.each([
+    ["2027-01-04", "scheduled", false, false],
+    ["2027-01-05", "published-not-started", true, true],
+    ["2027-01-09", "published-not-started", true, true],
+    ["2027-01-10", "published", true, false],
+  ] as const)("另訂發布日 1/5：%s 顯示為 %s，看得到：%s，即將開始：%s", (today, shown, visible, upcoming) => {
+    const c = { status: "published" as const, ...period, publishDate: "2027-01-05" };
+    expect(displayStatus(c, today)).toBe(shown);
+    expect(isVisibleToMembers(c, today)).toBe(visible);
+    expect(isUpcoming(c, today)).toBe(upcoming);
+  });
+
+  it("只有會員還看不到的已排程活動可以取消排程", () => {
+    expect(isActionAvailable("unschedule", "scheduled")).toBe(true);
+    expect(isActionAvailable("unschedule", "published-not-started")).toBe(false);
+    expect(isActionAvailable("take-down", "published")).toBe(true);
   });
 
   it.each(["draft", "pending", "cancelled", "taken-down"] as const)("%s 的活動在活動期間內也看不到", (status) => {

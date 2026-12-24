@@ -1,10 +1,13 @@
 import type { CampaignDraft } from "./campaign";
-import { isVisibleToMembers, type StoredStatus } from "./lifecycle";
+import { isUpcoming, isVisibleToMembers, type StoredStatus } from "./lifecycle";
 import type { PointGrantRecord, PointTransaction } from "./points";
+import type { CheckInProgress } from "./check-in";
 import { purchaseDecisionLabels, type PosTransactionOption, type PurchaseRejection } from "./purchase";
+import type { Schedule } from "./schedule";
+import { ticketDecisionLabels, type TicketRecordOption, type TicketRejection } from "./ticket-task";
 import { getTaskTemplate, SURVEY_TEXT_MAX, type SurveyQuestion } from "./templates";
 
-type GrantCampaign = Pick<CampaignDraft, "startDate" | "endDate" | "templateId" | "templateFields" | "reward" | "quota" | "budget"> & {
+type GrantCampaign = Schedule & Pick<CampaignDraft, "templateId" | "templateFields" | "reward" | "quota" | "budget"> & {
   status: StoredStatus;
 };
 
@@ -12,26 +15,32 @@ export interface GrantUsage {
   claimed: boolean;
   issuedCount: number;
   issuedPoints: number;
+  /** 會員是不是這個任務的對象；只有部分模板會限制 */
+  invited: boolean;
 }
 
 export const taskDecisionLabels = {
   eligible: "可參與",
   inactive: "活動不在有效期間或已停止",
+  "not-started": "活動尚未開始",
+  "not-invited": "這個活動只提供給符合條件的會員",
   "unsupported-task": "此活動不提供品牌問卷",
   "invalid-task": "活動任務設定不完整",
   "already-claimed": "已領取點數",
   "quota-exhausted": "活動名額已用盡",
   "budget-insufficient": "活動剩餘預算不足",
   ...purchaseDecisionLabels,
+  ...ticketDecisionLabels,
   "invalid-answers": `請為每題選擇有效的模擬答案，開放式題目請填寫 1–${SURVEY_TEXT_MAX} 字`,
 } as const;
 
 export type TaskDecision = keyof typeof taskDecisionLabels;
 export type TaskRejection = Exclude<TaskDecision, "eligible">;
-export type TaskEligibility = Exclude<TaskDecision, "invalid-answers" | PurchaseRejection>;
+export type TaskEligibility = Exclude<TaskDecision, "invalid-answers" | PurchaseRejection | TicketRejection>;
 
 export function taskGrantEligibility(campaign: GrantCampaign, today: string, usage: GrantUsage): TaskEligibility {
   if (!isVisibleToMembers(campaign, today)) return "inactive";
+  if (isUpcoming(campaign, today)) return "not-started";
   const template = getTaskTemplate(campaign.templateId);
   const { reward, quota, budget } = campaign;
   if (!template || template.checkFields(campaign.templateFields).length > 0
@@ -39,6 +48,7 @@ export function taskGrantEligibility(campaign: GrantCampaign, today: string, usa
     || quota === null || !Number.isSafeInteger(quota) || quota < 1
     || budget === null || !Number.isSafeInteger(budget) || budget < 1) return "invalid-task";
   if (usage.claimed) return "already-claimed";
+  if (!usage.invited) return "not-invited";
   if (usage.issuedCount >= quota) return "quota-exhausted";
   if (reward > budget - usage.issuedPoints) return "budget-insufficient";
   return "eligible";
@@ -70,10 +80,28 @@ export interface PurchaseTaskDetail extends Omit<TaskDetail, "questions"> {
   transactions: PosTransactionOption[];
 }
 
+export interface TicketTaskDetail extends Omit<TaskDetail, "questions"> {
+  kind: "ticket";
+  balance: number;
+  records: TicketRecordOption[];
+}
+
+export interface CheckInTaskDetail extends Omit<TaskDetail, "questions"> {
+  kind: "check-in";
+  checkIn: CheckInProgress;
+}
+
 export interface TaskCompletion {
   progress: "completed";
   balance: number;
   transaction: PointTransaction;
+}
+
+/** 簽到的結果；completion 只有集滿的那一次才有 */
+export interface CheckInResult {
+  checkIn: CheckInProgress;
+  balance: number;
+  completion: TaskCompletion | null;
 }
 
 export type SurveyCompletion = TaskCompletion;

@@ -3,6 +3,7 @@ import type { DisplayStatus, StoredStatus } from "../shared/lifecycle";
 import type { WeeklyHours } from "../shared/hours";
 import type { Role } from "../shared/roles";
 import type { AiFailureReason } from "../shared/system-issues";
+import type { ApprovalUrgency } from "../shared/schedule";
 import type { TemplateField } from "../shared/templates";
 import { currentMemberId } from "./memberIdentity";
 
@@ -60,6 +61,7 @@ export interface Campaign extends CampaignDraft {
   id: string;
   status: StoredStatus;
   displayStatus: DisplayStatus;
+  approvalUrgency: ApprovalUrgency | null;
   returnReason: string | null;
   createdAt: string;
   updatedAt: string;
@@ -67,7 +69,7 @@ export interface Campaign extends CampaignDraft {
 /** 活動清單的一列；responseCount 是品牌問卷的回覆數，其他任務是 null */
 export interface CampaignListItem extends Campaign { responseCount: number | null }
 export interface LogEntry { at: string; actor: string; action: string; detail: string }
-export interface CampaignDetail { campaign: Campaign; violations: Violation[]; log: LogEntry[] }
+export interface CampaignDetail { campaign: Campaign; violations: Violation[]; log: LogEntry[]; /** 展示時間的日期 */ today: string }
 
 export interface MemberBrand { id: string; name: string; category: Category; description: string; logoUrl: string | null; photoUrl: string | null }
 export interface MemberCampaign {
@@ -78,6 +80,8 @@ export interface MemberCampaign {
   reward: number | null;
   startDate: string;
   endDate: string;
+  /** 看得到但還沒到開始日 */
+  upcoming: boolean;
   placement: CampaignDraft["placement"];
   stores: { id: string; name: string }[];
   brand: MemberBrand;

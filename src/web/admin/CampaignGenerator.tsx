@@ -14,6 +14,7 @@ import {
   FieldRow,
   Heading,
   Input,
+  Muted,
   SaveBar,
   Select,
   Stack,
@@ -23,6 +24,7 @@ import {
 import { AiFailureDialog, isAiFailure } from "../AiFailureDialog";
 import { can } from "../../shared/roles";
 import { useLoad } from "../useLoad";
+import { CampaignPeriod } from "./CampaignPeriod";
 import { useOperator } from "./operator";
 
 interface Audience { id: string; name: string }
@@ -39,18 +41,20 @@ export function CampaignGenerator() {
   const op = useOperator();
   const mayPublish = can(op.role, "campaign-review");
   const refs = useLoad(async () => {
-    const [brands, audiences, templates, options] = await Promise.all([
+    const [brands, audiences, templates, options, settings] = await Promise.all([
       api<{ items: Brand[] }>("/admin/brands"),
       api<{ items: Audience[] }>("/admin/audiences"),
       api<{ templates: TemplateInfo[] }>("/templates"),
       api<{ ai: { simulated: boolean } }>("/admin/campaign-draft/options"),
+      api<{ displayTime: string }>("/settings"),
     ]);
-    return { brands: brands.items, audiences: audiences.items, templates: templates.templates, simulated: options.ai.simulated };
+    return { brands: brands.items, audiences: audiences.items, templates: templates.templates, simulated: options.ai.simulated, today: settings.displayTime.slice(0, 10) };
   }, []);
   const [form, setForm] = useState({
-    brandId: "", audienceId: "", goal: "", startDate: "", endDate: "", budget: "", templateId: "", constraints: "",
+    brandId: "", audienceId: "", goal: "", publishDate: null as string | null, startDate: null as string | null, endDate: null as string | null, budget: "", templateId: "", constraints: "",
     autoPublish: false,
   });
+  const template = refs.data?.templates.find((t) => t.id === form.templateId);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ text: string; items: string[]; cause: unknown } | null>(null);
   const set = (patch: Partial<typeof form>) => {
@@ -67,7 +71,7 @@ export function CampaignGenerator() {
         operator: op,
         body: {
           actor: op.name, brandId: form.brandId, audienceId: form.audienceId || null, goal: form.goal,
-          startDate: form.startDate, endDate: form.endDate, budget: form.budget === "" ? null : Number(form.budget),
+          publishDate: form.publishDate, startDate: form.startDate ?? "", endDate: form.endDate ?? "", budget: form.budget === "" ? null : Number(form.budget),
           templateId: form.templateId, constraints: form.constraints,
           autoPublish: mayPublish && form.autoPublish,
         },
@@ -112,17 +116,12 @@ export function CampaignGenerator() {
             <Select value={form.templateId} placeholder="請選擇" onChange={(e) => set({ templateId: e.target.value })}
               options={(refs.data?.templates ?? []).map((t) => ({ value: t.id, label: t.name }))} />
           </Field>
-          <FieldRow>
-            <Field label="開始日">
-              <Input type="date" value={form.startDate} onChange={(e) => set({ startDate: e.target.value })} />
-            </Field>
-            <Field label="結束日">
-              <Input type="date" value={form.endDate} onChange={(e) => set({ endDate: e.target.value })} />
-            </Field>
+          {template && <Muted>{template.name}：獎勵 {template.minReward}–{template.maxReward} 點，活動最長 {template.maxDays} 天。</Muted>}
+          <CampaignPeriod value={form} onChange={set} templateId={form.templateId || null} quota={null} today={refs.data?.today ?? null}>
             <Field label="預算（點）">
               <Input type="number" value={form.budget} onChange={(e) => set({ budget: e.target.value })} />
             </Field>
-          </FieldRow>
+          </CampaignPeriod>
         </Stack>
       </Card>
       <Card>
@@ -147,6 +146,7 @@ export function CampaignGenerator() {
               <BulletList items={[
                 "必須通過和人工審核相同的規則，例如獎勵 × 名額不能超過預算。",
                 "未通過時不會發布，停在待審核，並列出要修正的地方。",
+                "有另外填寫發布日時，到那一天會員才看得到；開始日已過則不會自動發布。",
                 "只影響這一次產生的活動；發布後隨時可以下架。",
               ]} />
             </>

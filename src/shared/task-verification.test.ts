@@ -4,6 +4,7 @@ import { MAX_SURVEY_QUESTIONS, SURVEY_TEXT_MAX, taskTemplates } from "./template
 
 const campaign = {
   status: "published" as const,
+  publishDate: null,
   startDate: "2026-12-20",
   endDate: "2026-12-31",
   templateId: "survey",
@@ -12,7 +13,7 @@ const campaign = {
   quota: 2,
   budget: 100,
 };
-const unused = { claimed: false, issuedCount: 0, issuedPoints: 0 };
+const unused = { claimed: false, issuedCount: 0, issuedPoints: 0, invited: true };
 const today = "2026-12-20";
 
 describe("共用發點資格", () => {
@@ -31,10 +32,15 @@ describe("共用發點資格", () => {
   });
 
   it("名額及預算可剛好用盡，超過任一上限就拒絕", () => {
-    expect(taskGrantEligibility(campaign, today, { claimed: false, issuedCount: 1, issuedPoints: 50 })).toBe("eligible");
-    expect(taskGrantEligibility(campaign, today, { claimed: false, issuedCount: 2, issuedPoints: 50 })).toBe("quota-exhausted");
-    expect(taskGrantEligibility(campaign, today, { claimed: false, issuedCount: 1, issuedPoints: 51 })).toBe("budget-insufficient");
-    expect(taskGrantEligibility(campaign, today, { claimed: true, issuedCount: 2, issuedPoints: 100 })).toBe("already-claimed");
+    expect(taskGrantEligibility(campaign, today, { ...unused, claimed: false, issuedCount: 1, issuedPoints: 50 })).toBe("eligible");
+    expect(taskGrantEligibility(campaign, today, { ...unused, claimed: false, issuedCount: 2, issuedPoints: 50 })).toBe("quota-exhausted");
+    expect(taskGrantEligibility(campaign, today, { ...unused, claimed: false, issuedCount: 1, issuedPoints: 51 })).toBe("budget-insufficient");
+    expect(taskGrantEligibility(campaign, today, { ...unused, claimed: true, issuedCount: 2, issuedPoints: 100 })).toBe("already-claimed");
+  });
+
+  it("看得到預告但還沒到開始日，或不是邀請對象，都不能發點", () => {
+    expect(taskGrantEligibility({ ...campaign, startDate: "2026-12-21", publishDate: today }, today, unused)).toBe("not-started");
+    expect(taskGrantEligibility(campaign, today, { ...unused, invited: false })).toBe("not-invited");
   });
 
   it("品牌問卷與指定消費可沿用同一個發點資格函式", () => {

@@ -5,11 +5,13 @@ import {
   applyAction,
   canEdit,
   displayStatus,
+  isActionAvailable,
   type CampaignAction,
   type StoredStatus,
 } from "../shared/lifecycle";
 import { describeChanges, type FieldChange } from "../shared/operation-log";
 import { getTaskTemplate } from "../shared/templates";
+import { approvalUrgency, isStartPassed, publishPlan, rescheduleLateStart, type LateStart } from "../shared/schedule";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { displayDate, wallClock } from "./settings";
@@ -22,6 +24,7 @@ interface CampaignRow {
   template_id: string | null;
   template_fields: string;
   copy: string;
+  publish_date: string | null;
   start_date: string | null;
   end_date: string | null;
   reward: number | null;
@@ -44,7 +47,7 @@ export interface Campaign extends CampaignDraft {
 
 const fieldLabels: Record<keyof CampaignDraft, string> = {
   name: "活動名稱", brandId: "品牌", storeIds: "適用門市", templateId: "任務模板",
-  templateFields: "任務內容", copy: "活動文案", startDate: "開始日", endDate: "結束日",
+  templateFields: "任務內容", copy: "活動文案", publishDate: "發布日", startDate: "開始日", endDate: "結束日",
   reward: "獎勵點數", quota: "名額", budget: "預算", placement: "版位",
 };
 
@@ -63,6 +66,7 @@ function toCampaign(db: Db, row: CampaignRow): Campaign {
     templateId: row.template_id,
     templateFields: JSON.parse(row.template_fields),
     copy: row.copy,
+    publishDate: row.publish_date,
     startDate: row.start_date,
     endDate: row.end_date,
     reward: row.reward,
@@ -110,11 +114,11 @@ function log(db: Db, campaignId: string, actor: string, action: string, detail =
 
 function writeFields(db: Db, id: string, draft: CampaignDraft) {
   db.prepare(
-    `UPDATE campaigns SET name = ?, brand_id = ?, template_id = ?, template_fields = ?, copy = ?, start_date = ?,
+    `UPDATE campaigns SET name = ?, brand_id = ?, template_id = ?, template_fields = ?, copy = ?, publish_date = ?, start_date = ?,
        end_date = ?, reward = ?, quota = ?, budget = ?, placement = ?, updated_at = ? WHERE id = ?`,
   ).run(
     draft.name, draft.brandId, draft.templateId, JSON.stringify(draft.templateFields), draft.copy,
-    draft.startDate, draft.endDate, draft.reward, draft.quota, draft.budget, draft.placement,
+    draft.publishDate, draft.startDate, draft.endDate, draft.reward, draft.quota, draft.budget, draft.placement,
     wallClock(), id,
   );
   db.prepare("DELETE FROM campaign_stores WHERE campaign_id = ?").run(id);
@@ -172,31 +176,46 @@ export function updateCampaign(db: Db, id: string, actor: string, draft: Campaig
   return findCampaign(db, id);
 }
 
-export function performAction(db: Db, id: string, actor: string, action: CampaignAction, reason?: string): Campaign {
+export function performAction(db: Db, id: string, actor: string, action: CampaignAction, reason?: string, lateStart?: LateStart): Campaign {
   const campaign = findCampaign(db, id);
+  const today = displayDate(db);
   const result = applyAction(campaign.status, action);
   if (!result.ok) throw new HttpError(409, result.message);
+  if (!isActionAvailable(action, displayStatus(campaign, today))) throw new HttpError(409, "會員已經看得到這個活動，不能取消排程，請改用下架");
   const trimmed = reason?.trim() ?? "";
   if (actionsRequiringReason.includes(action) && trimmed === "") throw new HttpError(422, "請填寫原因");
+  // 核准時依選擇調整期間後再檢查，避免活動天數在沒人注意時變少
+  const approved = action === "approve-and-publish" && lateStart ? rescheduleLateStart(campaign, today, lateStart) : campaign;
+  let detail = trimmed;
   if (action === "approve-and-publish") {
-    const violations = reviewStored(db, campaign);
+    if (isStartPassed(approved, today)) {
+      const message = `開始日 ${approved.startDate} 已過，請選擇今天開始或整段順延`;
+      throw new HttpError(422, message, [{ code: "start-passed", message }]);
+    }
+    const violations = reviewStored(db, approved);
     if (violations.length > 0) throw new HttpError(422, "未通過審核規則", violations);
+    detail = [trimmed, publishPlan(approved, today)].filter(Boolean).join("；");
   }
   db.transaction(() => {
+    if (approved !== campaign) {
+      writeFields(db, id, approved);
+      const fields = (["publishDate", "startDate", "endDate"] as const).filter((f) => campaign[f] !== approved[f]);
+      log(db, id, actor, "edit", describeChanges(fields.map((f) => fieldChange(db, f, campaign, approved))));
+    }
     db.prepare("UPDATE campaigns SET status = ?, return_reason = ?, updated_at = ? WHERE id = ?").run(
       result.status,
       nextReturnReason(action, trimmed, campaign.returnReason),
       wallClock(),
       id,
     );
-    log(db, id, actor, action, trimmed);
+    log(db, id, actor, action, detail);
   })();
   return findCampaign(db, id);
 }
 
 /** 退回時記下原因，重新送審或發布時清除，其他動作保留 */
 function nextReturnReason(action: CampaignAction, reason: string, current: string | null): string | null {
-  if (action === "return") return reason;
+  if (action === "return" || action === "unschedule") return reason;
   if (action === "submit" || action === "approve-and-publish") return null;
   return current;
 }
@@ -213,5 +232,6 @@ export function campaignLog(db: Db, id: string): LogEntry[] {
 }
 
 export function withDisplayStatus(db: Db, c: Campaign) {
-  return { ...c, displayStatus: displayStatus(c, displayDate(db)) };
+  const today = displayDate(db);
+  return { ...c, displayStatus: displayStatus(c, today), approvalUrgency: approvalUrgency(c, today) };
 }

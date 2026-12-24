@@ -62,7 +62,7 @@ export function eligibleTasks(db: Db, memberId: string) {
     ).all() as RecommendedTask["brand"][]).map((b) => [b.id, b]),
   );
   return listCampaigns(db)
-    .filter((c) => taskGrantEligibility(c, today, grantUsage(db, memberId, c.id)) === "eligible")
+    .filter((c) => taskGrantEligibility(c, today, grantUsage(db, memberId, c)) === "eligible")
     .flatMap((c) => {
       const template = getTaskTemplate(c.templateId);
       const brand = c.brandId ? brands.get(c.brandId) : undefined;

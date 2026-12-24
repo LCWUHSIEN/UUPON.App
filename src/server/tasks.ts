@@ -8,23 +8,27 @@ import {
   taskDecisionLabels,
   type CampaignParticipation,
   type CampaignTaskRecords,
+  type CheckInTaskDetail,
   type SurveyCompletion,
   type TaskDetail,
+  type TicketTaskDetail,
   type TaskRejection,
   type VerificationRecord,
 } from "../shared/task-verification";
 import { getTaskTemplate, type SurveyAnswer } from "../shared/templates";
+import { memberCheckIns } from "./check-ins";
 import { findCampaign } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { appendPointTransaction, campaignGrants, grantUsage, pointBalance } from "./points";
 import { memberPosTransactions } from "./purchases";
+import { memberTicketRecords } from "./ticket-tasks";
 import { getDisplayTime, wallClock } from "./settings";
 
-export function memberTask(db: Db, memberId: string, campaignId: string): TaskDetail | PurchaseTaskDetail {
-  return db.transaction((): TaskDetail | PurchaseTaskDetail => {
+export function memberTask(db: Db, memberId: string, campaignId: string): TaskDetail | PurchaseTaskDetail | TicketTaskDetail | CheckInTaskDetail {
+  return db.transaction((): TaskDetail | PurchaseTaskDetail | TicketTaskDetail | CheckInTaskDetail => {
     const campaign = findCampaign(db, campaignId);
-    const usage = grantUsage(db, memberId, campaignId);
+    const usage = grantUsage(db, memberId, campaign);
     const eligibility = taskGrantEligibility(campaign, getDisplayTime(db).slice(0, 10), usage);
     const template = getTaskTemplate(campaign.templateId);
     if (eligibility === "inactive") throw new HttpError(404, "找不到可參與的任務");
@@ -49,6 +53,19 @@ export function memberTask(db: Db, memberId: string, campaignId: string): TaskDe
         transactions: memberPosTransactions(db, memberId),
       };
     }
+    if (template?.ticket) {
+      return { ...common, kind: "ticket",
+        requirement: template.requirement(campaign.templateFields),
+        balance: pointBalance(db, memberId),
+        records: memberTicketRecords(db, memberId, campaign, template.ticket.activity),
+      };
+    }
+    if (template?.checkIn) {
+      return { ...common, kind: "check-in",
+        requirement: template.requirement(campaign.templateFields),
+        checkIn: memberCheckIns(db, memberId, campaign, template.checkIn.requiredDays(campaign.templateFields)),
+      };
+    }
     throw new HttpError(404, "找不到可參與的任務");
   })();
 }
@@ -58,7 +75,7 @@ export function submitSurvey(db: Db, memberId: string, campaignId: string, answe
     const campaign = findCampaign(db, campaignId);
     const displayTime = getDisplayTime(db);
     const at = wallClock();
-    const eligibility = surveyEligibility(campaign, displayTime.slice(0, 10), grantUsage(db, memberId, campaignId));
+    const eligibility = surveyEligibility(campaign, displayTime.slice(0, 10), grantUsage(db, memberId, campaign));
     const insertVerification = db.prepare(
       `INSERT INTO task_verifications
          (member_id, campaign_id, template_id, result, reason, response_id, display_time, at)

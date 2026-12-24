@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { hasBeenPublished, statusLabels, type DisplayStatus } from "../../shared/lifecycle";
+import { approvalUrgencyLabels, effectivePublishDate } from "../../shared/schedule";
 import { api, type Brand, type CampaignListItem } from "../api";
 import { placementName, statusLabel, statusTone, taskTemplateName } from "../labels";
-import { Badge, Button, ButtonLink, Chips, Heading, Row, Stack, TableCell, TableRow, TextLink } from "../ui";
+import { Badge, Button, ButtonLink, Chips, Heading, Muted, Row, Stack, TableCell, TableRow, TextLink } from "../ui";
 import { can } from "../../shared/roles";
 import { useLoad } from "../useLoad";
 import { useOperator } from "./operator";
 import { DataTable } from "./DataTable";
 
-type Filter = "all" | "draft" | "pending" | "published" | "ended" | "cancelled" | "taken-down";
+type Filter = "all" | "draft" | "pending" | "scheduled" | "published" | "ended" | "cancelled" | "taken-down";
 const filters: { value: Filter; label: string }[] = [
   { value: "all", label: "全部" },
-  ...(["draft", "pending", "published", "ended", "cancelled", "taken-down"] as const).map((s) => ({
+  ...(["draft", "pending", "scheduled", "published", "ended", "cancelled", "taken-down"] as const).map((s) => ({
     value: s,
     label: statusLabels[s],
   })),
@@ -25,7 +26,10 @@ export function CampaignList() {
   const list = useLoad(() => api<{ campaigns: CampaignListItem[] }>("/admin/campaigns"), []);
   const brands = useLoad(() => api<{ items: Brand[] }>("/admin/brands"), []);
   const brandName = (id: string | null) => brands.data?.items.find((b) => b.id === id)?.name ?? "—";
-  const rows = list.data?.campaigns.filter((c) => matches(filter, c.displayStatus));
+  const matched = list.data?.campaigns.filter((c) => matches(filter, c.displayStatus));
+  // 已排程的活動依發布日由近到遠，其他照最近更新
+  const rows = filter === "scheduled"
+    ? matched?.sort((a, b) => (effectivePublishDate(a) ?? "").localeCompare(effectivePublishDate(b) ?? "")) : matched;
   return (
     <Stack gap={16}>
       <Row align="between">
@@ -45,11 +49,21 @@ export function CampaignList() {
         {(c) => (
           <TableRow key={c.id}>
             <TableCell wide><TextLink to={`/admin/campaigns/${c.id}`}>{c.name || "（未命名）"}</TextLink></TableCell>
-            <TableCell><Badge tone={statusTone[c.displayStatus]}>{statusLabel(c.displayStatus)}</Badge></TableCell>
+            <TableCell>
+              <Stack gap={4}>
+                <Badge tone={statusTone[c.displayStatus]}>{statusLabel(c.displayStatus)}</Badge>
+                {c.approvalUrgency && <Badge tone={c.approvalUrgency === "overdue" ? "danger" : "warn"}>{approvalUrgencyLabels[c.approvalUrgency]}</Badge>}
+              </Stack>
+            </TableCell>
             <TableCell>{brandName(c.brandId)}</TableCell>
             <TableCell>{taskTemplateName(c.templateId)}</TableCell>
             <TableCell>{placementName(c.placement)}</TableCell>
-            <TableCell nowrap>{c.startDate ?? "?"} – {c.endDate ?? "?"}</TableCell>
+            <TableCell nowrap>
+              <Stack gap={4}>
+                <span>{c.startDate ?? "?"} – {c.endDate ?? "?"}</span>
+                {(c.displayStatus === "scheduled" || c.publishDate) && <Muted>{effectivePublishDate(c)} 發布</Muted>}
+              </Stack>
+            </TableCell>
             <TableCell nowrap>
               {c.responseCount
                 ? <TextLink to={`/admin/campaigns/${c.id}#survey-summary`}>查看摘要（{c.responseCount.toLocaleString("en-US")} 則）</TextLink>

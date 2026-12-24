@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { taskDecisionLabels, type PurchaseTaskDetail, type SurveyCompletion, type TaskDetail as TaskData } from "../../shared/task-verification";
+import { taskDecisionLabels, type CheckInTaskDetail, type PurchaseTaskDetail, type SurveyCompletion, type TaskDetail as TaskData, type TicketTaskDetail } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
 import { SURVEY_TEXT_MAX } from "../../shared/templates";
 import { Alert, Button, Card, Fact, Facts, Field, Fieldset, Heading, Loading, Points, Select, Stack, Text, TextArea, TextLink } from "../ui";
+import { CheckInTask } from "./CheckInTask";
 import { PurchaseTask } from "./PurchaseTask";
 import { taskKinds, useTaskTab, withVerb } from "./taskKind";
+import { TicketTask } from "./TicketTask";
 import { useLoad } from "../useLoad";
 
 function MemberTask({ id }: { id: string }) {
   const path = `/member/tasks/${encodeURIComponent(id)}`;
-  const task = useLoad(() => api<TaskData | PurchaseTaskDetail>(path), [path]);
+  const task = useLoad(() => api<TaskData | PurchaseTaskDetail | TicketTaskDetail | CheckInTaskDetail>(path), [path]);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [pending, setPending] = useState(false);
   const [completion, setCompletion] = useState<SurveyCompletion>();
@@ -20,6 +22,8 @@ function MemberTask({ id }: { id: string }) {
 
   if (task.error) return <Alert tone="danger">{task.error}</Alert>;
   if (!data) return <Loading />;
+  if ("kind" in data && data.kind === "ticket") return <TicketTask path={path} data={data} reload={task.reload} />;
+  if ("kind" in data && data.kind === "check-in") return <CheckInTask path={path} data={data} reload={task.reload} />;
   if ("kind" in data) return <PurchaseTask path={path} data={data} reload={task.reload} />;
 
   const progress = completion?.progress ?? data.progress;

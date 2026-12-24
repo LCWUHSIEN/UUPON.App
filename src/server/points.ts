@@ -3,7 +3,9 @@ import { BIRTHDAY_GIFT_SOURCE } from "../shared/birthday";
 import { DEMO_OPENING_SOURCE, TASK_GRANT_SOURCE, type PointGrantRecord, type PointSummary, type PointTransaction } from "../shared/points";
 import { REDEMPTION_SOURCE } from "../shared/redemption";
 import type { GrantUsage } from "../shared/task-verification";
+import type { Campaign } from "./campaigns";
 import type { Db } from "./db";
+import { isInvited } from "./invitations";
 
 export function pointBalance(db: Db, memberId: string): number {
   return db.prepare(
@@ -28,13 +30,13 @@ export function memberPoints(db: Db, memberId: string): PointSummary {
   })();
 }
 
-export function grantUsage(db: Db, memberId: string, campaignId: string): GrantUsage {
+export function grantUsage(db: Db, memberId: string, campaign: Campaign): GrantUsage {
   const row = db.prepare(
     `SELECT COUNT(*) AS issuedCount, COALESCE(SUM(delta), 0) AS issuedPoints,
             COALESCE(MAX(member_id = ?), 0) AS claimed
      FROM point_transactions WHERE campaign_id = ? AND source_kind = '${TASK_GRANT_SOURCE}'`,
-  ).get(memberId, campaignId) as { issuedCount: number; issuedPoints: number; claimed: number };
-  return { ...row, claimed: row.claimed === 1 };
+  ).get(memberId, campaign.id) as { issuedCount: number; issuedPoints: number; claimed: number };
+  return { ...row, claimed: row.claimed === 1, invited: isInvited(db, memberId, campaign) };
 }
 
 interface PointEntry extends Omit<PointTransaction, "id" | "campaignName" | "templateId" | "sourceLabel"> {

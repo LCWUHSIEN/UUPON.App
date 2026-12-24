@@ -1,3 +1,4 @@
+import { isStartPassed } from "../shared/schedule";
 import { estimateBudget } from "../shared/campaign-draft";
 import { aiDraftProposalSchema } from "../shared/schemas";
 import { getTaskTemplate } from "../shared/templates";
@@ -8,6 +9,7 @@ import { AiError, failAi, invalidOutput } from "./ai/failure";
 import { createCampaign, findCampaign, logCampaignEvent, performAction, reviewStored, withDisplayStatus } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
+import { displayDate } from "./settings";
 
 export const SYSTEM_ACTOR = "系統（自動發布）";
 export const AI_ACTOR = "AI";
@@ -46,12 +48,13 @@ export async function generateCampaignDraft(db: Db, brief: Brief, provider: Camp
   if (!template) throw new HttpError(422, "找不到任務模板");
   const stores = db.prepare("SELECT id, name FROM stores WHERE brand_id = ? ORDER BY id").all(brand.id) as { id: string; name: string }[];
 
+  const draftFields = template.draftFields({ brandName: brand.name, goal: brief.goal, constraints: brief.constraints });
   const proposal = await propose(db, provider, {
     brief: { goal: brief.goal, constraints: brief.constraints, budget: brief.budget, startDate: brief.startDate, endDate: brief.endDate },
     brand, audience, stores,
     template: {
       id: template.id, name: template.name, suggestedReward: template.suggestedReward,
-      draftFields: template.draftFields({ brandName: brand.name, goal: brief.goal, constraints: brief.constraints }),
+      requirement: template.requirement(draftFields), draftFields,
     },
   });
 
@@ -59,13 +62,14 @@ export async function generateCampaignDraft(db: Db, brief: Brief, provider: Camp
   const { campaign, violations, autoPublished } = db.transaction(() => {
     const created = createCampaign(db, brief.actor, {
       ...proposal, storeIds: [...new Set(proposal.storeIds)],
-      brandId: brand.id, templateId: template.id, startDate: brief.startDate, endDate: brief.endDate, budget: brief.budget,
+      brandId: brand.id, templateId: template.id, publishDate: brief.publishDate, startDate: brief.startDate, endDate: brief.endDate, budget: brief.budget,
     });
     logCampaignEvent(db, created.id, brief.actor, "ai-draft",
       `AI 產生草稿（${provider.simulated ? "模擬 AI：只驗證操作流程" : `${provider.name}，由 AI 產生，請確認內容`}）`);
 
+    // 開始日已過時要由人決定今天開始或整段順延，不自動發布
     const violations = reviewStored(db, created);
-    const autoPublished = brief.autoPublish && violations.length === 0;
+    const autoPublished = brief.autoPublish && violations.length === 0 && !isStartPassed(created, displayDate(db));
     performAction(db, created.id, autoPublished ? SYSTEM_ACTOR : AI_ACTOR, "submit");
     if (autoPublished) {
       performAction(db, created.id, SYSTEM_ACTOR, "approve-and-publish", `系統自動發布（點鑽人員${brief.actor}要求）：已通過審核規則，未經人工核准`);
