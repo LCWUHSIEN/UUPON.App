@@ -60,6 +60,38 @@ export function sharedStores(items: Pick<RedemptionItem, "stores">[]) {
   return first ? first.stores.filter((s) => rest.every((i) => i.stores.some((other) => other.id === s.id))) : [];
 }
 
+/** 點數不夠時，最多附上幾個替代組合 */
+export const ASSISTANT_ALTERNATIVES = 4;
+
+type ComboItem = Pick<RedemptionItem, "id" | "pointCost" | "stores">;
+
+/**
+ * 點數不夠時的替代組合：份數不變，每次只用一種較便宜的品項，從最貴的份數開始換，換到點數足夠為止。
+ * 能在同一家店領齊的排前面，其次是換掉較少份的。適不適合會員由 AI 判斷。
+ */
+export function cheaperCombos(lines: ComboLine[], items: ComboItem[], available: number): ComboLine[][] {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const cost = (id: string) => byId.get(id)!.pointCost;
+  const units = lines.flatMap((l) => Array.from({ length: l.quantity }, () => l.itemId)).sort((a, b) => cost(b) - cost(a));
+  const found = items.flatMap((cheaper) => {
+    let total = units.reduce((sum, id) => sum + cost(id), 0);
+    const next = [...units];
+    let replaced = 0;
+    while (total > available && replaced < units.length && cost(units[replaced]) > cheaper.pointCost) {
+      total += cheaper.pointCost - cost(units[replaced]);
+      next[replaced++] = cheaper.id;
+    }
+    if (total > available || replaced === 0) return [];
+    const ids = [...new Set(next)].sort();
+    return [{
+      lines: ids.map((itemId) => ({ itemId, quantity: next.filter((id) => id === itemId).length })),
+      sameStore: sharedStores(ids.map((id) => byId.get(id)!)).length > 0, replaced, total,
+    }];
+  });
+  return found.sort((a, b) => Number(b.sameStore) - Number(a.sameStore) || a.replaced - b.replaced || b.total - a.total)
+    .slice(0, ASSISTANT_ALTERNATIVES).map((f) => f.lines);
+}
+
 export interface QuotedNumbers { points: Set<number>; km: Set<number> }
 
 /** 收集工具結果裡的數字；欄位名稱以 Km 結尾的是距離，件數不算點數 */

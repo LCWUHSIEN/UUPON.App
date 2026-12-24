@@ -1857,9 +1857,47 @@ describe("兌換助理", () => {
     const seen = script(calculate([{ itemId: bento, quantity: 3 }]), calculate(lines, 120), { action: "answer", message: "還差 20 點。" });
     expect((await ask("留 120 點")).status).toBe(200);
     expect(result(seen[1]).combos[0]).toMatchObject({ comboId: null, total: 240, short: 40, balanceAfter: null, lines: [{ maxQuantity: 2 }] });
-    // 同一家店較便宜的品項
-    expect(result(seen[1]).combos[0].cheaperAtSameStores.map((i: { itemId: string }) => i.itemId)).toEqual([rice, "redemption-haoshi-soup"]);
     expect(result(seen[2]).combos[0]).toMatchObject({ comboId: null, total: 100, available: 80, short: 20 });
+  });
+
+  it("點數不夠時附上算好的替代組合，AI 不必再算就能推薦", async () => {
+    const seen = script(calculate([{ itemId: bento, quantity: 3 }]), (input: Input) => ({
+      action: "answer", message: "三個便當差 40 點，最多換 2 個。可以改換 1 個便當加 2 碗滷肉飯，共 180 點。",
+      comboIds: [result(input).combos[0].alternatives.find((a: { total: number }) => a.total === 180).comboId],
+    }));
+    const { body } = await ask("三個便當");
+    expect(seen).toHaveLength(2);
+    expect(body.combos).toMatchObject([{ total: 180, balanceAfter: 20, sameStores: ["好食堂 內湖店"] }]);
+    const { alternatives } = result(seen[1]).combos[0];
+    expect(alternatives.every((a: { total: number }) => a.total <= 200)).toBe(true);
+    expect(alternatives[0].sameStores).toMatchObject([{ name: "好食堂 內湖店", openAtThatTime: false, hoursThatDay: "11:00–20:00" }]);
+  });
+
+  it("計算時寫出會員要去的時間有沒有營業；不同門市也會註明", async () => {
+    const seen = script({ action: "tools", toolCalls: [{ tool: "calculate", at: "2026-12-21T15:00", combos: [
+      { lines: [{ itemId: latte, quantity: 1 }] }, { lines: [{ itemId: latte, quantity: 1 }, { itemId: bento, quantity: 1 }] },
+    ] }] }, { action: "answer", message: "好的。", comboIds: ["combo-1"] });
+    await ask("明天下午三點換拿鐵");
+    const { weekday, combos: [one, apart] } = result(seen[1]);
+    expect(weekday).toBe("一");
+    expect(one.sameStores).toContainEqual({ storeId: "store-cloudbean-daan", name: "雲豆咖啡 大安店", openAtThatTime: false, hoursThatDay: "公休" });
+    expect(apart).toMatchObject({ sameStores: [], storeNote: expect.stringContaining("不同門市"), lines: [{ stores: expect.arrayContaining([expect.objectContaining({ name: "雲豆咖啡 大安店", hoursThatDay: "公休" })]) }, {}] });
+  });
+
+  it("追問改變條件時，告訴 AI 上一輪的組合差幾點；沒寫出來就提醒一次", async () => {
+    const history = [{ question: "同一家店拿齊", reply: "拿鐵加單品豆", itemIds: [latte, beans], combos: [[{ itemId: latte, quantity: 1 }, { itemId: beans, quantity: 1 }]] }];
+    const other = [{ itemId: latte, quantity: 1 }, { itemId: "redemption-dailypick-notebook", quantity: 1 }];
+    const answer = { action: "answer", message: "改換拿鐵加筆記本，共 80 點。", comboIds: ["combo-1"] };
+    const seen = script(calculate(other, 120), answer, { ...answer, message: "原本的組合差 20 點，改換拿鐵加筆記本，共 80 點。" });
+    const { body } = await ask("那如果要留 120 點呢？", { history });
+    expect(result(seen[1]).previousCombos).toMatchObject([{ total: 100, available: 80, short: 20 }]);
+    expect(seen[2].problem).toContain("差 20 點");
+    expect(body).toMatchObject({ message: expect.stringContaining("差 20 點"), combos: [{ total: 80 }] });
+    // 原本的組合仍然足夠時不提
+    const enough = script(calculate(other, 50), answer);
+    await ask("那留 50 點呢？", { history });
+    expect(result(enough[1]).previousCombos).toBeUndefined();
+    expect(enough).toHaveLength(2);
   });
 
   it("編造點數、品項或組合時要求修正；修正後可以回答", async () => {
@@ -1883,6 +1921,20 @@ describe("兌換助理", () => {
     // 提醒之後一直沒有新的回答，就用原本合格的那一個
     script({ action: "answer", message: "推薦便當。", cards: [card] }, find);
     expect((await ask("想吃便當")).body.message).toBe("推薦便當。");
+  });
+
+  it("文字推薦了多個品項卻沒有附上卡片或組合時，提醒一次", async () => {
+    const seen = script({ action: "answer", message: "信義店可以換雲豆咖啡的季節單品豆與燕麥拿鐵。" });
+    expect((await ask("同一家店拿齊")).status).toBe(200);
+    expect(seen).toHaveLength(2);
+    expect(seen[1].problem).toContain("沒有東西可以按");
+    // 上一輪推薦的是組合，追問後只附了個別品項
+    const cards = [latte, beans].map((itemId) => ({ itemId, storeId: "store-cloudbean-xinyi" }));
+    const combos = [[{ itemId: latte, quantity: 1 }, { itemId: "redemption-dailypick-tote", quantity: 1 }]];
+    const next = script({ action: "answer", message: "可以都在信義店換。", cards }, calculate([{ itemId: latte, quantity: 1 }, { itemId: beans, quantity: 1 }]),
+      { action: "answer", message: "在信義店一次換好，共 100 點。", comboIds: ["combo-1"] });
+    expect((await ask("改成同一家店", { history: [{ question: "咖啡和帶回家的", reply: "拿鐵加購物袋", itemIds: [], combos }] })).body.combos).toMatchObject([{ total: 100 }]);
+    expect(next[1].problem).toContain("上一輪推薦的是組合");
   });
 
   it("一直不符合規則或一直查詢時，最多呼叫 6 次就視為 AI 失敗", async () => {

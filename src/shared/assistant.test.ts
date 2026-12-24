@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectNumbers, quoteCombo, sharedStores, unsupportedNumbers } from "./assistant";
+import { cheaperCombos, collectNumbers, quoteCombo, sharedStores, unsupportedNumbers } from "./assistant";
 
 const bento = { itemId: "bento", pointCost: 80 };
 const latte = { itemId: "latte", pointCost: 40 };
@@ -25,6 +25,23 @@ describe("點數組合", () => {
     expect(sharedStores([at("xinyi", "daan"), at("xinyi")]).map((s) => s.id)).toEqual(["xinyi"]);
     expect(sharedStores([at("xinyi"), at("neihu")])).toEqual([]);
     expect(sharedStores([])).toEqual([]);
+  });
+});
+
+describe("點數不夠時的替代組合", () => {
+  const item = (id: string, pointCost: number, ...stores: string[]) => ({ id, pointCost, stores: stores.map((s) => ({ id: s, name: s, brandId: "b" })) });
+  const items = [item("tea", 20, "shilin"), item("bento", 80, "neihu"), item("rice", 50, "neihu"), item("latte", 40, "xinyi"), item("beans", 60, "xinyi")];
+  const text = (combos: { itemId: string; quantity: number }[][]) => combos.map((c) => c.map((l) => `${l.itemId}×${l.quantity}`).join("+"));
+
+  it("份數不變，只換掉必要的份數；能在同一家店領齊的排前面", () => {
+    expect(text(cheaperCombos([{ itemId: "bento", quantity: 3 }], items, 200))).toEqual(["bento×1+rice×2", "bento×2+latte×1", "bento×2+tea×1", "beans×2+bento×1"]);
+  });
+  it("可以多換幾份組合裡原本就有的品項", () => {
+    expect(text(cheaperCombos([{ itemId: "bento", quantity: 2 }, { itemId: "rice", quantity: 1 }], items, 200))[0]).toBe("bento×1+rice×2");
+  });
+  it("換了也不夠，或本來就夠時，沒有替代組合", () => {
+    expect(cheaperCombos([{ itemId: "bento", quantity: 20 }], items, 200)).toEqual([]);
+    expect(cheaperCombos([{ itemId: "latte", quantity: 1 }], items, 200)).toEqual([]);
   });
 });
 

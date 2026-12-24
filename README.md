@@ -68,5 +68,5 @@ npm run typecheck
 npm run e2e       # 端到端測試（Playwright），截圖存到 test-results/evidence/
 npm run e2e:evidence    # 畫面有變時用：把截圖更新到 docs/evidence/
 npm run compare:search  # 搜尋比較（#7）：關鍵字與 AI 搜尋實測，報告存到 docs/evidence/mvp-07/
-npm run accept:assistant  # 兌換助理驗收：10 題各跑 3 輪，需要接上 Gemini，約 10 分鐘，報告存到 docs/evidence/assistant/
+npm run accept:assistant  # 兌換助理驗收：15 題各跑 3 輪，需要接上 Gemini，約 15 分鐘，報告存到 docs/evidence/assistant/
 ```

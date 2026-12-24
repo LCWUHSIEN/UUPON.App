@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import {
+  cheaperCombos,
   ASSISTANT_NEARBY_ITEMS,
   ASSISTANT_MAX_CALLS,
   ASSISTANT_TIMEOUT_MS,
@@ -38,7 +39,7 @@ const ANYWHERE_KM = 20_000;
 const comboKey = (lines: ComboLine[]) => lines.map((l) => `${l.itemId}×${l.quantity}`).sort().join("+");
 
 /** 一次提問使用的工具。全部只能查詢，不會異動點數、票券或任何資料。 */
-function assistantTools(db: Db, memberId: string, location: Location) {
+function assistantTools(db: Db, memberId: string, location: Location, previous: ComboLine[][]) {
   const items = new Map(redemptionItems(db).map((item) => [item.id, item]));
   const balance = pointBalance(db, memberId);
   const now = getDisplayTime(db);
@@ -48,7 +49,10 @@ function assistantTools(db: Db, memberId: string, location: Location) {
   const combos = new Map<string, AssistantCombo>();
   /** 點數不夠的單一品項，最多能換幾份 */
   const limits: { title: string; max: number }[] = [];
-  let shortages = 0;
+  /** AI 自己提出、點數足夠的組合；不含系統附上的替代組合 */
+  const proposed = new Set<string>();
+  /** 會員要的組合差幾點：AI 列在第一個、算出不夠的，以及上一輪推薦過、在新條件下不夠的 */
+  const shortages: { title: string; short: number }[] = [];
 
   const remember = (r: SearchResult) => {
     const item = items.get(r.itemId);
@@ -109,39 +113,70 @@ function assistantTools(db: Db, memberId: string, location: Location) {
       }
       case "calculate": {
         if (call.combos.length === 0) return { error: "combos 至少要有一個組合" };
-        return { combos: call.combos.map(({ lines }) => {
-          const unknown = lines.filter((l) => !items.has(l.itemId)).map((l) => l.itemId);
-          if (unknown.length) return { comboId: null, error: `沒有這些品項：${unknown.join("、")}` };
+        const open = (list: { id: string; name: string }[]) =>
+          list.map((x) => ({ storeId: x.id, name: x.name, openAtThatTime: storeOpenAt(x.id, at), hoursThatDay: hoursOn(x.id, at) }));
+        /** 計算一個組合；點數足夠就登記代號，AI 才能推薦 */
+        const quote = (lines: ComboLine[]) => {
           const chosen = lines.map((l) => items.get(l.itemId)!);
-          const quote = quoteCombo(lines.map((l, i) => ({ ...l, pointCost: chosen[i].pointCost })), balance, call.reservePoints);
+          const result = quoteCombo(lines.map((l, i) => ({ ...l, pointCost: chosen[i].pointCost })), balance, call.reservePoints);
           const stores = sharedStores(chosen);
+          const title = result.lines.map((l) => `${items.get(l.itemId)!.title}×${l.quantity}`).join("＋");
           let comboId: string | null = null;
-          if (quote.short > 0) {
-            shortages++;
-            if (chosen.length === 1) limits.push({ title: chosen[0].title, max: quote.lines[0].maxQuantity });
-          }
-          if (quote.balanceAfter !== null) {
+          if (result.balanceAfter !== null) {
             const key = comboKey(lines);
             comboId = [...combos].find(([, c]) => comboKey(c.lines) === key)?.[0] ?? `combo-${combos.size + 1}`;
             combos.set(comboId, {
-              id: comboId, total: quote.total, balance, balanceAfter: quote.balanceAfter, sameStores: stores.map((s) => s.name),
-              lines: quote.lines.map(({ itemId, quantity, subtotal }) => ({ itemId, quantity, subtotal, title: items.get(itemId)!.title })),
+              id: comboId, total: result.total, balance, balanceAfter: result.balanceAfter, sameStores: stores.map((s) => s.name),
+              lines: result.lines.map(({ itemId, quantity, subtotal }) => ({ itemId, quantity, subtotal, title: items.get(itemId)!.title })),
             });
           }
+          return { comboId, title, chosen, stores, result };
+        };
+        /** 點數不夠時直接附上換得起的組合，AI 不必再算一次；適不適合會員的需求由 AI 判斷 */
+        const alternatives = (lines: ComboLine[], available: number) => {
+          const here = new Set(lines.flatMap((l) => items.get(l.itemId)!.stores.map((x) => x.id)));
+          const reachable = [...items.values()].filter((i) => i.stores.some((x) => here.has(x.id) || seen.has(`${i.id}@${x.id}`)));
+          return cheaperCombos(lines, [...new Map([...lines.map((l) => items.get(l.itemId)!), ...reachable].map((i) => [i.id, i])).values()], available)
+            .map((alternative) => {
+              const { comboId, title, chosen, stores, result } = quote(alternative);
+              return {
+                comboId, title, total: result.total, balanceAfter: result.balanceAfter, sameStores: open(stores),
+                items: chosen.map((i) => ({ title: i.title, description: i.description, ...(stores.length === 0 && { stores: open(i.stores) }) })),
+              };
+            });
+        };
+        const shortNote = (short: number) =>
+          `超過可用點數，不能推薦這個組合。這是會員要的組合時，message 要寫出差 ${short} 點，再從 alternatives 挑符合需求的推薦；都不適合時，自己找其他換法或說明沒有。`;
+
+        const asked = new Set(call.combos.map((c) => comboKey(c.lines)));
+        const quoted = call.combos.map(({ lines }, i) => {
+          const unknown = lines.filter((l) => !items.has(l.itemId)).map((l) => l.itemId);
+          if (unknown.length) return { comboId: null, error: `沒有這些品項：${unknown.join("、")}` };
+          const { comboId, title, chosen, stores, result } = quote(lines);
+          if (comboId) proposed.add(comboId);
+          else {
+            if (i === 0 && shortages.length === 0) shortages.push({ title, short: result.short });
+            if (chosen.length === 1) limits.push({ title: chosen[0].title, max: result.lines[0].maxQuantity });
+          }
           return {
-            comboId, pointBalance: balance, total: quote.total, available: quote.available, short: quote.short, balanceAfter: quote.balanceAfter,
-            lines: quote.lines.map((l) => ({ ...l, title: items.get(l.itemId)!.title, stores: items.get(l.itemId)!.stores.map((s) => s.name) })),
-            sameStores: stores.map((s) => ({ storeId: s.id, name: s.name })),
-            // 點數不夠時附上同一家店較便宜的品項；適不適合會員的需求由 AI 判斷
-            ...(comboId === null && {
-              note: "超過可用點數，不能推薦這個組合。可以把部分品項換成 cheaperAtSameStores 裡符合需求的，再計算一次",
-              cheaperAtSameStores: [...items.values()]
-                .filter((i) => i.pointCost < Math.max(...chosen.map((c) => c.pointCost)) && !chosen.includes(i)
-                  && i.stores.some((s) => stores.some((shared) => shared.id === s.id)))
-                .map((i) => ({ itemId: i.id, title: i.title, description: i.description, pointCost: i.pointCost })),
-            }),
+            comboId, pointBalance: balance, total: result.total, available: result.available, short: result.short, balanceAfter: result.balanceAfter,
+            sameStores: open(stores),
+            lines: result.lines.map((l, n) => ({ ...l, title: chosen[n].title, ...(stores.length === 0 && { stores: open(chosen[n].stores) }) })),
+            ...(stores.length === 0 && { storeNote: "沒有一家店能一次領齊，推薦時要說明要去不同門市。" }),
+            ...(comboId === null && { note: shortNote(result.short), alternatives: alternatives(lines, result.available) }),
           };
-        }) };
+        });
+        // 條件改變時（例如多留一些點數），上一輪推薦過的組合可能不夠了，一併告訴 AI
+        const previousCombos = previous.filter((lines) => !asked.has(comboKey(lines))).flatMap((lines) => {
+          const { title, stores, result } = quote(lines);
+          if (result.short === 0) return [];
+          shortages.push({ title, short: result.short });
+          return [{
+            title, total: result.total, available: result.available, short: result.short, sameStores: open(stores),
+            note: `上一輪推薦的組合在這次的條件下點數不夠。會員是在修改條件時，message 要寫出它差 ${result.short} 點。`,
+          }];
+        });
+        return { at, weekday: weekdayLabels[weekdayOf(at)], combos: quoted, ...(previousCombos.length > 0 && { previousCombos }) };
       }
       case "stores": {
         const words = call.keywords;
@@ -193,7 +228,7 @@ function assistantTools(db: Db, memberId: string, location: Location) {
     const options = (items.get(itemId)?.stores ?? []).flatMap((s) => offerAt(itemId, s.id) ?? []);
     return options.find((o) => preferred.includes(o.store.name)) ?? options.sort((a, b) => a.store.distanceKm - b.store.distanceKm)[0];
   };
-  return { run, nearby, items, balance, now, categories, combos, offerAt, offerFor, limits, shortages: () => shortages };
+  return { run, nearby, items, balance, now, categories, combos, offerAt, offerFor, limits, proposed, shortages };
 }
 
 /** 一次提問：AI 逐步決定查什麼，平台執行唯讀工具並檢查回答。失敗時丟出 503，畫面退回關鍵字搜尋。 */
@@ -201,7 +236,7 @@ export async function askAssistant(
   db: Db, memberId: string, provider: RedemptionAssistantProvider, { question, history, location }: Question,
   timeoutMs = ASSISTANT_TIMEOUT_MS,
 ): Promise<AssistantReply> {
-  const tools = assistantTools(db, memberId, location);
+  const tools = assistantTools(db, memberId, location, history.at(-1)?.combos ?? []);
   const input: AssistantStepInput = {
     question,
     history: history.map((turn) => ({
@@ -263,9 +298,14 @@ export async function askAssistant(
       used: [...new Set([...input.toolLog.map((entry) => entry.call.tool), ...(answer ? ["find-items" as const] : [])])],
     };
     // 規則都符合，但可能漏了對會員有用的資訊：提醒一次，要不要改由 AI 決定
+    // 名稱去掉品牌與「兌換券」再比對，「雲豆咖啡的季節單品豆」也算提到
+    const mentioned = [...tools.items.values()].filter((i) => step.message.includes(i.title.replace(i.brand.name, "").replace("兌換券", "")));
     const reminders = answer && !reminded && input.callsLeft > 1 ? [
-      ...(tools.combos.size > 0 && step.comboIds.length === 0 ? ["算出了點數足夠的組合，但 comboIds 是空的。如果 message 推薦了組合，請填上；沒有推薦就維持空的。"] : []),
-      ...(tools.shortages() > 0 && tools.combos.size === 0 ? ["會員要的組合點數不夠，但還沒算過替代的組合。可能還有符合需求的換法時，先用 calculate 確認；確定沒有就維持原樣。"] : []),
+      ...(tools.proposed.size > 0 && step.comboIds.length === 0 ? ["算出了點數足夠的組合，但 comboIds 是空的。如果 message 推薦了組合，請填上；沒有推薦就維持空的。"] : []),
+      ...(mentioned.length > 1 && step.cards.length === 0 && step.comboIds.length === 0 ? ["message 提到多個品項，但 cards 與 comboIds 都是空的，會員沒有東西可以按。推薦一起換時，先用 calculate 算出組合再填 comboIds；只是分別推薦就填 cards；沒有推薦就維持原樣。"] : []),
+      ...(history.at(-1)?.combos.length && step.cards.length > 1 && step.comboIds.length === 0 && tools.proposed.size === 0 ? ["上一輪推薦的是組合，這次只有個別品項。如果是要會員一起換，先用 calculate 算出組合再填 comboIds；不是就維持原樣。"] : []),
+      ...(tools.shortages.length > 0 && tools.proposed.size === 0 && step.comboIds.length === 0 ? ["會員要的組合點數不夠，但沒有推薦替代的組合。calculate 結果的 alternatives 或其他換法符合需求時，填上 comboIds；確定沒有就維持原樣。"] : []),
+      ...tools.shortages.filter(({ short }) => !numbersIn(step.message).includes(short)).map(({ title, short }) => `message 沒有寫出點數差多少（${title}差 ${short} 點）。這是會員要的、或上一輪推薦過的組合時，請補上。`),
       ...tools.limits.filter(({ max }) => max > 0 && !numbersIn(step.message).includes(max)).map(({ title, max }) => `會員要的份數點數不夠，message 沒有寫出最多能換幾份（${title}最多 ${max} 份）。`),
       ...(step.cards.length > 0 && step.cards.length <= 3 && !/\d:\d\d/.test(step.message) && input.toolLog.every((e) => e.call.at === null)
         && step.cards.some((c) => !tools.offerAt(c.itemId, c.storeId)!.store.openNow)

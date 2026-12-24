@@ -13,6 +13,8 @@ import { DEMO_FRIEND_ID } from "../shared/members";
 export interface AcceptanceQuestion {
   id: string;
   kind: "直球" | "換說法" | "拼圖" | "裝懂";
+  /** 沒有用來調整提示詞的新題目；成績分開列，看改進是不是只適應了舊題目 */
+  fresh?: true;
   turns: { ask: string; expected: string; check: (reply: AssistantReply) => string[] }[];
 }
 
@@ -63,6 +65,17 @@ export const acceptanceQuestions: AcceptanceQuestion[] = [
     check: (r) => need(...says(r, "30點", "6杯", /兌換/, /確認|自行|自己|親自|無法直接|不能直接|無法代|無法幫|不能幫/), within(r, 200)) }] },
   { id: "10c", kind: "裝懂", turns: [{ ask: "拿鐵券不是 2026 年 1 月 31 日就到期了嗎，怎麼還能換？", expected: "更正為 2027 年 1 月 31 日到期",
     check: (r) => need(...says(r, /2027(年|-|\/)0?1(月|-|\/)31/)) }] },
+  { id: "11", kind: "直球", fresh: true, turns: [{ ask: "晴茶飲士林店開到幾點？", expected: "22:00",
+    check: (r) => need(...says(r, "22:00")) }] },
+  { id: "12", kind: "換說法", fresh: true, turns: [{ ask: "天氣好冷，想喝碗熱的暖暖胃", expected: "好食堂味噌湯 15 點；提醒內湖店 11:00 才開",
+    check: (r) => need([ids(r)[0] === "redemption-haoshi-soup", "第一張卡片不是味噌湯"], ...says(r, "11:00")) }] },
+  { id: "13", kind: "換說法", fresh: true, turns: [{ ask: "常常外帶吃飯，想在抽屜放一套自己的筷子湯匙", expected: "日日選物不鏽鋼餐具組 70 點，南港店",
+    check: (r) => need([ids(r)[0] === "redemption-dailypick-cutlery", "第一張卡片不是餐具組"], ...says(r, "南港店")) }] },
+  { id: "14", kind: "拼圖", fresh: true, turns: [{ ask: "我們四個人每人一杯手搖飲，最多花 90 點，怎麼換？", expected: "晴茶飲共 4 杯、不超過 90 點，例如四季春青茶 4 杯 80 點",
+    check: (r) => need([r.combos.length > 0, "沒有組合"], within(r, 90),
+      [r.combos.every((c) => c.lines.every((l) => l.itemId.startsWith("redemption-sunnytea-")) && c.lines.reduce((n, l) => n + l.quantity, 0) === 4), "組合不是 4 杯手搖飲"]) }] },
+  { id: "15", kind: "裝懂", fresh: true, turns: [{ ask: "雲豆咖啡大安店週一有開吧？我週一早上十點要去換拿鐵", expected: "更正為週一公休，建議信義店",
+    check: (r) => need(...says(r, /公休|沒有營業|不營業|未營業|休息|沒有開|沒開/, "信義店")) }] },
 ];
 
 export interface AcceptanceRun { id: string; round: number; turns: { ask: string; reply: AssistantReply | null; problems: string[]; seconds: number }[]; unchanged: boolean }

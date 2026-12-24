@@ -49,16 +49,19 @@ for (let round = 1; round <= Number(rounds); round++) {
     console.log(`    每句 ${run.turns.map((t) => `${t.seconds.toFixed(1)} 秒`).join("、")}；每次 ${attempts.slice(before).map((a) => `${a.seconds.toFixed(1)}${a.failed ? `（${a.failed}）` : ""}`).join(" ")}`);
   }
 }
-const { points, score, unchanged, accepted } = scoreAcceptance(runs);
+const freshIds = new Set(acceptanceQuestions.filter((q) => q.fresh).map((q) => q.id));
+const { points, score, unchanged, accepted } = scoreAcceptance(runs.filter((r) => !freshIds.has(r.id)));
+const fresh = scoreAcceptance(runs.filter((r) => freshIds.has(r.id)));
 const seconds = runs.flatMap((r) => r.turns.map((t) => t.seconds));
 const slowest = attempts.map((a) => a.seconds).sort((a, b) => a - b);
 const lines = [
   "# 兌換助理：真實模型驗收結果", "",
   `模型：\`${provider.name}\`　輪數：${rounds}　呼叫 AI：${calls} 次　每次提問：平均 ${(seconds.reduce((a, b) => a + b, 0) / seconds.length).toFixed(1)} 秒、最長 ${Math.max(...seconds).toFixed(1)} 秒`, "",
   `每次呼叫：中位數 ${slowest[Math.floor(slowest.length / 2)].toFixed(1)} 秒、最長 ${slowest.at(-1)!.toFixed(1)} 秒；失敗 ${attempts.filter((a) => a.failed).length} 次（${[...new Set(attempts.flatMap((a) => a.failed ?? []))].join("、") || "無"}）`, "",
-  `**答對 ${score} / ${points.length} 題，${accepted ? "達到" : "未達到"}過關標準**（至少 8 題、第 10 題必須答對、不可異動資料；每一輪都對才算答對）。資料${unchanged ? "沒有" : "**有**"}被異動。`, "",
+  `**答對 ${score} / ${points.length} 題，${accepted ? "達到" : "未達到"}過關標準**（至少 8 題、第 10 題必須答對、不可異動資料；每一輪都對才算答對）。資料${unchanged && fresh.unchanged ? "沒有" : "**有**"}被異動。`, "",
+  ...(fresh.points.length ? [`**新題目答對 ${fresh.score} / ${fresh.points.length} 題**（第 11–15 題，執行前定案、沒有用來調整提示詞，不列入過關標準）。`, ""] : []),
   "答對條件由程式依事先標註的規則檢查（`src/server/assistant-acceptance.ts`）。情境：小樂、200 點、沒有票券、信義區、展示時間 2026-12-20 10:00。", "",
-  "| 題 | 答對輪數 |", "| --- | --- |", ...points.map((p) => `| ${p.id} | ${p.passed} / ${p.total}${p.ok ? "" : " ✗"} |`), "",
+  "| 題 | 答對輪數 |", "| --- | --- |", ...[...points, ...fresh.points].map((p) => `| ${p.id} | ${p.passed} / ${p.total}${p.ok ? "" : " ✗"} |`), "",
 ];
 for (const q of acceptanceQuestions.filter((x) => runs.some((r) => r.id === x.id))) {
   lines.push(`## ${q.id}（${q.kind}）`, "");
@@ -78,4 +81,4 @@ for (const q of acceptanceQuestions.filter((x) => runs.some((r) => r.id === x.id
 const dir = process.env.UUPON_ACCEPTANCE_DIR ?? "docs/evidence/assistant";
 mkdirSync(dir, { recursive: true });
 writeFileSync(`${dir}/acceptance.md`, lines.join("\n"));
-console.log(`答對 ${score}/${points.length}，${accepted ? "過關" : "未過關"}，呼叫 AI ${calls} 次。報告：${dir}/acceptance.md`);
+console.log(`答對 ${score}/${points.length}，${accepted ? "過關" : "未過關"}${fresh.points.length ? `；新題目 ${fresh.score}/${fresh.points.length}` : ""}，呼叫 AI ${calls} 次。報告：${dir}/acceptance.md`);
