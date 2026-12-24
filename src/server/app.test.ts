@@ -1528,7 +1528,7 @@ describe("任務推薦（#8）", () => {
 
     const answers = [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "少糖" }];
     expect((await call("POST", "/api/member/tasks/campaign-sunnytea-survey/survey", { answers })).status).toBe(201);
-    const preferred = [coffeePurchase, "campaign-sunnytea-purchase", "campaign-sunnytea-off-peak", "campaign-sunnytea-gift-share", "campaign-sunnytea-check-in"];
+    const preferred = [coffeePurchase, "campaign-sunnytea-purchase", "campaign-sunnytea-off-peak", "campaign-sunnytea-gift-share"];
     for (const ids of await orders(false)) expect(preferred).toEqual(expect.arrayContaining(ids.slice(1)));
   });
 
@@ -3205,44 +3205,67 @@ describe("離峰消費、好久不見、用券回饋、好友同享（ADR 0024�
   });
 });
 
-describe("每日簽到集滿才發點（ADR 0025）", () => {
-  const setNow = (displayTime: string) => call("PUT", "/api/settings/display-time", { displayTime });
-  const publish = async (overrides: Record<string, unknown> = {}) => {
-    const id = await createDraft({ templateId: "check-in", templateFields: { requiredDays: 2 }, ...overrides });
-    expect((await act(id, "approve-and-publish")).status).toBe(200);
-    return id;
+describe("每日簽到（ADR 0026）", () => {
+  const as = async (memberId: string, method: string) => {
+    const res = await app.request("/api/member/check-in", { method, headers: { "x-member": memberId } });
+    return { status: res.status, body: await res.json() };
   };
-  const checkIn = (id: string) => call("POST", `/api/member/tasks/${id}/check-in`);
-  const grants = (id: string) => db.prepare("SELECT COUNT(*) FROM point_transactions WHERE campaign_id = ?").pluck().get(id);
+  const checkIn = () => as("demo-friend", "POST");
+  const collect = async (days: number) => {
+    for (let i = 1; i <= days; i++) {
+      await setTime(`2027-01-${String(i).padStart(2, "0")}T10:00`);
+      expect((await checkIn()).status).toBe(200);
+    }
+  };
+  const grants = () => db.prepare("SELECT delta FROM point_transactions WHERE source_kind = 'check-in'").pluck().all();
 
-  it("同一天重複簽到只算一次；不必連續，集滿那天發一次點", async () => {
-    const id = await publish();
-    expect(await checkIn(id)).toMatchObject({ status: 201, body: { completion: null, checkIn: { dates: ["2026-12-20"], checkedToday: true } } });
-    expect((await checkIn(id)).body.checkIn.dates).toHaveLength(1);
-    expect(grants(id)).toBe(0);
-    await setNow("2026-12-23T08:00");
-    expect((await call("GET", `/api/member/tasks/${id}`)).body).toMatchObject({ kind: "check-in", eligibility: "eligible", checkIn: { checkedToday: false } });
-    expect((await checkIn(id)).body).toMatchObject({ balance: 50, completion: { transaction: { delta: 50 } }, checkIn: { dates: ["2026-12-20", "2026-12-23"] } });
-    await setNow("2026-12-24T08:00");
-    expect(await checkIn(id)).toMatchObject({ status: 409, body: { violations: [{ code: "already-claimed" }] } });
-    expect(grants(id)).toBe(1);
+  it("不是任務模板，管理端不能用它建立活動", async () => {
+    expect((await call("GET", "/api/templates")).body.templates.map((t: { id: string }) => t.id)).not.toContain("check-in");
   });
 
-  it("名額用完後不能再簽到，不留下簽到紀錄，但留下未通過的原因", async () => {
-    const id = await publish({ quota: 1 });
-    const friend = () => app.request(`/api/member/tasks/${id}/check-in`, { method: "POST", headers: { "x-member": "demo-friend" } });
-    await checkIn(id);
-    expect((await friend()).status).toBe(201);
-    await setNow("2026-12-21T08:00");
-    await checkIn(id);
-    expect((await friend()).status).toBe(409);
-    expect(db.prepare("SELECT COUNT(*) FROM check_ins WHERE campaign_id = ? AND member_id = 'demo-friend'").pluck().get(id)).toBe(1);
-    expect((await call("GET", `/api/admin/campaigns/${id}/participation`)).body).toMatchObject({ passed: 1, rejections: [{ reason: "quota-exhausted", count: 1 }] });
+  it("同一天重複簽到只算一次；集滿 7 天發 20 點並留下紀錄，隔天開始下一輪", async () => {
+    expect((await as("demo-friend", "GET")).body.checkIn).toEqual({ requiredDays: 7, points: 20, days: 0, checkedToday: false, exhausted: false });
+    await collect(6);
+    expect((await checkIn()).body).toMatchObject({ earned: 0, checkIn: { days: 6, checkedToday: true } });
+    expect(grants()).toEqual([]);
+    // 不必連續
+    await setTime("2027-01-20T10:00");
+    const before = (await as("demo-friend", "GET")).body.checkIn.days;
+    expect(before).toBe(6);
+    const done = await checkIn();
+    expect(done.body).toMatchObject({ earned: 20, checkIn: { days: 7 } });
+    expect((await checkIn()).body).toMatchObject({ earned: 0, balance: done.body.balance });
+    expect(grants()).toEqual([20]);
+    const history = await (await app.request("/api/member/points", { headers: { "x-member": "demo-friend" } })).json();
+    expect(history.transactions).toContainEqual(expect.objectContaining({ delta: 20, sourceLabel: "每日簽到" }));
+    await setTime("2027-01-21T10:00");
+    expect((await checkIn()).body).toMatchObject({ earned: 0, checkIn: { days: 1 } });
   });
 
-  it("預告期間不能簽到，其他任務不能用簽到完成", async () => {
-    const id = await publish({ publishDate: "2026-12-20", startDate: "2026-12-22" });
-    expect((await checkIn(id)).body.violations[0].code).toBe("not-started");
-    expect((await checkIn("campaign-haoshi-purchase")).status).toBe(404);
+  it("這個月的獎勵發完時不能集滿，已簽到的天數留到下個月", async () => {
+    const insert = db.prepare(`INSERT INTO point_transactions (id, member_id, source_kind, source_id, delta, at)
+      VALUES (?, 'demo-member', 'check-in', ?, 20, '2027-01-01T00:00:00')`);
+    for (let i = 0; i < 1000; i++) insert.run(`c${i}`, `other-${i}:2027-01:1`);
+    await collect(6);
+    await setTime("2027-01-31T10:00");
+    expect(await checkIn()).toMatchObject({ status: 409, body: { violations: [{ code: "check-in-exhausted" }] } });
+    expect((await as("demo-friend", "GET")).body.checkIn).toMatchObject({ days: 6, exhausted: true });
+    await setTime("2027-02-01T10:00");
+    expect((await checkIn()).body).toMatchObject({ earned: 20 });
+  });
+
+  it("升級時保留簽到日期，並讓舊模板的活動停止", () => {
+    const old = new Database(":memory:");
+    const run = (name: string) => old.exec(readFileSync(new URL(`./migrations/${name}`, import.meta.url), "utf8"));
+    for (const name of migrationFiles.filter((f) => f < "016")) run(name);
+    old.pragma("foreign_keys = OFF");
+    for (const [id, status, template] of [["a", "published", "check-in"], ["b", "draft", "check-in"], ["c", "published", "survey"]]) {
+      old.prepare("INSERT INTO campaigns (id, status, template_id, created_at, updated_at) VALUES (?, ?, ?, 'at', 'at')").run(id, status, template);
+    }
+    for (const [campaign, date] of [["a", "2026-12-19"], ["b", "2026-12-19"], ["a", "2026-12-20"]]) old.prepare("INSERT INTO check_ins VALUES ('m', ?, ?, 'at')").run(campaign, date);
+    run(migrationFiles.find((f) => f.startsWith("016"))!);
+    expect(old.prepare("SELECT date FROM daily_check_ins ORDER BY date").pluck().all()).toEqual(["2026-12-19", "2026-12-20"]);
+    expect(old.prepare("SELECT status FROM campaigns ORDER BY id").pluck().all()).toEqual(["taken-down", "cancelled", "published"]);
+    old.close();
   });
 });

@@ -93,6 +93,7 @@ test("個人：可以到票券、點數紀錄、已完成的任務，並設定�
     await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
   }
   await page.goto("/me");
+  await page.getByRole("button", { name: "感興趣的類別：尚未選擇" }).click();
   await page.getByRole("checkbox", { name: "飲料", exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
   const interests = page.getByRole("button", { name: "感興趣的類別：飲料" });

@@ -3,11 +3,12 @@ import type { MemberTicket } from "../../shared/redemption";
 import { api } from "../api";
 import { Alert, ButtonLink, Card, Empty, Grid, Heading, Loading, Muted, Stack } from "../ui";
 import { useLoad } from "../useLoad";
+import { CheckInCard } from "./CheckInCard";
 import { Interests } from "./Interests";
 import { PointsBalance } from "./PointsBalance";
 import { TicketCard } from "./TicketCard";
 
-/** 個人：點數餘額與點數紀錄、生日禮（生日當月、還沒領取時）、未使用的票券，再來是全部票券、已完成的任務與興趣設定 */
+/** 個人：點數餘額與點數紀錄、每日簽到、生日禮（生日當月、還沒領取時）、未使用的票券，再來是全部票券、已完成的任務與興趣設定 */
 export function MyPage() {
   const points = useLoad(() => api<{ balance: number }>("/member/points"), []);
   const tickets = useLoad(() => api<{ tickets: MemberTicket[] }>("/member/tickets"), []);
@@ -18,6 +19,7 @@ export function MyPage() {
     <Stack gap={16}>
       <Heading level={1}>個人</Heading>
       {points.error ? <Alert tone="danger">{points.error}</Alert> : <PointsBalance balance={points.data?.balance} />}
+      <CheckInCard onEarned={points.reload} />
       {gift && !gift.rejection && (
         <Card to="/birthday" label="領取生日禮" testId="birthday-card">
           <Stack gap={4}>

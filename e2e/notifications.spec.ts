@@ -21,7 +21,7 @@ test("鈴鐺顯示未讀則數；打開通知後歸零，點通知前往對應�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/me");
   await page.getByLabel("示範會員").selectOption({ label: "小樂" });
-  const bell = page.getByRole("link", { name: /^通知/ });
+  const bell = page.getByRole("link", { name: /通知/ }).first();
   await expect(bell).toHaveAccessibleName(/通知，\d+ 則未讀/);
   await page.screenshot({ path: evidence("notifications/1-unread.png") });
 
@@ -30,7 +30,7 @@ test("鈴鐺顯示未讀則數；打開通知後歸零，點通知前往對應�
   const notice = page.getByTestId(`notice-ticket-expiring:${ticketId}:7`);
   await expect(notice).toContainText("還有 6 天");
   await expect(notice.getByText("新", { exact: true })).toBeVisible();
-  await expect(bell).toHaveAccessibleName("通知");
+  await expect(bell).toHaveAccessibleName("關閉通知");
   await page.screenshot({ path: evidence("notifications/2-list.png"), fullPage: true });
 
   await notice.getByRole("link").click();
@@ -41,6 +41,30 @@ test("鈴鐺顯示未讀則數；打開通知後歸零，點通知前往對應�
   // 每位會員的已讀分開
   await page.goto("/notifications");
   await expect(notice.getByText("新", { exact: true })).toHaveCount(0);
+});
+
+test("在通知頁再按一次鈴鐺，回到打開通知之前的頁面", async ({ page }) => {
+  const bell = page.locator('main > a[href="/notifications"]');
+  const close = page.getByRole("link", { name: "關閉通知" });
+  await page.goto("/brands/brand-haoshi");
+  for (let i = 0; i < 2; i++) {
+    await bell.click();
+    await expect(page.getByRole("heading", { level: 1, name: "通知" })).toBeVisible();
+    if (i === 1) await page.reload(); // 重新整理後仍記得上一頁
+    await close.click();
+    await expect(page).toHaveURL("/brands/brand-haoshi");
+  }
+  // 點通知進入內容，再從內容打開與關閉通知，回到內容
+  await bell.click();
+  await page.getByRole("link", { name: "生日快樂！送你 50 點" }).click();
+  await expect(page).toHaveURL("/birthday");
+  await bell.click();
+  await close.click();
+  await expect(page).toHaveURL("/birthday");
+  // 直接打開通知網址時沒有上一頁，回首頁
+  await page.goto("/notifications");
+  await close.click();
+  await expect(page).toHaveURL("/");
 });
 
 test("新活動與推薦活動會通知；設定興趣後，符合的排在前面", async ({ page, request }) => {

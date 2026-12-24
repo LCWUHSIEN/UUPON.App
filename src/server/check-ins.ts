@@ -1,39 +1,41 @@
-import { checkInProgress, type CheckInProgress } from "../shared/check-in";
-import { taskGrantEligibility, type CheckInResult, type TaskRejection } from "../shared/task-verification";
-import { getTaskTemplate } from "../shared/templates";
-import { findCampaign, type Campaign } from "./campaigns";
+import {
+  CHECK_IN_DAYS, CHECK_IN_SOURCE, checkInExhaustedMessage, checkInSourceId, checkInStatus, type CheckIn, type CheckInResult,
+} from "../shared/check-in";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
-import { grantUsage, pointBalance } from "./points";
+import { appendPointTransaction, pointBalance } from "./points";
 import { displayDate, wallClock } from "./settings";
-import { completeWithEvidence } from "./task-grants";
 
-export function memberCheckIns(db: Db, memberId: string, campaign: Campaign, requiredDays: number): CheckInProgress {
-  const dates = db.prepare("SELECT date FROM check_ins WHERE member_id = ? AND campaign_id = ? ORDER BY date").pluck()
-    .all(memberId, campaign.id) as string[];
-  const today = displayDate(db);
-  return checkInProgress(dates, requiredDays, today, campaign.endDate ?? today);
+function totalDays(db: Db, memberId: string): number {
+  return db.prepare("SELECT COUNT(*) FROM daily_check_ins WHERE member_id = ?").pluck().get(memberId) as number;
 }
 
-/** 簽到：同一個展示日期重複簽到不會多算。集滿時在同一筆交易發點。 */
-export function submitCheckIn(db: Db, memberId: string, campaignId: string): CheckInResult {
-  const result = db.transaction((): CheckInResult | { reason: TaskRejection } => {
-    const campaign = findCampaign(db, campaignId);
-    const requiredDays = getTaskTemplate(campaign.templateId)?.checkIn?.requiredDays(campaign.templateFields);
-    if (requiredDays === undefined) throw new HttpError(404, "找不到可參與的簽到任務");
-    const today = displayDate(db);
-    const eligibility = taskGrantEligibility(campaign, today, grantUsage(db, memberId, campaign));
-    if (eligibility !== "eligible") return { reason: eligibility };
-    db.prepare("INSERT OR IGNORE INTO check_ins (member_id, campaign_id, date, at) VALUES (?, ?, ?, ?)")
-      .run(memberId, campaignId, today, wallClock());
-    const progress = memberCheckIns(db, memberId, campaign, requiredDays);
-    const completion = progress.dates.length >= requiredDays
-      ? completeWithEvidence(db, memberId, campaignId, () => ({ sourceId: `check-in:${campaignId}:${memberId}` })) : null;
-    return { checkIn: progress, balance: pointBalance(db, memberId), completion };
+export function memberCheckIn(db: Db, memberId: string): CheckIn {
+  const today = displayDate(db);
+  const checkedToday = db.prepare("SELECT 1 FROM daily_check_ins WHERE member_id = ? AND date = ?").get(memberId, today) !== undefined;
+  const issued = db.prepare(`SELECT COUNT(*) FROM point_transactions WHERE source_kind = '${CHECK_IN_SOURCE}' AND source_id LIKE ?`)
+    .pluck().get(checkInSourceId("%", today, "%")) as number;
+  return checkInStatus(totalDays(db, memberId), checkedToday, issued);
+}
+
+/** 今天簽到；集滿時在同一個交易發點。同一天重複簽到不會多算，也不算錯誤。 */
+export function checkInToday(db: Db, memberId: string): CheckInResult {
+  return db.transaction(() => {
+    const before = memberCheckIn(db, memberId);
+    if (before.exhausted) throw new HttpError(409, checkInExhaustedMessage, [{ code: "check-in-exhausted", message: checkInExhaustedMessage }]);
+    let earned = 0;
+    if (!before.checkedToday) {
+      const today = displayDate(db);
+      const at = wallClock();
+      db.prepare("INSERT INTO daily_check_ins (member_id, date, at) VALUES (?, ?, ?)").run(memberId, today, at);
+      const total = totalDays(db, memberId);
+      if (total % CHECK_IN_DAYS === 0) {
+        earned = before.points;
+        appendPointTransaction(db, {
+          memberId, campaignId: null, sourceKind: CHECK_IN_SOURCE, sourceId: checkInSourceId(memberId, today, total / CHECK_IN_DAYS), delta: earned, at,
+        });
+      }
+    }
+    return { checkIn: memberCheckIn(db, memberId), balance: pointBalance(db, memberId), earned };
   }).immediate();
-  if (!("reason" in result)) return result;
-  // 不能參加的原因要留下驗證紀錄，所以在上面的交易結束後另外寫入並回報
-  const { reason } = result;
-  completeWithEvidence(db, memberId, campaignId, () => ({ reason }));
-  throw new Error("Ineligible check-in was not rejected");
 }

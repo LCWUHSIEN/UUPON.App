@@ -74,6 +74,7 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
 
   // 3. 任務推薦：在「個人」選咖啡興趣後，U 問卷優先推薦咖啡問卷
   await memberTab(page, "個人").click();
+  await page.getByRole("button", { name: "感興趣的類別：尚未選擇" }).click();
   await page.getByRole("checkbox", { name: "咖啡", exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
   await expect(page.getByRole("button", { name: "感興趣的類別：咖啡" })).toBeVisible();

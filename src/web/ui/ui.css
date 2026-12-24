@@ -332,3 +332,9 @@ html:has(.ui-save-bar) { scroll-padding-block-end: calc(6rem + env(safe-area-ins
   .ui-side-layout { grid-template-columns: minmax(0, 1fr) 21rem; align-items: start; }
   .ui-side { grid-area: 1 / 2; position: sticky; top: var(--spacing-4); max-height: calc(100dvh - 2 * var(--spacing-4)); overflow-y: auto; }
 }
+
+/* 集點格：一列排滿，窄螢幕跟著縮小 */
+.ui-stamps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 2.5rem); justify-content: space-between; gap: var(--spacing-1); }
+.ui-stamps span { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border: var(--border-width) solid var(--color-border-control);
+  border-radius: var(--radius-full); color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+.ui-stamps [data-done] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }

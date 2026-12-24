@@ -43,6 +43,7 @@ test("在「個人」選擇咖啡興趣後，活動與 U 問卷優先推薦咖�
   await page.screenshot({ path: evidence("mvp-08/1-before-interests.png"), fullPage: true });
 
   await page.getByRole("main").getByRole("link", { name: "設定興趣" }).click();
+  await page.getByRole("button", { name: "感興趣的類別：尚未選擇" }).click();
   await page.getByRole("checkbox", { name: "咖啡", exact: true }).check();
   await page.getByRole("button", { name: "儲存興趣" }).click();
   // 儲存後興趣框收合，標題寫出已選的類別

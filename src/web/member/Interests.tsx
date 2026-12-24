@@ -8,13 +8,13 @@ interface InterestsResponse {
   selected: string[];
 }
 
-/** 興趣設定，可以收合；收合時標題寫出已選的類別。只在「個人」使用，影響活動與 U 問卷的「為你推薦」。 */
+/** 興趣設定，預設收合；標題寫出已選的類別。只在「個人」使用，影響活動與 U 問卷的「為你推薦」。 */
 export function Interests() {
   const interests = useLoad(() => api<InterestsResponse>("/member/interests"), []);
   const [selected, setSelected] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [open, setOpen] = useState<boolean | null>(null);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     if (interests.data) setSelected(interests.data.selected);
   }, [interests.data]);
@@ -38,11 +38,9 @@ export function Interests() {
   };
 
   const saved = (interests.data?.categories ?? []).filter((c) => interests.data?.selected.includes(c.id));
-  // 還沒選過興趣時展開，選過就收合；會員自己點過之後照會員的操作
-  const isOpen = open ?? (interests.data !== null && saved.length === 0);
   return (
     <>
-      <Disclosure isOpen={isOpen} onOpenChange={setOpen}
+      <Disclosure isOpen={open} onOpenChange={setOpen}
         summary={`感興趣的類別：${interests.data ? saved.map((c) => c.name).join("、") || "尚未選擇" : "…"}`}>
         <Fieldset legend="選擇你有興趣的類別" disabled={saving}>
           <Stack>
