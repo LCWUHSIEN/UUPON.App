@@ -3281,3 +3281,115 @@ describe("版位改為選填（ADR 0027）", () => {
     old.close();
   });
 });
+
+describe("從文件產生活動（ADR 0028）", () => {
+  const post = async (files: [string, string | Uint8Array<ArrayBuffer>][], fields: Record<string, string> = {}, role = "admin", target: App = app) => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ actor: "小美", ...fields })) form.append(key, value);
+    for (const [name, content] of files) form.append("files", new File([content], name));
+    const res = await target.request("/api/admin/campaign-plan", { method: "POST", headers: { "x-role": role }, body: form });
+    return { status: res.status, body: await res.json() };
+  };
+  const count = () => db.prepare("SELECT COUNT(*) FROM campaigns").pluck().get();
+  const plan = "雲豆咖啡 冬季問卷\n期間：2027/1/5～1/18\n預算 5,000 點，每人 50 點\n\n雲豆咖啡 平日下午消費活動\n獎勵 30 點";
+
+  it("一份文件建立多個待審核的活動；沒有寫的日期由系統安排，沒有寫的預算留空", async () => {
+    const { status, body } = await post([["企劃.txt", plan]]);
+    expect(status).toBe(201);
+    expect(body.ai).toEqual({ provider: "mock", simulated: true });
+    expect(body.items).toHaveLength(2);
+    const [survey, offPeak] = body.items;
+    expect(survey).toMatchObject({ toConfirm: [], autoPublished: false, violations: [], campaign: { status: "pending", templateId: "survey", startDate: "2027-01-05", endDate: "2027-01-18", budget: 5000, reward: 50, quota: 100 } });
+    expect(offPeak).toMatchObject({ toConfirm: ["開始日", "結束日", "預算"], campaign: { status: "pending", templateId: "off-peak", budget: null, reward: 30 } });
+    expect(offPeak.campaign.startDate > "2026-12-20").toBe(true);
+
+    const detail = (await call("GET", `/api/admin/campaigns/${survey.campaign.id}`)).body;
+    expect(detail.source).toMatchObject({ planId: body.planId, files: ["企劃.txt"], fields: { budget: { origin: "document", quote: "預算 5,000" } } });
+    expect(detail.log.find((l: { action: string }) => l.action === "ai-draft").detail).toContain("依據檔案：企劃.txt");
+    const list = (await call("GET", "/api/admin/campaigns")).body.campaigns as { id: string; planId: string | null }[];
+    expect(list.filter((c) => c.planId === body.planId).map((c) => c.id).sort()).toEqual([survey.campaign.id, offPeak.campaign.id].sort());
+    expect((await call("GET", `/api/admin/campaigns/${await createDraft()}`)).body.source).toBeNull();
+  });
+
+  it("自動發布：都寫明的活動直接排程；日期、預算或獎勵不明確的停在待審核", async () => {
+    const { body } = await post([["企劃.txt", plan]], { autoPublish: "true" });
+    expect(body.items.map((i: { autoPublished: boolean; campaign: { displayStatus: string } }) => [i.autoPublished, i.campaign.displayStatus]))
+      .toEqual([[true, "scheduled"], [false, "pending"]]);
+  });
+
+  it("自動發布仍要通過審核規則", async () => {
+    const { body } = await post([["企劃.txt", "雲豆咖啡 問卷 1/5～1/18 預算 5000 每人 50 點 名額 200"]], { autoPublish: "true" });
+    expect(body.items[0]).toMatchObject({ autoPublished: false, toConfirm: [], campaign: { status: "pending" } });
+    expect(body.items[0].violations).not.toEqual([]);
+  });
+
+  it("可以只打字；有檔案時以補充說明為準", async () => {
+    expect((await post([], { note: "雲豆咖啡做問卷，1/5～1/18，預算 5000 點" })).body.items[0].campaign.startDate).toBe("2027-01-05");
+    const { body } = await post([["企劃.txt", "雲豆咖啡 問卷 1/5～1/18 預算 5000"]], { note: "改成 1/12～1/25" });
+    expect(body.items[0]).toMatchObject({ campaign: { startDate: "2027-01-12", endDate: "2027-01-25" }, sources: { startDate: { origin: "note" } } });
+  });
+
+  it("沒有內容、格式不支援、檔案太多或太大時不建立活動", async () => {
+    const before = count();
+    expect(await post([])).toMatchObject({ status: 422, body: { error: "請上傳檔案，或填寫補充說明" } });
+    expect((await post([["a.docx", "PK\u0003\u0004"]])).body.error).toContain("請另存成 PDF");
+    expect((await post(Array.from({ length: 6 }, (_, i) => [`${i}.txt`, plan]))).body.error).toContain("最多上傳 5 個");
+    expect((await post([["a.txt", "字".repeat(30_001)]])).body.error).toContain("文字內容太長");
+    expect(await post([["a.pdf", new Uint8Array(10_200_000)]])).toMatchObject({ status: 422, body: { error: "檔案太大，合計上限是 10 MB" } });
+    expect((await call("POST", "/api/admin/campaign-plan", { actor: "小美" })).status).toBe(422);
+    expect(count()).toBe(before);
+  });
+
+  it("模擬 AI 讀不到圖片，會說明而不是編造活動", async () => {
+    const { body } = await post([["海報.png", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])]]);
+    expect(body.items).toEqual([]);
+    expect(body.skipped).toEqual([{ title: "海報.png", reason: expect.stringContaining("模擬 AI 讀不到圖片") }]);
+  });
+
+  it("需要編輯權限；自動發布另外需要審核權限", async () => {
+    expect((await post([["a.txt", plan]], {}, "reviewer")).status).toBe(403);
+    expect((await post([["a.txt", plan]], { autoPublish: "true" }, "editor")).status).toBe(403);
+    expect((await post([["a.txt", plan]], {}, "editor")).status).toBe(201);
+  });
+
+  it("AI 失敗或格式不符時不建立活動，並記錄系統問題", async () => {
+    const before = count();
+    const broken = createApp(db, undefined, { campaignPlan: { name: "broken", simulated: true, generate: async () => ({ campaigns: [{}], skipped: [] }) } });
+    const res = await post([["a.txt", plan]], {}, "admin", broken);
+    expect(res).toMatchObject({ status: 503, body: { aiReason: "invalid-output" } });
+    expect(count()).toBe(before);
+    expect(db.prepare("SELECT source, detail FROM system_issues ORDER BY id DESC").get()).toMatchObject({ source: "campaign-plan", detail: expect.not.stringContaining("雲豆") });
+  });
+
+  it("Gemini：文字放進輸入、圖片當附件", async () => {
+    const requests: Parameters<JsonModel["generate"]>[0][] = [];
+    const model: JsonModel = { generate: async (r) => { requests.push(r); return { campaigns: [], skipped: [] }; } };
+    const gemini = createApp(db, undefined, geminiProviders(model, { fast: "f", smart: "s" }));
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect((await post([["a.txt", plan], ["海報.png", png]], {}, "admin", gemini)).status).toBe(201);
+    expect(requests[0]).toMatchObject({ model: "s", giveUpAfterMs: 40_000, attachments: [{ mimeType: "image/png", data: png }], input: { textFiles: [{ name: "a.txt", text: plan }], attachmentNames: ["海報.png"] } });
+  });
+
+  it("Gemini 忙碌時換備用模型；等得比預設久時，連線不會提早中斷", async () => {
+    const used: string[] = [];
+    const busy: JsonModel = { generate: async ({ model }) => { used.push(model); if (model === "s") throw Object.assign(new Error("busy"), { status: 503 }); return { campaigns: [], skipped: [] }; } };
+    expect((await post([["a.txt", plan]], {}, "admin", createApp(db, undefined, geminiProviders(busy, { fast: "f", smart: "s" })))).status).toBe(201);
+    expect(used).toEqual(["s", "f"]);
+
+    const slow = geminiJsonModel("k", { timeoutMs: 20, fetch: ((_url: unknown, init?: RequestInit) => new Promise((resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      setTimeout(() => resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "{}" }] } }] }), { headers: { "content-type": "application/json" } })), 100);
+    })) as typeof fetch });
+    expect(await slow.generate({ model: "m", instruction: "", input: {}, schema: z.object({}), giveUpAfterMs: 2000 })).toEqual({});
+  });
+
+  it("附件以 inlineData 送給 Gemini", async () => {
+    let sent: { contents?: { parts: unknown[] }[] } = {};
+    const model = geminiJsonModel("k", { fetch: (async (_url: unknown, init?: RequestInit) => {
+      sent = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "{}" }] } }] }), { headers: { "content-type": "application/json" } });
+    }) as typeof fetch });
+    await model.generate({ model: "m", instruction: "", input: { a: 1 }, schema: z.object({}), attachments: [{ mimeType: "image/png", data: new Uint8Array([1, 2, 3]) }] });
+    expect(sent.contents?.[0].parts).toEqual([{ text: '{"a":1}' }, { inlineData: { mimeType: "image/png", data: "AQID" } }]);
+  });
+});

@@ -8,6 +8,7 @@ import {
   audienceSchema,
   brandSchema,
   campaignBriefSchema,
+  campaignPlanFormSchema,
   campaignDraftSchema,
   displayTimeSchema,
   imageUploadSchema,
@@ -64,6 +65,9 @@ import { scriptedRedemptionAssistant, type RedemptionAssistantProvider } from ".
 import { askAssistant } from "./assistant";
 import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
 import { ruleBasedCampaignDraft, type CampaignDraftProvider } from "./ai/campaign-draft";
+import { MAX_DOCUMENTS_BYTES } from "../shared/documents";
+import { ruleBasedCampaignPlan, type CampaignPlanProvider } from "./ai/campaign-plan";
+import { campaignSource, generateCampaignPlan, planIds, readPlanFiles } from "./campaign-plan";
 import { generateCampaignDraft } from "./campaign-draft";
 import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-summary";
 import { memberNotifications, readNotifications } from "./notifications";
@@ -133,6 +137,8 @@ export interface AppOptions {
   surveySummary?: SurveySummaryProvider;
   /** AI 產生活動草稿；預設為規則對照的模擬 AI */
   campaignDraft?: CampaignDraftProvider;
+  /** 從文件產生活動；預設為規則對照的模擬 AI */
+  campaignPlan?: CampaignPlanProvider;
   /** 兌換助理；預設為只回答範例提問的模擬 AI */
   assistant?: RedemptionAssistantProvider;
 }
@@ -143,6 +149,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   const surveySummary = options.surveySummary ?? keywordSurveySummary;
   const summaryCache: SummaryCache = new Map();
   const draftProvider = options.campaignDraft ?? ruleBasedCampaignDraft;
+  const planProvider = options.campaignPlan ?? ruleBasedCampaignPlan;
   /** 展示用的會員切換（ADR 0018）：畫面用 x-member 標頭帶入，沒有提供時是預設會員 */
   const member = (c: Context) => {
     const id = c.req.header("x-member");
@@ -236,6 +243,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
       violations: reviewStored(db, campaign),
       today: displayDate(db),
       log: campaignLog(db, id),
+      source: campaignSource(db, id),
     };
   };
   app.get("/admin/campaign-draft/options", (c) => c.json({ ai: { provider: draftProvider.name, simulated: draftProvider.simulated } }));
@@ -246,11 +254,24 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     if (brief.autoPublish) requirePermission(c, "campaign-review");
     return c.json(await generateCampaignDraft(db, { ...brief, actor: signed(c, brief.actor) }, draftProvider), 201);
   });
+  app.get("/admin/campaign-plan/options", (c) => c.json({ ai: { provider: planProvider.name, simulated: planProvider.simulated } }));
+  // 表單的外框也算在大小內，多留一點
+  const planLimit = bodyLimit({ maxSize: MAX_DOCUMENTS_BYTES + 100_000, onError: () => { throw new HttpError(422, `檔案太大，合計上限是 ${MAX_DOCUMENTS_BYTES / 1_000_000} MB`); } });
+  app.post("/admin/campaign-plan", planLimit, async (c) => {
+    requirePermission(c, "campaign-edit");
+    const { files, ...form } = await c.req.parseBody({ all: true }).catch(() => { throw new HttpError(422, "讀不到上傳的內容，請重新選擇檔案"); });
+    const input = validate(campaignPlanFormSchema, form);
+    if (input.autoPublish) requirePermission(c, "campaign-review");
+    const uploads = [files].flat().filter((f) => f instanceof File);
+    return c.json(await generateCampaignPlan(db, { ...input, actor: signed(c, input.actor), files: await readPlanFiles(uploads) }, planProvider), 201);
+  });
   app.get("/admin/campaigns", (c) => {
     const counts = surveyResponseCounts(db);
+    const plans = planIds(db);
     return c.json({ campaigns: listCampaigns(db).map((x) => ({
       ...withDisplayStatus(db, x),
       responseCount: getTaskTemplate(x.templateId)?.survey ? counts.get(x.id) ?? 0 : null,
+      planId: plans.get(x.id) ?? null,
     })) });
   });
   app.get("/admin/campaigns/:id", (c) => c.json(detail(c.req.param("id"))));

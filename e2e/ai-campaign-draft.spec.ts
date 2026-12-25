@@ -60,7 +60,7 @@ test("規則不符時提示修正，不會自動發布", async ({ page }) => {
   await fillBrief(page, { endDate: "2027-12-31" });
   await page.getByLabel(/通過審核規則後由系統自動核准並發布/).check();
   await page.getByRole("button", { name: "產生草稿" }).click();
-  await expect(page.getByText(/品牌問卷活動最長 90 天/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "狀態與審核" }).getByText("品牌問卷活動最長 90 天")).toBeVisible();
   // 停在待審核，可以修正或退回
   await expect(page.getByText("待審核", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "退回", exact: true })).toBeVisible();
