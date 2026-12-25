@@ -48,6 +48,8 @@ API 在 `http://localhost:8787/api`，開發時由 Vite 轉送 `/api/`。所有�
 
 **展示時間**在點鑽管理端上方設定，平台以它判斷活動期間與門市營業狀態；示範資料預設為 2026-12-20 10:00。首版不做登入，操作者名稱在管理端上方的「展示控制」填寫，只用於活動紀錄。
 
+**線上展示使用真實 AI**：在 Render 的 **Environment** 加上 `GEMINI_API_KEY`（在 [Google AI Studio](https://aistudio.google.com/apikey) 建立，不要啟用帳單），其他設定已寫在 `render.yaml`。沒有金鑰時新版本無法啟動。任何有網址的人都會用到同一份免費額度；用完時 AI 功能會退回一般流程，不會扣款。
+
 ### 接上真實 AI（Gemini，選用）
 
 預設四項 AI 功能（兌換助理、AI 搜尋、問卷摘要、活動草稿）都用模擬 AI，不需要金鑰。要改接 Gemini API 免費方案（[ADR 0008](docs/adr/0008-gemini-free-tier-behind-env-switch.md)），在專案根目錄建立 `.env`（不進版控），四個變數都要填，伺服器啟動時會自動讀取：
