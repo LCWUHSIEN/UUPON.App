@@ -19,7 +19,7 @@ export const issueReasons: Record<IssueReason, { label: string; hint: string }> 
 };
 
 export const issueSources = {
-  "ai-search": "AI 搜尋", "redemption-assistant": "兌換助理", "survey-summary": "問卷摘要", "campaign-draft": "活動草稿", server: "伺服器",
+  "ai-search": "AI 搜尋", "redemption-assistant": "兌換助理", "survey-summary": "問卷摘要", "campaign-draft": "活動草稿", "campaign-plan": "從文件產生活動", server: "伺服器",
 } as const;
 export type IssueSource = keyof typeof issueSources;
 

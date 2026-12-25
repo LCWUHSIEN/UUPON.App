@@ -437,6 +437,25 @@ export function ImageFileButton({ label, onPick }: { label: string; onPick: (fil
   );
 }
 
+/** 選擇多個檔案，也可以把檔案拖進來 */
+export function FileDrop({ label, hint, accept, disabled, onPick }: {
+  label: string; hint: string; accept: string; disabled?: boolean; onPick: (files: File[]) => void;
+}) {
+  const [over, setOver] = useState(false);
+  return (
+    <label className="ui-file-drop" data-over={over || undefined}
+      onDragEnter={() => setOver(true)} onDragLeave={() => setOver(false)} onDrop={() => setOver(false)}>
+      <input type="file" multiple accept={accept} disabled={disabled} onChange={(e) => {
+        const files = [...(e.target.files ?? [])];
+        e.target.value = "";
+        if (files.length > 0) onPick(files);
+      }} />
+      <span className="ui-file-drop-label">{label}</span>
+      <Muted>{hint}</Muted>
+    </label>
+  );
+}
+
 /** 圖片在會員端的樣子：商標（圓形）、商城商品卡、任務圖卡的直版與寬版。裁切與淡出和實際卡片相同。 */
 export function ImagePreview({ src, shape, caption }: { src: string; shape: "logo" | "tile" | "card-narrow" | "card-wide"; caption: string }) {
   return (
@@ -791,6 +810,36 @@ export function Stamps({ count, total, label }: { count: number; total: number; 
     <div className="ui-stamps" role="img" aria-label={label}>
       {Array.from({ length: total }, (_, i) => <span key={i} data-done={i < count || undefined}>{i < count ? "✓" : i + 1}</span>)}
     </div>
+  );
+}
+
+export interface MonthBar { id: string; start: number; end: number; lane: number; continuesBefore: boolean; continuesAfter: boolean; label: string; tone: Tone }
+export interface MonthWeek { days: { date: string; day: number; outside: boolean; today: boolean }[]; bars: MonthBar[] }
+
+/** 月曆：每週一排日期，活動是橫跨日期的長條。手機與直式平板的格子太小，改顯示 list。 */
+export function MonthCalendar({ label, weekdays, weeks, onPick, list }: {
+  label: string; weekdays: string[]; weeks: MonthWeek[]; onPick: (id: string) => void; list: ReactNode;
+}) {
+  const narrow = useNarrowerThan(1024);
+  if (narrow) return list;
+  return (
+    <section className="ui-month" aria-label={label}>
+      <div className="ui-month-head" aria-hidden="true">{weekdays.map((d) => <span key={d}>{d}</span>)}</div>
+      {weeks.map((week) => (
+        <div className="ui-month-week" key={week.days[0].date}>
+          {week.days.map((d, i) => (
+            <div key={d.date} className="ui-month-day" data-outside={d.outside || undefined} data-today={d.today || undefined} style={{ gridColumn: i + 1 }}>
+              <time dateTime={d.date} aria-current={d.today ? "date" : undefined}>{d.day}</time>
+            </div>
+          ))}
+          {week.bars.map((b) => (
+            <button key={b.id} type="button" className="ui-month-bar" data-tone={b.tone} title={b.label} aria-label={b.label}
+              data-before={b.continuesBefore || undefined} data-after={b.continuesAfter || undefined}
+              style={{ gridColumn: `${b.start + 1} / ${b.end + 2}`, gridRow: b.lane + 2 }} onClick={() => onPick(b.id)}>{b.label}</button>
+          ))}
+        </div>
+      ))}
+    </section>
   );
 }
 

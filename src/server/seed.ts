@@ -38,6 +38,7 @@ export function seedDemo(db: Db): void {
       "member_interests",
       "members",
       "campaign_log",
+      "campaign_sources",
       "operation_log",
       "system_issues",
       "campaign_stores",

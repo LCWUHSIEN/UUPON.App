@@ -20,6 +20,7 @@ import {
   Stack,
   Text,
   TextArea,
+  TextLink,
 } from "../ui";
 import { AiFailureDialog, isAiFailure } from "../AiFailureDialog";
 import { can } from "../../shared/roles";
@@ -87,6 +88,7 @@ export function CampaignGenerator() {
   return (
     <Stack gap={16}>
       <Heading level={1}>AI 產生活動草稿</Heading>
+      <Muted>已經有企劃書、海報或筆記時，可以<TextLink to="/admin/campaigns/plan">從文件產生活動</TextLink>，不必逐欄填寫。</Muted>
       {refs.data && (
         <Badge tone="warn">{refs.data.simulated ? "模擬 AI：只驗證操作流程，草稿內容由規則產生" : "由 AI 產生，請確認內容"}</Badge>
       )}

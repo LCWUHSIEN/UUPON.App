@@ -34,17 +34,20 @@ export function CampaignList() {
     <Stack gap={16}>
       <Row align="between">
         <Heading level={1}>活動</Heading>
-        {editable && (
-          <Row>
-            <ButtonLink to="/admin/campaigns/generate">AI 產生活動草稿</ButtonLink>
-            <ButtonLink variant="primary" to="/admin/campaigns/new">新增活動</ButtonLink>
-          </Row>
-        )}
+        <Row>
+          <ButtonLink to="/admin/campaigns/calendar">活動月曆</ButtonLink>
+          {editable && (
+            <>
+              <ButtonLink to="/admin/campaigns/plan">用 AI 產生活動</ButtonLink>
+              <ButtonLink variant="primary" to="/admin/campaigns/new">新增活動</ButtonLink>
+            </>
+          )}
+        </Row>
       </Row>
       <Chips label="活動狀態" value={filter} onChange={setFilter} items={filters} />
       <DataTable head={["活動", "狀態", "品牌", "任務性質", "版位", "活動期間", "問卷回覆"]} items={rows} error={list.error}
         empty={filter === "all"
-          ? { title: "目前沒有活動。", description: editable ? "新增活動，或用 AI 產生活動草稿。" : undefined }
+          ? { title: "目前沒有活動。", description: editable ? "新增活動，或上傳企劃，用 AI 產生活動。" : undefined }
           : { title: "沒有符合的活動。", action: <Button onClick={() => setFilter("all")}>看全部活動</Button> }}>
         {(c) => (
           <TableRow key={c.id}>

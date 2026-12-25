@@ -46,18 +46,11 @@ import {
 } from "../ui";
 import { useLoad } from "../useLoad";
 import { useOperator } from "./operator";
+import { emptyDraft, toDraft } from "./draft";
+import { PlanSources } from "./PlanSources";
 import { CampaignPeriod } from "./CampaignPeriod";
 import { SurveySummary } from "./SurveySummary";
 import { Participation } from "./Participation";
-
-const emptyDraft: CampaignDraft = {
-  name: "", brandId: null, storeIds: [], templateId: null, templateFields: {}, copy: "",
-  publishDate: null, startDate: null, endDate: null, reward: null, quota: null, budget: null, placement: null,
-};
-
-/** 從活動取出草稿欄位（去掉狀態、時間等） */
-const toDraft = (c: CampaignDraft): CampaignDraft =>
-  Object.fromEntries(Object.keys(emptyDraft).map((k) => [k, c[k as keyof CampaignDraft]])) as unknown as CampaignDraft;
 
 const actionVariant: Record<CampaignAction, ButtonVariant> = {
   submit: "primary",
@@ -539,6 +532,15 @@ export function CampaignEditor() {
         </Stack>
       </SideLayout>
 
+      {detail?.source && (
+        <Card>
+          <Stack>
+            <Heading level={2}>AI 產生時的依據</Heading>
+            <Muted>{detail.source.files.length > 0 ? `檔案：${detail.source.files.join("、")}。` : ""}這是剛產生時的紀錄，之後的修改不會更新。</Muted>
+            <PlanSources sources={detail.source.fields} />
+          </Stack>
+        </Card>
+      )}
       {detail && (
         <Card>
           <Heading level={2}>活動紀錄</Heading>

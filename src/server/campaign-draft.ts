@@ -1,3 +1,4 @@
+import type { CampaignDraft } from "../shared/campaign";
 import { isStartPassed } from "../shared/schedule";
 import { estimateBudget } from "../shared/campaign-draft";
 import { aiDraftProposalSchema } from "../shared/schemas";
@@ -58,27 +59,39 @@ export async function generateCampaignDraft(db: Db, brief: Brief, provider: Camp
     },
   });
 
-  // 建立草稿、留紀錄與自動發布放在同一筆交易：中途出錯時不會留下做一半的活動
-  const { campaign, violations, autoPublished } = db.transaction(() => {
-    const created = createCampaign(db, brief.actor, {
+  const { campaign, violations, autoPublished } = registerAiDraft(db, {
+    draft: {
       ...proposal, storeIds: [...new Set(proposal.storeIds)],
       brandId: brand.id, templateId: template.id, publishDate: brief.publishDate, startDate: brief.startDate, endDate: brief.endDate, budget: brief.budget,
-    });
-    logCampaignEvent(db, created.id, brief.actor, "ai-draft",
-      `AI 產生草稿（${provider.simulated ? "模擬 AI：只驗證操作流程" : `${provider.name}，由 AI 產生，請確認內容`}）`);
-
-    // 開始日已過時要由人決定今天開始或整段順延，不自動發布
-    const violations = reviewStored(db, created);
-    const autoPublished = brief.autoPublish && violations.length === 0 && !isStartPassed(created, displayDate(db));
-    performAction(db, created.id, autoPublished ? SYSTEM_ACTOR : AI_ACTOR, "submit");
-    if (autoPublished) {
-      performAction(db, created.id, SYSTEM_ACTOR, "approve-and-publish", `系統自動發布（點鑽人員${brief.actor}要求）：已通過審核規則，未經人工核准`);
-    }
-    return { campaign: withDisplayStatus(db, findCampaign(db, created.id)), violations, autoPublished };
-  }).immediate();
+    },
+    actor: brief.actor, provider, autoPublish: brief.autoPublish,
+  });
   return {
     campaign, violations, autoPublished,
     estimate: estimateBudget(proposal.reward, proposal.quota, brief.budget),
     ai: { provider: provider.name, simulated: provider.simulated },
   };
+}
+
+/** 建立 AI 產生的活動並送審；要求自動發布且通過審核規則時直接核准並發布 */
+export function registerAiDraft(db: Db, { draft, actor, provider, autoPublish, note }: {
+  draft: CampaignDraft; actor: string; provider: { name: string; simulated: boolean }; autoPublish: boolean;
+  /** 附在活動紀錄後面的說明 */
+  note?: string;
+}) {
+  // 建立草稿、留紀錄與自動發布放在同一筆交易：中途出錯時不會留下做一半的活動
+  return db.transaction(() => {
+    const created = createCampaign(db, actor, draft);
+    logCampaignEvent(db, created.id, actor, "ai-draft",
+      `AI 產生草稿（${provider.simulated ? "模擬 AI：只驗證操作流程" : `${provider.name}，由 AI 產生，請確認內容`}）${note ? `；${note}` : ""}`);
+
+    // 開始日已過時要由人決定今天開始或整段順延，不自動發布
+    const violations = reviewStored(db, created);
+    const autoPublished = autoPublish && violations.length === 0 && !isStartPassed(created, displayDate(db));
+    performAction(db, created.id, autoPublished ? SYSTEM_ACTOR : AI_ACTOR, "submit");
+    if (autoPublished) {
+      performAction(db, created.id, SYSTEM_ACTOR, "approve-and-publish", `系統自動發布（點鑽人員${actor}要求）：已通過審核規則，未經人工核准`);
+    }
+    return { campaign: withDisplayStatus(db, findCampaign(db, created.id)), violations, autoPublished };
+  }).immediate();
 }
