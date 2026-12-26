@@ -224,9 +224,11 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-
 }
 /* 通知入口：和標題同一列、靠右，不佔高度；第一列留出鈴鐺的寬度。數字疊在鈴鐺右上角 */
 .ui-member { position: relative; }
-/* 頁首的淡綠色帶，底部是弧線，橫跨整個畫面 */
+/* 頁首的四季風景，橫跨整個畫面（ADR 0029）；圖以 390px 寬為中心，寬螢幕看到左右延伸的部分 */
 .ui-member { isolation: isolate; }
-.ui-member::before { content: ""; position: absolute; z-index: -1; top: 0; inset-inline: calc(50% - 50vw); height: 200px; background: var(--color-accent-muted); border-radius: 0 0 50% 50% / 0 0 24px 24px; }
+.ui-scene { position: absolute; z-index: -1; top: 0; inset-inline: calc(50% - 50vw); height: 220px; overflow: hidden; pointer-events: none; }
+.ui-scene svg { position: absolute; top: 0; left: 50%; width: max(100%, 1920px); height: 100%; translate: -50%; }
+.ui-scene-shore { fill: var(--color-background-body); }
 html:has(.ui-member) { overflow-x: clip; }
 /* 有些頁面把返回連結、標題與說明包成一組，這時只縮短返回連結與標題 */
 .ui-bell + * > :first-child:not(:has(h1)), .ui-bell + * > :has(h1) > :is(:first-child, h1) { margin-inline-end: 52px; }

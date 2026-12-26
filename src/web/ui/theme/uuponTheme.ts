@@ -55,7 +55,7 @@ export const uuponTheme = defineTheme({
     // 會員端：極淡綠的頁面底、白色卡片、深綠字
     "--uupon-member-background": same("#f6f8f3"),
     "--uupon-member-text": same("#17301f"),
-    "--uupon-member-text-secondary": same("#54645a"),
+    "--uupon-member-text-secondary": same("#435248"),
     "--uupon-member-border": same("#e0e8dc"),
     "--uupon-member-border-control": same("#738578"),
     // 任務性質標籤：品牌問卷用淡綠，指定消費用淡桃紅

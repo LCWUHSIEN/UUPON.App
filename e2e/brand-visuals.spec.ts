@@ -81,6 +81,43 @@ test("會員端主色是商標綠，卡片一律白底；管理端主色仍是�
   await expect(page.locator("html")).toHaveCSS("background-color", "rgb(253, 251, 247)");
 });
 
+/* 頁首背景依分頁換季節（ADR 0029） */
+test("首頁是春天、賺點數的頁面是夏天、商城是秋天、個人是冬天；子頁跟著所屬分頁", async ({ page }) => {
+  for (const [path, season] of [["/", "spring"], ["/brands", "spring"], ["/notifications", "spring"], ["/tasks", "summer"], ["/tasks/campaign-haoshi-survey", "summer"],
+    ["/surveys", "summer"], ["/rewards", "autumn"], ["/rewards/redemption-cloudbean-latte", "autumn"], ["/me", "winter"], ["/tickets", "winter"], ["/points", "winter"]]) {
+    await page.goto(path);
+    const scene = page.locator("[data-season]");
+    await expect(scene, path).toHaveAttribute("data-season", season);
+    await expect(scene, path).toHaveAttribute("aria-hidden", "true");
+  }
+});
+
+test("四季的天空與山丘上，內文與次要文字的對比都至少 4.5:1", async ({ page }) => {
+  for (const path of ["/", "/tasks", "/rewards", "/me"]) {
+    await page.goto(path);
+    await expect(page.locator("[data-ground]").first()).toBeAttached();
+    const ratios = await page.locator("[data-ground]").evaluateAll((grounds) => {
+      const luminance = (color: string) => {
+        const [r, g, b] = color.match(/[\d.]+/g)!.map((v) => Number(v) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const probe = document.createElement("span");
+      document.querySelector("main")!.append(probe);
+      const texts = ["--color-text-primary", "--color-text-secondary"].map((token) => {
+        probe.style.color = `var(${token})`;
+        return luminance(getComputedStyle(probe).color);
+      });
+      probe.remove();
+      return grounds.flatMap((el) => texts.map((text) => {
+        const style = getComputedStyle(el);
+        return (luminance(el.tagName === "stop" ? style.stopColor : style.fill) + 0.05) / (text + 0.05);
+      }));
+    });
+    expect(ratios.length, path).toBeGreaterThanOrEqual(8);
+    expect(Math.min(...ratios), path).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 for (const width of [320, 390, 1280]) {
   test(`${width}px 點數餘額：標題在上、數字放大，右邊是點數紀錄；六位數也放得下`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -104,7 +141,7 @@ for (const width of [320, 390, 1280]) {
 
 test("會員端各頁在手機直式的樣子", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [name, path, text] of [["1-home", "/", "熱門兌換商品"], ["2-activities", "/tasks", "為你推薦"], ["3-mall", "/rewards", "全部商品"],
+  for (const [name, path, text] of [["1-home", "/", "熱門兌換商品"], ["2-activities", "/tasks", "為你推薦"], ["3-mall", "/rewards", "全部商品"], ["7-surveys", "/surveys", "U 問卷"], ["8-brand", "/brands/brand-cloudbean", "門市"],
     ["4-me", "/me", "目前沒有未使用的票券。"], ["5-points", "/points", "點數扣除紀錄"], ["6-birthday", "/birthday", "生日快樂！"]]) {
     await page.goto(path);
     await expect(page.getByText(text).first()).toBeVisible();

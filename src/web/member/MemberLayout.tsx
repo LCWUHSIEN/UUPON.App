@@ -8,12 +8,13 @@ import { InlineField, MemberFrame, Select, TextLink, TopBar } from "../ui";
 import { useLoad } from "../useLoad";
 import { taskKinds, type MemberOutletContext, type TaskKind } from "./taskKind";
 
+/** season 是頁首風景：賺點數的兩個分頁同為夏天，商城是收成的秋天，個人是存放票券的冬天（ADR 0029） */
 const tabs = [
-  { to: "/", text: "首頁", icon: "home" },
-  { to: taskKinds.activity.path, text: taskKinds.activity.name, icon: "activity" },
-  { to: taskKinds.survey.path, text: taskKinds.survey.name, icon: "survey" },
-  { to: "/rewards", text: "商城", icon: "rewards" },
-  { to: "/me", text: "個人", icon: "me" },
+  { to: "/", text: "首頁", icon: "home", season: "spring" },
+  { to: taskKinds.activity.path, text: taskKinds.activity.name, icon: "activity", season: "summer" },
+  { to: taskKinds.survey.path, text: taskKinds.survey.name, icon: "survey", season: "summer" },
+  { to: "/rewards", text: "商城", icon: "rewards", season: "autumn" },
+  { to: "/me", text: "個人", icon: "me", season: "winter" },
 ] as const;
 
 /** 子頁屬於哪個分頁。依序比對，較明確的網址放前面；折抵搜尋不屬於任何分頁（ADR 0010）。 */
@@ -35,6 +36,12 @@ function currentTab(pathname: string, taskKind: TaskKind | null): string | undef
   if (section) return section[1];
   if (pathname.startsWith("/tasks/")) return taskKind ? taskKinds[taskKind].path : undefined;
   return tabs.find((t) => t.to === pathname)?.to;
+}
+
+/** 不屬於任何分頁的頁面（例如通知）和首頁一樣是春天；任務頁載入前還不知道種類，但兩種都是夏天。 */
+function seasonOf(pathname: string, tab: string | undefined) {
+  if (!tab && pathname.startsWith("/tasks/")) return "summer";
+  return tabs.find((t) => t.to === tab)?.season ?? "spring";
 }
 
 export function MemberLayout() {
@@ -68,7 +75,7 @@ export function MemberLayout() {
         </InlineField>
         <TextLink to="/admin">前往點鑽管理端</TextLink>
       </TopBar>
-      <MemberFrame tabs={tabs.map((t) => ({ ...t, current: t.to === current }))}
+      <MemberFrame tabs={tabs.map((t) => ({ ...t, current: t.to === current }))} season={seasonOf(pathname, current)}
         notifications={{ to: "/notifications", unread: notices?.unread ?? 0, current: pathname === "/notifications" }}>
         {/* 切換會員後重新載入頁面內容 */}
         <Fragment key={memberId}><Outlet context={{ setTaskKind, notices, noticesError: loaded.error, reloadNotices: reload } satisfies MemberOutletContext} /></Fragment>

@@ -56,6 +56,7 @@ import { uuponTheme } from "./theme/uupon";
 import logoUrl from "./brand/uupon-logo.png";
 import mascotUrl from "./brand/mascot.webp";
 import pointsIconUrl from "./brand/points-icon.png";
+import { SeasonScene, type Season } from "./SeasonScene";
 
 /* 介面元件。頁面只使用這裡的元件；只有這個資料夾可以引用 @astryxdesign/*（ADR 0009）。 */
 
@@ -847,8 +848,10 @@ export function MonthCalendar({ label, weekdays, weeks, onPick, list }: {
  * 會員端外框。1024px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
  * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
  */
-export function MemberFrame({ children, tabs, notifications }: {
+export function MemberFrame({ children, tabs, season, notifications }: {
   children: ReactNode;
+  /** 頁首風景的季節 */
+  season: Season;
   tabs: { to: string; text: string; icon: keyof typeof tabIcons; current: boolean }[];
   /** 右上方的通知入口，和頁面的第一列（標題或返回連結）並排；unread 是未讀則數 */
   notifications: { to: string; unread: number; current: boolean };
@@ -867,6 +870,7 @@ export function MemberFrame({ children, tabs, notifications }: {
         ))}
       </nav>
       <main className="ui-member">
+        <SeasonScene season={season} />
         {/* 在通知頁再按一次就關閉：回到打開通知之前的頁面；直接開啟通知網址時沒有上一頁，回首頁 */}
         <Link className="ui-bell" to={current ? "/" : to} state={current ? undefined : { bell: true }} aria-current={current ? "page" : undefined}
           onClick={(e) => { if (current && opened) { e.preventDefault(); navigate(-1); } }}
