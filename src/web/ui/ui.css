@@ -50,13 +50,13 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 /* 有商品圖的卡片。圖片疊在最底層，連結（z-index 1）仍蓋住整張卡片。
    直版的文字寬度與淡出位置一起決定對比：調整任一個都要用全黑的圖片重新確認文字對比至少 4.5:1 */
 .ui-photo-card { overflow: hidden; }
-.ui-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 58%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center;
-  }
-/* 文字最多蓋到圖片左邊 28%。這一段圖片最多 7% 不透明，所以不管上傳什麼圖片，文字對比都至少 4.5:1 */
-.ui-photo, .ui-banner-photo, .ui-crop--card-narrow { mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.07) 28%, #000 64%); }
+.ui-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 56%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center; }
+/* 圖文各半：文字到卡片的 47%，淡白在正中間收掉，56% 起圖片完全清楚。
+   文字最多蓋到圖片左邊 6%。這一段圖片最多 7% 不透明，所以不管上傳什麼圖片，文字對比都至少 4.5:1 */
+.ui-photo, .ui-banner-photo, .ui-crop--card-narrow { mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.07) 6%, #000 22%); }
 .ui-photo-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-2); margin-block-end: var(--spacing-1); }
 .ui-photo-card--image .ui-photo-corner { padding: var(--spacing-0-5) var(--spacing-2); border-radius: var(--radius-full); background: var(--color-background-surface); }
-.ui-photo-card--image .ui-photo-body { max-width: 58%; }
+.ui-photo-card--image .ui-photo-body { max-width: 47%; text-wrap: pretty; }
 @media (width >= 640px) {
   .ui-photo { position: static; display: block; width: calc(100% + 2 * var(--spacing-4)); height: 9rem; margin: calc(-1 * var(--spacing-4)) calc(-1 * var(--spacing-4)) var(--spacing-3); object-position: center 62%; mask-image: none; }
   .ui-photo-card--image .ui-photo-corner { padding: 0; background: none; }
@@ -107,12 +107,12 @@ html { color: var(--color-text-primary); background: var(--color-background-body
   box-sizing: border-box; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-surface); }
 .ui-banner:only-child { flex-basis: 100%; }
 .ui-banner:has(:focus-visible) { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: calc(-1 * var(--focus-outline-width)); }
-/* 圖片從 42% 開始、文字到 58% 為止，淡出方式和直版任務圖卡相同 */
-.ui-banner-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 58%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center; }
-.ui-banner-body { box-sizing: border-box; display: grid; justify-items: start; gap: var(--spacing-2); max-width: 58%; padding: var(--spacing-4); }
+/* 圖文各半，淡出方式和直版任務圖卡相同 */
+.ui-banner-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 56%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center; }
+.ui-banner-body { box-sizing: border-box; display: grid; justify-items: start; gap: var(--spacing-2); max-width: 50%; padding: var(--spacing-4); }
 .ui-banner-eyebrow { font-size: var(--font-size-sm); }
 .ui-banner-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; color: inherit; font-size: var(--font-size-xl); font-weight: 700; line-height: 1.3; text-decoration: none; }
-.ui-banner-description > * { margin: 0; font-size: var(--font-size-sm); }
+.ui-banner-description > * { margin: 0; text-wrap: balance; font-size: var(--font-size-sm); }
 @media (width >= 640px) { .ui-banner { min-height: 13rem; } .ui-banner-body { padding: var(--spacing-6); } .ui-banner-title { font-size: var(--font-size-2xl); } }
 /* 圓點看起來小，可以點的範圍是 24px */
 .ui-banner-controls { display: flex; align-items: center; justify-content: center; margin-block-start: -6px; }

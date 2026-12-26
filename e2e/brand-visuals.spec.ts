@@ -19,14 +19,15 @@ test("首頁標題是商標，報讀器仍唸 UUPON；點數餘額前有點數�
 });
 
 for (const width of [320, 390, 639]) {
-  test(`${width}px 直版：商品圖在卡片右側，文字留在左邊`, async ({ page }) => {
+  test(`${width}px 直版：商品圖與文字各佔一半`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
     await expect(card(page)).toBeVisible();
     const [outer, image, text] = [(await card(page).boundingBox())!, await box(page, "img"), await box(page, "p")];
     expect(image.x).toBeGreaterThan(outer.x + outer.width * 0.35);
     expect(image.height).toBeGreaterThan(outer.height - 6);
-    expect(text.x + text.width).toBeLessThan(outer.x + outer.width * 0.66);
+    expect(image.x).toBeLessThan(outer.x + outer.width * 0.5);
+    expect(text.x + text.width).toBeLessThan(outer.x + outer.width * 0.5);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 }
