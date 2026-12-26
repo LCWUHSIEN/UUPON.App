@@ -226,22 +226,39 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-
 }
 /* 通知入口：和標題同一列、靠右，不佔高度；第一列留出鈴鐺的寬度。數字疊在鈴鐺右上角 */
 .ui-member { position: relative; }
-/* 頁首的風景，橫跨整個畫面（ADR 0029）；圖以 390px 寬為中心，寬螢幕看到左右延伸的部分 */
+/* 頁首的手繪風景，橫跨整個畫面，下緣淡進頁面底色（ADR 0029）。
+   圖固定在右邊：--scene-width 是圖寬，--scene-right、--scene-top 是圖超出右邊與上緣的距離，依每張圖主角的位置調整 */
 .ui-member { isolation: isolate; }
-.ui-scene { position: absolute; z-index: -1; top: 0; inset-inline: calc(50% - 50vw); height: 236px; overflow: hidden; pointer-events: none; }
-.ui-scene svg { position: absolute; top: 0; left: 50%; width: max(100%, 1920px); height: 100%; translate: -50%; }
-.ui-scene-shore { fill: var(--color-background-body); }
-/* 餘額卡下緣兩角的枝葉，是最靠近眼睛的一層；右邊大、左邊小，不擋點擊 */
-.ui-sprigs { position: absolute; inset: 0; pointer-events: none; }
-.ui-sprigs svg { position: absolute; bottom: -15px; right: -14px; width: 104px; height: 56px; overflow: visible; filter: drop-shadow(0 3px 3px rgb(23 48 31 / 0.3)); }
-.ui-sprigs svg + svg { right: auto; left: -14px; width: 71px; height: 38px; bottom: -13px; scale: -1 1; }
-/* 窄手機：風景左移，主角不會躲到鈴鐺後面；枝葉縮小，不碰到按鈕 */
-@media (width < 360px) { .ui-scene svg { translate: calc(-50% - 30px); width: max(100%, 1980px); } .ui-sprigs svg:first-child { width: 71px; height: 38px; bottom: -13px; } }
+.ui-scene { --scene-width: 480px; --scene-right: 40px; --scene-top: 58px; --scene-height: 180px;
+  position: absolute; z-index: -1; top: 0; inset-inline: calc(50% - 50vw); height: var(--scene-height); overflow: hidden; pointer-events: none;
+  background: linear-gradient(#a9dfe8, #f4fbf8 60%); mask-image: linear-gradient(#000 60%, transparent); }
+.ui-scene[data-scene="meadow"] { --scene-width: 760px; --scene-right: 280px; --scene-top: 120px; --scene-height: 250px; }
+.ui-scene[data-scene="lake"] { --scene-top: 72px; --scene-height: 166px; }
+.ui-scene[data-scene="market"] { --scene-width: 520px; --scene-right: 29px; --scene-top: 61px; --scene-height: 198px; }
+.ui-scene[data-scene="treehouse"] { --scene-width: 500px; --scene-right: 8px; --scene-top: 86px; --scene-height: 164px; }
+.ui-scene img { position: absolute; top: calc(-1 * var(--scene-top)); right: calc(-1 * var(--scene-right)); width: var(--scene-width); max-width: none; aspect-ratio: 2; }
+.ui-scene img + img { right: calc(var(--scene-width) - var(--scene-right) - 1px); scale: -1 1; }
+/* 商城與個人：標題和餘額卡之間多留一段，露出攤位與樹屋 */
+.ui-member:has(> [data-scene="market"], > [data-scene="treehouse"]) h1 + .ui-balance { margin-top: var(--spacing-10); }
+/* 左邊淡一層白，直接疊在風景上的標題與說明才讀得清楚 */
+.ui-scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to right, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.5) 45%, transparent 75%); }
+@media (width < 360px) {
+  .ui-scene[data-scene="market"] { --scene-width: 420px; --scene-right: 24px; --scene-top: 28px; --scene-height: 180px; }
+  .ui-scene[data-scene="treehouse"] { --scene-width: 430px; --scene-top: 58px; --scene-height: 156px; }
+}
+/* 寬螢幕：圖寬 70vw，剩下的 30vw 由左右相反的圖補滿，那一段沒有主角。--scene-top 讓主角的底部對齊餘額卡或第一張卡片的上緣 */
+@media (width >= 640px) {
+  .ui-scene.ui-scene { --scene-width: max(900px, 70vw); --scene-right: 0px; --scene-height: 250px; --scene-top: calc(var(--scene-width) * 0.31 - 110px); }
+  .ui-scene[data-scene="camp"], .ui-scene[data-scene="lake"] { --scene-top: calc(var(--scene-width) * 0.39 - 150px); }
+  .ui-scene[data-scene="market"] { --scene-top: calc(var(--scene-width) * 0.3375 - 114px); }
+  .ui-scene[data-scene="treehouse"] { --scene-top: calc(var(--scene-width) * 0.4 - 114px); --scene-height: 200px; }
+  .ui-scene::after { background: linear-gradient(to right, rgb(255 255 255 / 0.5) 50%, transparent 70%); }
+}
 html:has(.ui-member) { overflow-x: clip; }
 /* 有些頁面把返回連結、標題與說明包成一組，這時只縮短返回連結與標題 */
 .ui-bell + * > :first-child:not(:has(h1)), .ui-bell + * > :has(h1) > :is(:first-child, h1) { margin-inline-end: 52px; }
 .ui-bell { position: absolute; z-index: 1; top: var(--spacing-2); right: var(--spacing-4); display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;
-  border-radius: var(--radius-full); color: var(--color-text-primary); }
+  border-radius: var(--radius-full); background: rgb(255 255 255 / 0.88); color: var(--color-text-primary); }
 .ui-bell svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .ui-bell span { position: absolute; top: 2px; right: 0; min-width: 20px; padding-inline: 5px; border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent);
   font-size: 0.75rem; font-weight: 600; line-height: 20px; text-align: center; }

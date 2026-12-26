@@ -8,7 +8,7 @@ import { InlineField, MemberFrame, Select, TextLink, TopBar } from "../ui";
 import { useLoad } from "../useLoad";
 import { taskKinds, type MemberOutletContext, type TaskKind } from "./taskKind";
 
-/** scene 是頁首風景的場景：同一座山林，每個分頁走到不同的地方（ADR 0029） */
+/** scene 是頁首風景的場景：同一座山谷，每個分頁走到不同的地方（ADR 0029） */
 const tabs = [
   { to: "/", text: "首頁", icon: "home", scene: "meadow" },
   { to: taskKinds.activity.path, text: taskKinds.activity.name, icon: "activity", scene: "camp" },
@@ -38,11 +38,12 @@ function currentTab(pathname: string, taskKind: TaskKind | null): string | undef
   return tabs.find((t) => t.to === pathname)?.to;
 }
 
-/** 不屬於任何分頁的頁面（例如通知）和首頁一樣是草原 */
-const sceneOf = (tab: string | undefined) => tabs.find((t) => t.to === tab)?.scene ?? "meadow";
-
-/** 任務、商品、票券的詳情頁用名稱當標題，長短不一，會蓋到右側的主角 */
-const hasLongTitle = (pathname: string) => /^\/(tasks|rewards|tickets|gifts)\/(?!completed$)./.test(pathname);
+/**
+ * 不屬於任何分頁的頁面（例如通知）和首頁一樣是草原。
+ * 任務、商品、票券的詳情頁也是：標題是名稱，長短不一，會蓋到其他場景右側的主角。
+ */
+const sceneOf = (pathname: string, tab: string | undefined) =>
+  /^\/(tasks|rewards|tickets|gifts)\/(?!completed$)./.test(pathname) ? "meadow" : tabs.find((t) => t.to === tab)?.scene ?? "meadow";
 
 export function MemberLayout() {
   const { data } = useLoad(() => api<{ displayTime: string }>("/settings"), []);
@@ -75,7 +76,7 @@ export function MemberLayout() {
         </InlineField>
         <TextLink to="/admin">前往點鑽管理端</TextLink>
       </TopBar>
-      <MemberFrame tabs={tabs.map((t) => ({ ...t, current: t.to === current }))} scene={sceneOf(current)} plainScene={hasLongTitle(pathname)}
+      <MemberFrame tabs={tabs.map((t) => ({ ...t, current: t.to === current }))} scene={sceneOf(pathname, current)}
         notifications={{ to: "/notifications", unread: notices?.unread ?? 0, current: pathname === "/notifications" }}>
         {/* 切換會員後重新載入頁面內容 */}
         <Fragment key={memberId}><Outlet context={{ setTaskKind, notices, noticesError: loaded.error, reloadNotices: reload } satisfies MemberOutletContext} /></Fragment>
