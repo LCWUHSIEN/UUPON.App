@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { taskDecisionLabels, type PurchaseTaskDetail, type SurveyCompletion, type TaskDetail as TaskData, type TicketTaskDetail } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
 import { SURVEY_TEXT_MAX } from "../../shared/templates";
-import { Alert, Button, Card, Fact, Facts, Field, Fieldset, Heading, Loading, Points, Select, Stack, Text, TextArea, TextLink } from "../ui";
+import { Alert, Button, Card, Fact, Facts, Field, Fieldset, Heading, Loading, Muted, Points, Select, Stack, Text, TextArea, TextLink } from "../ui";
 import { PurchaseTask } from "./PurchaseTask";
 import { taskKinds, useTaskTab, withVerb } from "./taskKind";
 import { TicketTask } from "./TicketTask";
@@ -64,9 +64,9 @@ function MemberTask({ id }: { id: string }) {
             <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
               <Fieldset legend="品牌問卷（模擬）" disabled={pending}>
                 <Stack>
-                  {data.questions.map(({ index, kind, text, options }) => (
-                    <Field key={index} label={text}>
-                      {kind === "text" ? (
+                  {data.questions.map(({ index, kind, text, options }) => kind === "text" ? (
+                    <Stack key={index} gap={4}>
+                      <Field label={text}>
                         <TextArea
                           rows={3}
                           maxLength={SURVEY_TEXT_MAX}
@@ -74,14 +74,17 @@ function MemberTask({ id }: { id: string }) {
                           value={answers[index] ?? ""}
                           onChange={(event) => setAnswers({ ...answers, [index]: event.target.value })}
                         />
-                      ) : (
-                        <Select
-                          options={options}
-                          placeholder="請選擇"
-                          value={answers[index] ?? ""}
-                          onChange={(event) => setAnswers({ ...answers, [index]: event.target.value })}
-                        />
-                      )}
+                      </Field>
+                      <Muted>請不要填寫姓名、電話等個人資料。</Muted>
+                    </Stack>
+                  ) : (
+                    <Field key={index} label={text}>
+                      <Select
+                        options={options}
+                        placeholder="請選擇"
+                        value={answers[index] ?? ""}
+                        onChange={(event) => setAnswers({ ...answers, [index]: event.target.value })}
+                      />
                     </Field>
                   ))}
                   <Button type="submit" variant="primary">{pending ? "提交中…" : "提交問卷"}</Button>

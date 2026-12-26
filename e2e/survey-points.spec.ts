@@ -17,7 +17,7 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
   await card.getByRole("link", { name: "品牌問卷：雲豆咖啡新品" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "雲豆咖啡新品" })).toBeVisible();
   await expect(fact(page, "資格")).toHaveText("可參與");
-  await expect(fact(page, "完成條件")).toContainText("選擇題每題選擇一個模擬答案，開放式題目填寫簡短意見");
+  await expect(fact(page, "完成條件")).toHaveText("回答 2 題問卷。");
   await expect(fact(page, "獎勵")).toHaveText("50 點");
   await expect(fact(page, "進度")).toHaveText("尚未完成");
   await page.getByRole("button", { name: "提交問卷" }).click();

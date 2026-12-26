@@ -9,8 +9,10 @@ html { color: var(--color-text-primary); background: var(--color-background-body
   --color-background-red: var(--uupon-member-purchase); --color-text-red: var(--uupon-member-purchase-text);
   --radius-container: 22px; --radius-element: 14px; }
 /* 會員端的卡片不畫邊線，用淡陰影浮在頁面底色上；按鈕是膠囊形 */
-.ui-member { --ui-shadow: 0 6px 18px -8px rgb(23 48 31 / 0.28); }
+.ui-member { --ui-shadow: 0 1px 2px rgb(23 48 31 / 0.1), 0 4px 8px -2px rgb(23 48 31 / 0.12), 0 16px 28px -12px rgb(23 48 31 / 0.34); }
 .ui-member :is(.astryx-card, .astryx-clickable-card, .ui-item-card, .ui-shelf-media, .ui-banner) { border-color: transparent; box-shadow: var(--ui-shadow); }
+/* 輪播的捲動範圍會切掉較長的陰影，品牌圖卡用短的 */
+.ui-member .ui-banner { box-shadow: 0 1px 2px rgb(23 48 31 / 0.1), 0 5px 9px -4px rgb(23 48 31 / 0.34); }
 .ui-member .astryx-button { border-radius: var(--radius-full); }
 /* Astryx 的標題與段落沒有外距；卡片裡直接接著表格或說明時要留一點距離 */
 .ui-block-text { margin-block-end: var(--spacing-2); }
@@ -224,11 +226,17 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-
 }
 /* 通知入口：和標題同一列、靠右，不佔高度；第一列留出鈴鐺的寬度。數字疊在鈴鐺右上角 */
 .ui-member { position: relative; }
-/* 頁首的四季風景，橫跨整個畫面（ADR 0029）；圖以 390px 寬為中心，寬螢幕看到左右延伸的部分 */
+/* 頁首的風景，橫跨整個畫面（ADR 0029）；圖以 390px 寬為中心，寬螢幕看到左右延伸的部分 */
 .ui-member { isolation: isolate; }
-.ui-scene { position: absolute; z-index: -1; top: 0; inset-inline: calc(50% - 50vw); height: 220px; overflow: hidden; pointer-events: none; }
+.ui-scene { position: absolute; z-index: -1; top: 0; inset-inline: calc(50% - 50vw); height: 236px; overflow: hidden; pointer-events: none; }
 .ui-scene svg { position: absolute; top: 0; left: 50%; width: max(100%, 1920px); height: 100%; translate: -50%; }
 .ui-scene-shore { fill: var(--color-background-body); }
+/* 餘額卡下緣兩角的枝葉，是最靠近眼睛的一層；右邊大、左邊小，不擋點擊 */
+.ui-sprigs { position: absolute; inset: 0; pointer-events: none; }
+.ui-sprigs svg { position: absolute; bottom: -15px; right: -14px; width: 104px; height: 56px; overflow: visible; filter: drop-shadow(0 3px 3px rgb(23 48 31 / 0.3)); }
+.ui-sprigs svg + svg { right: auto; left: -14px; width: 71px; height: 38px; bottom: -13px; scale: -1 1; }
+/* 窄手機：風景左移，主角不會躲到鈴鐺後面；枝葉縮小，不碰到按鈕 */
+@media (width < 360px) { .ui-scene svg { translate: calc(-50% - 30px); width: max(100%, 1980px); } .ui-sprigs svg:first-child { width: 71px; height: 38px; bottom: -13px; } }
 html:has(.ui-member) { overflow-x: clip; }
 /* 有些頁面把返回連結、標題與說明包成一組，這時只縮短返回連結與標題 */
 .ui-bell + * > :first-child:not(:has(h1)), .ui-bell + * > :has(h1) > :is(:first-child, h1) { margin-inline-end: 52px; }

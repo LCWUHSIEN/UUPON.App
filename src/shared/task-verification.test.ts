@@ -119,8 +119,8 @@ describe("品牌問卷的開放式題目", () => {
     })).toEqual([`品牌問卷最多 ${MAX_SURVEY_QUESTIONS} 題`]);
   });
 
-  it("完成條件提醒會員不要填寫個人資料", () => {
-    expect(template.requirement(fields)).toContain("請勿填寫姓名、電話、Email 等個人資料");
-    expect(template.requirement({ questions: ["只有選擇題"] })).toBe("每題選擇一個模擬答案。");
+  it("完成條件只寫題數", () => {
+    expect(template.requirement(fields)).toBe(`回答 ${template.survey!.questions(fields).length} 題問卷。`);
+    expect(template.requirement({ questions: ["只有選擇題"] })).toBe("回答 1 題問卷。");
   });
 });

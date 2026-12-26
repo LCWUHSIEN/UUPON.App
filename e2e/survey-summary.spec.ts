@@ -99,7 +99,8 @@ test("會員填寫開放式題目，點鑽人員在同一活動看到去識別�
   }
 
   await page.goto(`/tasks/${id}`);
-  await expect(fact(page, "完成條件")).toContainText("請勿填寫姓名、電話、Email 等個人資料");
+  await expect(fact(page, "完成條件")).toHaveText("回答 2 題問卷。");
+  await expect(page.getByText("請不要填寫姓名、電話等個人資料。")).toBeVisible();
   await page.getByLabel("你想試喝冬季新品嗎？").selectOption({ label: "我會想試試看" });
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("alert")).toContainText("開放式題目請填寫 1–200 字");

@@ -81,19 +81,22 @@ test("會員端主色是商標綠，卡片一律白底；管理端主色仍是�
   await expect(page.locator("html")).toHaveCSS("background-color", "rgb(253, 251, 247)");
 });
 
-/* 頁首背景依分頁換季節（ADR 0029） */
-test("首頁是春天、賺點數的頁面是夏天、商城是秋天、個人是冬天；子頁跟著所屬分頁", async ({ page }) => {
-  for (const [path, season] of [["/", "spring"], ["/brands", "spring"], ["/notifications", "spring"], ["/tasks", "summer"], ["/tasks/campaign-haoshi-survey", "summer"],
-    ["/surveys", "summer"], ["/rewards", "autumn"], ["/rewards/redemption-cloudbean-latte", "autumn"], ["/me", "winter"], ["/tickets", "winter"], ["/points", "winter"]]) {
+/* 頁首風景：同一個主題，每個分頁不同場景（ADR 0029） */
+test("五個分頁各有自己的場景，子頁跟著所屬分頁；天空與山丘的顏色都一樣", async ({ page }) => {
+  let colors: string[] | undefined;
+  for (const [path, name] of [["/", "meadow"], ["/brands", "meadow"], ["/notifications", "meadow"], ["/tasks", "camp"], ["/surveys", "lake"], ["/tasks/campaign-haoshi-survey", "lake"],
+    ["/rewards", "market"], ["/rewards/redemption-cloudbean-latte", "market"], ["/me", "treehouse"], ["/tickets", "treehouse"], ["/points", "treehouse"]]) {
     await page.goto(path);
-    const scene = page.locator("[data-season]");
-    await expect(scene, path).toHaveAttribute("data-season", season);
+    const scene = page.locator("[data-scene]");
+    await expect(scene, path).toHaveAttribute("data-scene", name);
     await expect(scene, path).toHaveAttribute("aria-hidden", "true");
+    const found = await page.locator("[data-ground]").evaluateAll((els) => els.map((el) => getComputedStyle(el).stopColor));
+    expect(found, path).toEqual(colors ??= found);
   }
 });
 
-test("四季的天空與山丘上，內文與次要文字的對比都至少 4.5:1", async ({ page }) => {
-  for (const path of ["/", "/tasks", "/rewards", "/me"]) {
+test("頁首風景上，內文與次要文字的對比都至少 4.5:1；近景只會疊到內文", async ({ page }) => {
+  for (const path of ["/", "/surveys"]) {
     await page.goto(path);
     await expect(page.locator("[data-ground]").first()).toBeAttached();
     const ratios = await page.locator("[data-ground]").evaluateAll((grounds) => {
@@ -103,18 +106,16 @@ test("四季的天空與山丘上，內文與次要文字的對比都至少 4.5:
       };
       const probe = document.createElement("span");
       document.querySelector("main")!.append(probe);
-      const texts = ["--color-text-primary", "--color-text-secondary"].map((token) => {
-        probe.style.color = `var(${token})`;
-        return luminance(getComputedStyle(probe).color);
-      });
+      const text = (token: string) => { probe.style.color = `var(${token})`; return luminance(getComputedStyle(probe).color); };
+      const [primary, secondary] = [text("--color-text-primary"), text("--color-text-secondary")];
       probe.remove();
-      return grounds.flatMap((el) => texts.map((text) => {
-        const style = getComputedStyle(el);
-        return (luminance(el.tagName === "stop" ? style.stopColor : style.fill) + 0.05) / (text + 0.05);
-      }));
+      return grounds.map((el) => {
+        const ink = (el as SVGElement).dataset.ground === "near" ? primary : secondary;
+        return (luminance(getComputedStyle(el).stopColor) + 0.05) / (ink + 0.05);
+      });
     });
-    expect(ratios.length, path).toBeGreaterThanOrEqual(8);
-    expect(Math.min(...ratios), path).toBeGreaterThanOrEqual(4.5);
+    expect(ratios, path).toHaveLength(13);
+    expect(Math.min(...ratios), `${path} ${ratios.map((r) => r.toFixed(1)).join(" ")}`).toBeGreaterThanOrEqual(4.5);
   }
 });
 

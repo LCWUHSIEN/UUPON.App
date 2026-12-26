@@ -67,7 +67,7 @@ npm run dev
 | 個人 | `/me` | 點數餘額、可以使用的票券，以及全部票券（`/tickets`）、點數紀錄（`/points`）、已完成的任務（`/tasks/completed`）與興趣設定 |
 
 每一頁右上方的**鈴鐺**顯示未讀則數，打開是通知（`/notifications`），點通知前往對應的活動或票券。
-會員端用商標綠與白色卡片，和原生 App 的金橘配色區分（[ADR 0022](adr/0022-member-green-palette-distinct-from-native-app.md)）；頁首是**四季風景**，季節跟著分頁（[ADR 0029](adr/0029-season-scenery-per-tab.md)）；較早的驗收截圖是舊配色，新的在 [member-palette](evidence/member-palette/)。
+會員端用商標綠與白色卡片，和原生 App 的金橘配色區分（[ADR 0022](adr/0022-member-green-palette-distinct-from-native-app.md)）；頁首是**山林風景**，每個分頁一個場景（[ADR 0029](adr/0029-scenery-per-tab.md)）；較早的驗收截圖是舊配色，新的在 [member-palette](evidence/member-palette/)。
 
 任務頁網址不分種類，都是 `/tasks/:id`，返回連結依種類回到活動或 U 問卷。折抵搜尋的入口是商城的「附近可兌換」；獨立頁面 `/search` 沒有入口連結，保留給搜尋比較與驗收（[ADR 0015](adr/0015-nearby-offers-in-mall-and-bounded-records.md)）。
 
