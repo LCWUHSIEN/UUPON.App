@@ -9,8 +9,10 @@ html { color: var(--color-text-primary); background: var(--color-background-body
   --color-background-red: var(--uupon-member-purchase); --color-text-red: var(--uupon-member-purchase-text);
   --radius-container: 22px; --radius-element: 14px; }
 /* 會員端的卡片不畫邊線，用淡陰影浮在頁面底色上；按鈕是膠囊形 */
-.ui-member { --ui-shadow: 0 6px 18px -8px rgb(23 48 31 / 0.28); }
+.ui-member { --ui-shadow: 0 1px 2px rgb(23 48 31 / 0.1), 0 4px 8px -2px rgb(23 48 31 / 0.12), 0 16px 28px -12px rgb(23 48 31 / 0.34); }
 .ui-member :is(.astryx-card, .astryx-clickable-card, .ui-item-card, .ui-shelf-media, .ui-banner) { border-color: transparent; box-shadow: var(--ui-shadow); }
+/* 輪播的捲動範圍會切掉較長的陰影，品牌圖卡用短的 */
+.ui-member .ui-banner { box-shadow: 0 1px 2px rgb(23 48 31 / 0.1), 0 5px 9px -4px rgb(23 48 31 / 0.34); }
 .ui-member .astryx-button { border-radius: var(--radius-full); }
 /* Astryx 的標題與段落沒有外距；卡片裡直接接著表格或說明時要留一點距離 */
 .ui-block-text { margin-block-end: var(--spacing-2); }
@@ -48,17 +50,28 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 /* 有商品圖的卡片。圖片疊在最底層，連結（z-index 1）仍蓋住整張卡片。
    直版的文字寬度與淡出位置一起決定對比：調整任一個都要用全黑的圖片重新確認文字對比至少 4.5:1 */
 .ui-photo-card { overflow: hidden; }
-.ui-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 58%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center;
-  }
-/* 文字最多蓋到圖片左邊 28%。這一段圖片最多 7% 不透明，所以不管上傳什麼圖片，文字對比都至少 4.5:1 */
-.ui-photo, .ui-banner-photo, .ui-crop--card-narrow { mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.07) 28%, #000 64%); }
+.ui-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 56%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center; }
+/* 圖文各半：文字到卡片的 47%，淡白在正中間收掉，56% 起圖片完全清楚。
+   文字最多蓋到圖片左邊 6%。這一段圖片最多 7% 不透明，所以不管上傳什麼圖片，文字對比都至少 4.5:1 */
+.ui-photo, .ui-banner-photo, .ui-crop--card-narrow { mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.07) 6%, #000 22%); }
 .ui-photo-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-2); margin-block-end: var(--spacing-1); }
 .ui-photo-card--image .ui-photo-corner { padding: var(--spacing-0-5) var(--spacing-2); border-radius: var(--radius-full); background: var(--color-background-surface); }
-.ui-photo-card--image .ui-photo-body { max-width: 58%; }
+.ui-photo-card--image .ui-photo-body { max-width: 47%; text-wrap: pretty; }
 @media (width >= 640px) {
   .ui-photo { position: static; display: block; width: calc(100% + 2 * var(--spacing-4)); height: 9rem; margin: calc(-1 * var(--spacing-4)) calc(-1 * var(--spacing-4)) var(--spacing-3); object-position: center 62%; mask-image: none; }
   .ui-photo-card--image .ui-photo-corner { padding: 0; background: none; }
   .ui-photo-card--image .ui-photo-body { max-width: none; }
+}
+
+/* 縮小的直版圖卡（活動與 U 問卷）：手機一個畫面放得下三張 */
+@media (width < 640px) {
+  .ui-photo-card--compact { padding: var(--spacing-3) !important; }
+  .ui-photo-card--compact .ui-photo-head { margin-block-end: 0; }
+  .ui-photo-card--compact .ui-photo-body > * { gap: var(--spacing-1) !important; }
+  .ui-photo-card--compact .ui-wide-only { display: none; }
+  .ui-photo-card--compact :is(.ui-clamp, h3) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .ui-photo-card--compact .ui-clamp, .ui-photo-card--compact .ui-clamp * { font-size: var(--font-size-sm) !important; line-height: 1.4 !important; }
+  .ui-photo-card--compact .ui-clamp .ui-clause { display: inline; }
 }
 
 /* 商品卡 */
@@ -105,12 +118,12 @@ html { color: var(--color-text-primary); background: var(--color-background-body
   box-sizing: border-box; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-surface); }
 .ui-banner:only-child { flex-basis: 100%; }
 .ui-banner:has(:focus-visible) { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: calc(-1 * var(--focus-outline-width)); }
-/* 圖片從 42% 開始、文字到 58% 為止，淡出方式和直版任務圖卡相同 */
-.ui-banner-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 58%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center; }
-.ui-banner-body { box-sizing: border-box; display: grid; justify-items: start; gap: var(--spacing-2); max-width: 58%; padding: var(--spacing-4); }
+/* 圖文各半，淡出方式和直版任務圖卡相同 */
+.ui-banner-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 56%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center; }
+.ui-banner-body { box-sizing: border-box; display: grid; justify-items: start; gap: var(--spacing-2); max-width: 50%; padding: var(--spacing-4); }
 .ui-banner-eyebrow { font-size: var(--font-size-sm); }
 .ui-banner-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; color: inherit; font-size: var(--font-size-xl); font-weight: 700; line-height: 1.3; text-decoration: none; }
-.ui-banner-description > * { margin: 0; font-size: var(--font-size-sm); }
+.ui-banner-description > * { margin: 0; text-wrap: balance; font-size: var(--font-size-sm); }
 @media (width >= 640px) { .ui-banner { min-height: 13rem; } .ui-banner-body { padding: var(--spacing-6); } .ui-banner-title { font-size: var(--font-size-2xl); } }
 /* 圓點看起來小，可以點的範圍是 24px */
 .ui-banner-controls { display: flex; align-items: center; justify-content: center; margin-block-start: -6px; }
@@ -224,14 +237,39 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-
 }
 /* 通知入口：和標題同一列、靠右，不佔高度；第一列留出鈴鐺的寬度。數字疊在鈴鐺右上角 */
 .ui-member { position: relative; }
-/* 頁首的淡綠色帶，底部是弧線，橫跨整個畫面 */
+/* 頁首的手繪風景，橫跨整個畫面，下緣淡進頁面底色（ADR 0029）。
+   圖固定在右邊：--scene-width 是圖寬，--scene-right、--scene-top 是圖超出右邊與上緣的距離，依每張圖主角的位置調整 */
 .ui-member { isolation: isolate; }
-.ui-member::before { content: ""; position: absolute; z-index: -1; top: 0; inset-inline: calc(50% - 50vw); height: 200px; background: var(--color-accent-muted); border-radius: 0 0 50% 50% / 0 0 24px 24px; }
+.ui-scene { --scene-width: 480px; --scene-right: 40px; --scene-top: 58px; --scene-height: 180px;
+  position: absolute; z-index: -1; top: 0; inset-inline: calc(50% - 50vw); height: var(--scene-height); overflow: hidden; pointer-events: none;
+  background: linear-gradient(#a9dfe8, #f4fbf8 60%); mask-image: linear-gradient(#000 60%, transparent); }
+.ui-scene[data-scene="meadow"] { --scene-width: 760px; --scene-right: 280px; --scene-top: 120px; --scene-height: 250px; }
+.ui-scene[data-scene="lake"] { --scene-top: 72px; --scene-height: 166px; }
+.ui-scene[data-scene="market"] { --scene-width: 520px; --scene-right: 29px; --scene-top: 61px; --scene-height: 198px; }
+.ui-scene[data-scene="treehouse"] { --scene-width: 500px; --scene-right: 8px; --scene-top: 86px; --scene-height: 164px; }
+.ui-scene img { position: absolute; top: calc(-1 * var(--scene-top)); right: calc(-1 * var(--scene-right)); width: var(--scene-width); max-width: none; aspect-ratio: 2; }
+.ui-scene img + img { right: calc(var(--scene-width) - var(--scene-right) - 1px); scale: -1 1; }
+/* 商城與個人：標題和餘額卡之間多留一段，露出攤位與樹屋 */
+.ui-member:has(> [data-scene="market"], > [data-scene="treehouse"]) h1 + .ui-balance { margin-top: var(--spacing-10); }
+/* 左邊淡一層白，直接疊在風景上的標題與說明才讀得清楚 */
+.ui-scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to right, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.5) 45%, transparent 75%); }
+@media (width < 360px) {
+  .ui-scene[data-scene="market"] { --scene-width: 420px; --scene-right: 24px; --scene-top: 28px; --scene-height: 180px; }
+  .ui-scene[data-scene="treehouse"] { --scene-width: 430px; --scene-top: 58px; --scene-height: 156px; }
+}
+/* 寬螢幕：圖寬 70vw，剩下的 30vw 由左右相反的圖補滿，那一段沒有主角。--scene-top 讓主角的底部對齊餘額卡或第一張卡片的上緣 */
+@media (width >= 640px) {
+  .ui-scene.ui-scene { --scene-width: max(900px, 70vw); --scene-right: 0px; --scene-height: 250px; --scene-top: calc(var(--scene-width) * 0.31 - 110px); }
+  .ui-scene[data-scene="camp"], .ui-scene[data-scene="lake"] { --scene-top: calc(var(--scene-width) * 0.39 - 150px); }
+  .ui-scene[data-scene="market"] { --scene-top: calc(var(--scene-width) * 0.3375 - 114px); }
+  .ui-scene[data-scene="treehouse"] { --scene-top: calc(var(--scene-width) * 0.4 - 114px); --scene-height: 200px; }
+  .ui-scene::after { background: linear-gradient(to right, rgb(255 255 255 / 0.5) 50%, transparent 70%); }
+}
 html:has(.ui-member) { overflow-x: clip; }
 /* 有些頁面把返回連結、標題與說明包成一組，這時只縮短返回連結與標題 */
 .ui-bell + * > :first-child:not(:has(h1)), .ui-bell + * > :has(h1) > :is(:first-child, h1) { margin-inline-end: 52px; }
 .ui-bell { position: absolute; z-index: 1; top: var(--spacing-2); right: var(--spacing-4); display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;
-  border-radius: var(--radius-full); color: var(--color-text-primary); }
+  border-radius: var(--radius-full); background: rgb(255 255 255 / 0.88); color: var(--color-text-primary); }
 .ui-bell svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .ui-bell span { position: absolute; top: 2px; right: 0; min-width: 20px; padding-inline: 5px; border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent);
   font-size: 0.75rem; font-weight: 600; line-height: 20px; text-align: center; }

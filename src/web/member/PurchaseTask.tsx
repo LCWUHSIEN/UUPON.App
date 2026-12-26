@@ -4,6 +4,7 @@ import { taskDecisionLabels, type PurchaseTaskDetail, type TaskCompletion } from
 import { api, ApiError } from "../api";
 import { Alert, Button, Card, Fact, Facts, Field, Fieldset, Heading, Muted, Points, Select, Stack, Text, TextLink } from "../ui";
 import { taskKinds, withVerb } from "./taskKind";
+import { taskPlaces } from "./TaskPlaces";
 
 export function PurchaseTask({ path, data, reload }: {
   path: string;
@@ -49,6 +50,7 @@ export function PurchaseTask({ path, data, reload }: {
             <Fact label="完成條件">{data.requirement}</Fact>
             <Fact label="活動期間">{data.startDate} 至 {data.endDate}</Fact>
             <Fact label="資格">{taskDecisionLabels[eligibility]}</Fact>
+            {taskPlaces(data)}
           </Facts>
           <Text>點數餘額 {completion?.balance ?? data.balance} 點</Text>
           {completion && <Alert tone="ok">已取得 {completion.transaction.delta} 點。</Alert>}

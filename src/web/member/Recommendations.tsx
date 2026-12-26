@@ -1,7 +1,7 @@
 import type { RecommendedTask } from "../../shared/recommendation";
 import { taskDecisionLabels } from "../../shared/task-verification";
 import { api, type MemberCampaign } from "../api";
-import { Alert, Grid, Heading, Loading, Muted, Stack, TextLink } from "../ui";
+import { Alert, Clamp, Grid, Heading, Loading, Muted, Stack, TextLink, WideOnly } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
 import { kindOf, type TaskKind } from "./taskKind";
@@ -36,11 +36,11 @@ export function Recommendations({ recommendations, kind, campaigns }: {
         {cards.length > 0 && (
           <Grid>
             {cards.map(({ task, campaign }) => (
-              <CampaignCard key={task.id} campaign={campaign} testId={`recommendation-${task.id}`}
+              <CampaignCard key={task.id} campaign={campaign} compact testId={`recommendation-${task.id}`}
                 details={
                   <>
-                    <Muted>資格：{taskDecisionLabels[task.eligibility]}</Muted>
-                    <Muted>條件：{task.requirement}</Muted>
+                    <WideOnly><Muted>資格：{taskDecisionLabels[task.eligibility]}</Muted></WideOnly>
+                    <Clamp><Muted>條件：{task.requirement}</Muted></Clamp>
                   </>
                 } />
             ))}

@@ -19,14 +19,15 @@ test("首頁標題是商標，報讀器仍唸 UUPON；點數餘額前有點數�
 });
 
 for (const width of [320, 390, 639]) {
-  test(`${width}px 直版：商品圖在卡片右側，文字留在左邊`, async ({ page }) => {
+  test(`${width}px 直版：商品圖與文字各佔一半`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
     await expect(card(page)).toBeVisible();
     const [outer, image, text] = [(await card(page).boundingBox())!, await box(page, "img"), await box(page, "p")];
     expect(image.x).toBeGreaterThan(outer.x + outer.width * 0.35);
     expect(image.height).toBeGreaterThan(outer.height - 6);
-    expect(text.x + text.width).toBeLessThan(outer.x + outer.width * 0.66);
+    expect(image.x).toBeLessThan(outer.x + outer.width * 0.5);
+    expect(text.x + text.width).toBeLessThan(outer.x + outer.width * 0.5);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 }
@@ -40,6 +41,23 @@ for (const width of [640, 1024, 1280]) {
     expect(image.width).toBeGreaterThan(outer.width - 6);
     expect(title.y).toBeGreaterThan(image.y + image.height);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+}
+
+/* 手機上活動與 U 問卷的任務圖卡精簡成幾行，其餘在任務頁 */
+for (const [path, id] of [["/tasks", "campaign-haoshi-purchase"], ["/surveys", "campaign-haoshi-survey"]] as const) {
+  test(`手機直式的 ${path} 一次看得到三張任務圖卡；品牌與門市在任務頁`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(path);
+    const cards = page.getByTestId(/^recommendation-/);
+    await expect(cards.nth(2)).toBeVisible();
+    const nav = (await page.getByRole("navigation", { name: "會員端導覽" }).boundingBox())!;
+    const third = (await cards.nth(2).boundingBox())!;
+    expect(third.y + third.height).toBeLessThanOrEqual(nav.y);
+    await expect(cards.first().getByText(/適用門市/).last()).toBeHidden();
+    await page.goto(`/tasks/${id}`);
+    await expect(page.getByRole("link", { name: "好食堂", exact: true })).toHaveAttribute("href", "/brands/brand-haoshi");
+    await expect(page.getByRole("link", { name: /^好食堂 .*店$/ }).first()).toHaveAttribute("href", /^\/stores\//);
   });
 }
 
@@ -81,6 +99,77 @@ test("會員端主色是商標綠，卡片一律白底；管理端主色仍是�
   await expect(page.locator("html")).toHaveCSS("background-color", "rgb(253, 251, 247)");
 });
 
+/* 頁首風景：同一個主題，每個分頁不同場景（ADR 0029） */
+test("五個分頁各有自己的場景，子頁跟著所屬分頁；標題長短不一的詳情頁用草原", async ({ page }) => {
+  for (const [path, name] of [["/", "meadow"], ["/brands", "meadow"], ["/notifications", "meadow"], ["/tasks", "camp"], ["/surveys", "lake"], ["/tasks/campaign-haoshi-survey", "meadow"],
+    ["/rewards", "market"], ["/rewards/redemption-cloudbean-latte", "meadow"], ["/me", "treehouse"], ["/tickets", "treehouse"], ["/tasks/completed", "treehouse"], ["/points", "treehouse"]]) {
+    await page.goto(path);
+    const scene = page.locator("[data-scene]");
+    await expect(scene, path).toHaveAttribute("data-scene", name);
+    await expect(scene, path).toHaveAttribute("aria-hidden", "true");
+  }
+});
+
+/** 直接疊在風景上的每段文字，和背後畫面的對比（取背後較不利的那一成像素） */
+async function sceneryContrast(page: Page) {
+  const texts = await page.evaluate(() => {
+    const main = document.querySelector("main")!;
+    const bottom = document.querySelector("[data-scene]")!.getBoundingClientRect().bottom;
+    const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    const found: { text: string; color: string; x: number; y: number; width: number; height: number }[] = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.textContent!.trim()) continue;
+      let el: Element | null = node.parentElement;
+      while (el && el !== main && getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(el).position !== "absolute") el = el.parentElement;
+      if (el !== main) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const { x, y, width, height } of range.getClientRects()) {
+        if (width > 1 && y < bottom && y + height <= innerHeight) found.push({ text: node.textContent!, color: getComputedStyle(node.parentElement!).color, x, y, width, height });
+      }
+    }
+    return found;
+  });
+  const style = await page.addStyleTag({ content: "main * { color: transparent !important; transition: none !important; }" });
+  const shot = (await page.screenshot({ scale: "css" })).toString("base64");
+  await style.evaluate((el) => (el as HTMLElement).remove());
+  return page.evaluate(async ({ shot, texts }) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${shot}`;
+    await image.decode();
+    const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    return texts.map(({ text, color, x, y, width, height }) => {
+      const { data } = context.getImageData(x, y, width, height);
+      const grounds: number[] = [];
+      for (let i = 0; i < data.length; i += 4) grounds.push(luminance([data[i]!, data[i + 1]!, data[i + 2]!]));
+      grounds.sort((a, b) => a - b);
+      const ink = luminance(color.match(/[\d.]+/g)!.slice(0, 3).map(Number));
+      return { text, ratio: (grounds[Math.floor(grounds.length / 10)]! + 0.05) / (ink + 0.05) };
+    });
+  }, { shot, texts });
+}
+
+for (const width of [320, 390, 1280]) {
+  test(`${width}px 直接疊在風景上的文字，對比至少 4.5:1`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of ["/tasks", "/surveys", "/rewards", "/me", "/points", "/tickets", "/notifications", "/brands/brand-cloudbean", "/tasks/campaign-haoshi-survey", "/rewards/redemption-cloudbean-latte"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const texts = await sceneryContrast(page);
+      expect(texts.length, path).toBeGreaterThan(0);
+      expect(texts.filter(({ ratio }) => ratio < 4.5), path).toEqual([]);
+    }
+  });
+}
+
 for (const width of [320, 390, 1280]) {
   test(`${width}px 點數餘額：標題在上、數字放大，右邊是點數紀錄；六位數也放得下`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -104,7 +193,7 @@ for (const width of [320, 390, 1280]) {
 
 test("會員端各頁在手機直式的樣子", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [name, path, text] of [["1-home", "/", "熱門兌換商品"], ["2-activities", "/tasks", "為你推薦"], ["3-mall", "/rewards", "全部商品"],
+  for (const [name, path, text] of [["1-home", "/", "熱門兌換商品"], ["2-activities", "/tasks", "為你推薦"], ["3-mall", "/rewards", "全部商品"], ["7-surveys", "/surveys", "U 問卷"], ["8-brand", "/brands/brand-cloudbean", "門市"],
     ["4-me", "/me", "目前沒有未使用的票券。"], ["5-points", "/points", "點數扣除紀錄"], ["6-birthday", "/birthday", "生日快樂！"]]) {
     await page.goto(path);
     await expect(page.getByText(text).first()).toBeVisible();

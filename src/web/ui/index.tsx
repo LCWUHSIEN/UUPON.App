@@ -56,6 +56,7 @@ import { uuponTheme } from "./theme/uupon";
 import logoUrl from "./brand/uupon-logo.png";
 import mascotUrl from "./brand/mascot.webp";
 import pointsIconUrl from "./brand/points-icon.png";
+import { Scenery, type SceneName } from "./Scenery";
 
 /* 介面元件。頁面只使用這裡的元件；只有這個資料夾可以引用 @astryxdesign/*（ADR 0009）。 */
 
@@ -241,13 +242,15 @@ export function BalanceCard({ balance, recordsTo, mascot }: { balance: number | 
  * 有商品圖的可點卡片。直版（639px 以下）圖片在右側往左淡出，文字留在左邊的白底上；寬版圖片在上、文字在下。
  * 圖片只是裝飾，報讀器不唸；沒有圖片時就是一般卡片。
  */
-export function PhotoCard({ image, badge, corner, children, featured, testId, to, label }: {
+export function PhotoCard({ image, badge, corner, children, compact, featured, testId, to, label }: {
   image?: string;
   /** 卡片左上角 */
   badge: ReactNode;
   /** 卡片右上角，直版時疊在圖片上，有白底 */
   corner: ReactNode;
   children: ReactNode;
+  /** 直版縮小，一次看得到更多張：Clamp 只留兩行，WideOnly 不顯示 */
+  compact?: boolean;
   featured?: boolean;
   testId?: string;
   to: string;
@@ -255,12 +258,22 @@ export function PhotoCard({ image, badge, corner, children, featured, testId, to
 }) {
   return (
     <ClickableCard href={to} label={label} data-testid={testId} padding={4}
-      className={["ui-photo-card", image && "ui-photo-card--image", featured && "ui-card--featured"].filter(Boolean).join(" ")}>
+      className={["ui-photo-card", image && "ui-photo-card--image", compact && "ui-photo-card--compact", featured && "ui-card--featured"].filter(Boolean).join(" ")}>
       {image && <img src={image} alt="" loading="lazy" width={960} height={600} className="ui-photo" />}
       <div className="ui-photo-head">{badge}<div className="ui-photo-corner">{corner}</div></div>
       <div className="ui-photo-body">{children}</div>
     </ClickableCard>
   );
+}
+
+/** 圖卡縮小時最多兩行的文字，超過截斷；完整內容要在卡片連過去的頁面看得到 */
+export function Clamp({ children }: { children: ReactNode }) {
+  return <div className="ui-clamp">{children}</div>;
+}
+
+/** 圖卡縮小時不顯示的內容 */
+export function WideOnly({ children }: { children: ReactNode }) {
+  return <div className="ui-wide-only">{children}</div>;
 }
 
 /** 品牌商標與名稱。沒有商標時用名稱的第一個字。商標只是裝飾，報讀器只唸名稱。 */
@@ -847,8 +860,10 @@ export function MonthCalendar({ label, weekdays, weeks, onPick, list }: {
  * 會員端外框。1024px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
  * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
  */
-export function MemberFrame({ children, tabs, notifications }: {
+export function MemberFrame({ children, tabs, scene, notifications }: {
   children: ReactNode;
+  /** 頁首風景的場景 */
+  scene: SceneName;
   tabs: { to: string; text: string; icon: keyof typeof tabIcons; current: boolean }[];
   /** 右上方的通知入口，和頁面的第一列（標題或返回連結）並排；unread 是未讀則數 */
   notifications: { to: string; unread: number; current: boolean };
@@ -867,6 +882,7 @@ export function MemberFrame({ children, tabs, notifications }: {
         ))}
       </nav>
       <main className="ui-member">
+        <Scenery scene={scene} />
         {/* 在通知頁再按一次就關閉：回到打開通知之前的頁面；直接開啟通知網址時沒有上一頁，回首頁 */}
         <Link className="ui-bell" to={current ? "/" : to} state={current ? undefined : { bell: true }} aria-current={current ? "page" : undefined}
           onClick={(e) => { if (current && opened) { e.preventDefault(); navigate(-1); } }}

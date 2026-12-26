@@ -67,7 +67,7 @@ npm run dev
 | 個人 | `/me` | 點數餘額、可以使用的票券，以及全部票券（`/tickets`）、點數紀錄（`/points`）、已完成的任務（`/tasks/completed`）與興趣設定 |
 
 每一頁右上方的**鈴鐺**顯示未讀則數，打開是通知（`/notifications`），點通知前往對應的活動或票券。
-會員端用商標綠與白色卡片，和原生 App 的金橘配色區分（[ADR 0022](adr/0022-member-green-palette-distinct-from-native-app.md)）；較早的驗收截圖是舊配色，新的在 [member-palette](evidence/member-palette/)。
+會員端用商標綠與白色卡片，和原生 App 的金橘配色區分（[ADR 0022](adr/0022-member-green-palette-distinct-from-native-app.md)）；頁首是**山谷風景**，每個分頁一個場景（[ADR 0029](adr/0029-scenery-per-tab.md)）；較早的驗收截圖是舊配色，新的在 [member-palette](evidence/member-palette/)。
 
 任務頁網址不分種類，都是 `/tasks/:id`，返回連結依種類回到活動或 U 問卷。折抵搜尋的入口是商城的「附近可兌換」；獨立頁面 `/search` 沒有入口連結，保留給搜尋比較與驗收（[ADR 0015](adr/0015-nearby-offers-in-mall-and-bounded-records.md)）。
 
@@ -90,7 +90,7 @@ npm run dev
 
 會員可以從四個地方走到品牌頁與門市頁：
 
-1. 首頁精選、活動與 U 問卷的活動卡：品牌名稱連到品牌頁，「適用門市」連到門市頁；門市多到一行放不下時，改連到適用門市頁（`/tasks/:id/stores`、`/rewards/:id/stores`）。
+1. 首頁精選、活動與 U 問卷的活動卡：品牌名稱連到品牌頁，「適用門市」連到門市頁（手機上活動與 U 問卷的卡片精簡成一個畫面三張，這兩個連結改在任務頁）；門市多到一行放不下時，改連到適用門市頁（`/tasks/:id/stores`、`/rewards/:id/stores`）。
 2. 商城卡片與兌換確認頁：兌換前就列出適用門市。
 3. 我的票券與票券頁：列出適用門市，點進門市頁可看營業狀態、地址與 Google 地圖導航。這是會員兌券後找門市的主要路徑。
 4. 首頁的「品牌目錄」：品牌目錄 → 品牌頁 → 門市頁。

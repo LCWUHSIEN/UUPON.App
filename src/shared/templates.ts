@@ -127,9 +127,7 @@ const survey: TaskTemplate = {
     questions: [`你對${brandName}的「${goal.slice(0, 30)}」有興趣嗎？`],
     openQuestions: [`你對${brandName}有什麼想法或建議？`],
   }),
-  requirement: (fields) => surveyQuestions(fields).some(({ kind }) => kind === "text")
-    ? `選擇題每題選擇一個模擬答案，開放式題目填寫簡短意見（每題最多 ${SURVEY_TEXT_MAX} 字，請勿填寫姓名、電話、Email 等個人資料）。`
-    : "每題選擇一個模擬答案。",
+  requirement: (fields) => `回答 ${surveyQuestions(fields).length} 題問卷。`,
   survey: {
     questions: surveyQuestions,
     verify(fields, answers) {

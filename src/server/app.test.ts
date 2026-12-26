@@ -344,10 +344,12 @@ describe("品牌問卷、任務驗證及點數", () => {
       status: 200,
       body: {
         name: validDraft.name, eligibility: "eligible", progress: "not-started", reward: 50,
+        brand: { id: validDraft.brandId, name: expect.any(String) },
+        stores: validDraft.storeIds.map((storeId) => ({ id: storeId, name: expect.any(String) })),
         questions: [{ index: 0, text: "你想試喝冬季新品嗎？", options: expect.arrayContaining([{ value: "interested", label: expect.any(String) }]) }],
       },
     });
-    expect(detail.body.requirement).toContain("每題");
+    expect(detail.body.requirement).toBe("回答 1 題問卷。");
     expect(await points()).toEqual({ status: 200, body: { balance: 0, transactions: [] } });
 
     const result = await call("POST", surveyPath(id), validAnswers);

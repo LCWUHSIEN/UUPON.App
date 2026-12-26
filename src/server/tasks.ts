@@ -34,6 +34,8 @@ export function memberTask(db: Db, memberId: string, campaignId: string): TaskDe
     const { name, copy, startDate, endDate, reward } = campaign;
     const common = {
       name, copy, startDate, endDate, reward, eligibility,
+      brand: db.prepare("SELECT id, name FROM brands WHERE id = ?").get(campaign.brandId) as TaskDetail["brand"],
+      stores: campaign.storeIds.map((id) => db.prepare("SELECT id, name FROM stores WHERE id = ?").get(id) as TaskDetail["stores"][number]),
       progress: usage.claimed ? "completed" as const : "not-started" as const,
     };
     if (template?.survey) {

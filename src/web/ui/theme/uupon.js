@@ -289,7 +289,7 @@ export const uuponTheme = {
     "--uupon-color-gold-muted": "light-dark(#fdf0cf, #fdf0cf)",
     "--uupon-member-background": "light-dark(#f6f8f3, #f6f8f3)",
     "--uupon-member-text": "light-dark(#17301f, #17301f)",
-    "--uupon-member-text-secondary": "light-dark(#54645a, #54645a)",
+    "--uupon-member-text-secondary": "light-dark(#435248, #435248)",
     "--uupon-member-border": "light-dark(#e0e8dc, #e0e8dc)",
     "--uupon-member-border-control": "light-dark(#738578, #738578)",
     "--uupon-member-survey": "light-dark(#e0f1d8, #e0f1d8)",

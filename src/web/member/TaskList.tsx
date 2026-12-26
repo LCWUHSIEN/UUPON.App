@@ -46,13 +46,13 @@ export function TaskList({ kind }: { kind: TaskKind }) {
           {settled && home.data && pinnedLeft.length === 0 && (
             <Muted>{pinned.length > 0 ? "置頂的項目都已列在上方的推薦中。" : "目前沒有置頂的項目。"}</Muted>
           )}
-          {settled && pinnedLeft.length > 0 && <Grid>{pinnedLeft.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}</Grid>}
+          {settled && pinnedLeft.length > 0 && <Grid>{pinnedLeft.map((c) => <CampaignCard key={c.id} campaign={c} compact featured />)}</Grid>}
           <Heading level={3}>{restTitle}</Heading>
           {!settled && <Loading />}
           {settled && home.data && rest.length === 0 && (
             <Muted>{all.some((c) => c.placement !== "task-center-top" && recommended.has(c.id)) ? `${restTitle}都已列在上方的推薦中。` : `目前沒有${restTitle}。`}</Muted>
           )}
-          {settled && rest.length > 0 && <Grid>{rest.map((c) => <CampaignCard key={c.id} campaign={c} />)}</Grid>}
+          {settled && rest.length > 0 && <Grid>{rest.map((c) => <CampaignCard key={c.id} campaign={c} compact />)}</Grid>}
         </Stack>
       </section>
     </Stack>
