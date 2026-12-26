@@ -63,6 +63,17 @@ html { color: var(--color-text-primary); background: var(--color-background-body
   .ui-photo-card--image .ui-photo-body { max-width: none; }
 }
 
+/* 縮小的直版圖卡（活動與 U 問卷）：手機一個畫面放得下三張 */
+@media (width < 640px) {
+  .ui-photo-card--compact { padding: var(--spacing-3) !important; }
+  .ui-photo-card--compact .ui-photo-head { margin-block-end: 0; }
+  .ui-photo-card--compact .ui-photo-body > * { gap: var(--spacing-1) !important; }
+  .ui-photo-card--compact .ui-wide-only { display: none; }
+  .ui-photo-card--compact :is(.ui-clamp, h3) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .ui-photo-card--compact .ui-clamp, .ui-photo-card--compact .ui-clamp * { font-size: var(--font-size-sm) !important; line-height: 1.4 !important; }
+  .ui-photo-card--compact .ui-clamp .ui-clause { display: inline; }
+}
+
 /* 商品卡 */
 .ui-tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); gap: var(--spacing-3); }
 @media (width >= 640px) { .ui-tile-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); } }

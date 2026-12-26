@@ -242,13 +242,15 @@ export function BalanceCard({ balance, recordsTo, mascot }: { balance: number | 
  * 有商品圖的可點卡片。直版（639px 以下）圖片在右側往左淡出，文字留在左邊的白底上；寬版圖片在上、文字在下。
  * 圖片只是裝飾，報讀器不唸；沒有圖片時就是一般卡片。
  */
-export function PhotoCard({ image, badge, corner, children, featured, testId, to, label }: {
+export function PhotoCard({ image, badge, corner, children, compact, featured, testId, to, label }: {
   image?: string;
   /** 卡片左上角 */
   badge: ReactNode;
   /** 卡片右上角，直版時疊在圖片上，有白底 */
   corner: ReactNode;
   children: ReactNode;
+  /** 直版縮小，一次看得到更多張：Clamp 只留兩行，WideOnly 不顯示 */
+  compact?: boolean;
   featured?: boolean;
   testId?: string;
   to: string;
@@ -256,12 +258,22 @@ export function PhotoCard({ image, badge, corner, children, featured, testId, to
 }) {
   return (
     <ClickableCard href={to} label={label} data-testid={testId} padding={4}
-      className={["ui-photo-card", image && "ui-photo-card--image", featured && "ui-card--featured"].filter(Boolean).join(" ")}>
+      className={["ui-photo-card", image && "ui-photo-card--image", compact && "ui-photo-card--compact", featured && "ui-card--featured"].filter(Boolean).join(" ")}>
       {image && <img src={image} alt="" loading="lazy" width={960} height={600} className="ui-photo" />}
       <div className="ui-photo-head">{badge}<div className="ui-photo-corner">{corner}</div></div>
       <div className="ui-photo-body">{children}</div>
     </ClickableCard>
   );
+}
+
+/** 圖卡縮小時最多兩行的文字，超過截斷；完整內容要在卡片連過去的頁面看得到 */
+export function Clamp({ children }: { children: ReactNode }) {
+  return <div className="ui-clamp">{children}</div>;
+}
+
+/** 圖卡縮小時不顯示的內容 */
+export function WideOnly({ children }: { children: ReactNode }) {
+  return <div className="ui-wide-only">{children}</div>;
 }
 
 /** 品牌商標與名稱。沒有商標時用名稱的第一個字。商標只是裝飾，報讀器只唸名稱。 */

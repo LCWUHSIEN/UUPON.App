@@ -7,6 +7,7 @@ import { Alert, Button, Card, Fact, Facts, Field, Fieldset, Heading, Loading, Mu
 import { PurchaseTask } from "./PurchaseTask";
 import { taskKinds, useTaskTab, withVerb } from "./taskKind";
 import { TicketTask } from "./TicketTask";
+import { taskPlaces } from "./TaskPlaces";
 import { useLoad } from "../useLoad";
 
 function MemberTask({ id }: { id: string }) {
@@ -57,6 +58,7 @@ function MemberTask({ id }: { id: string }) {
             <Fact label="活動期間">{data.startDate} 至 {data.endDate}</Fact>
             <Fact label="資格">{taskDecisionLabels[eligibility]}</Fact>
             <Fact label="進度">{progress === "completed" ? "已完成" : "尚未完成"}</Fact>
+            {taskPlaces(data)}
           </Facts>
           {completion && <Alert tone="ok">已取得 {completion.transaction.delta} 點，點數餘額 {completion.balance} 點。</Alert>}
           {error && <Alert tone="danger">{error}</Alert>}

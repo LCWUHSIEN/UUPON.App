@@ -44,6 +44,23 @@ for (const width of [640, 1024, 1280]) {
   });
 }
 
+/* 手機上活動與 U 問卷的任務圖卡精簡成幾行，其餘在任務頁 */
+for (const [path, id] of [["/tasks", "campaign-haoshi-purchase"], ["/surveys", "campaign-haoshi-survey"]] as const) {
+  test(`手機直式的 ${path} 一次看得到三張任務圖卡；品牌與門市在任務頁`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(path);
+    const cards = page.getByTestId(/^recommendation-/);
+    await expect(cards.nth(2)).toBeVisible();
+    const nav = (await page.getByRole("navigation", { name: "會員端導覽" }).boundingBox())!;
+    const third = (await cards.nth(2).boundingBox())!;
+    expect(third.y + third.height).toBeLessThanOrEqual(nav.y);
+    await expect(cards.first().getByText(/適用門市/).last()).toBeHidden();
+    await page.goto(`/tasks/${id}`);
+    await expect(page.getByRole("link", { name: "好食堂", exact: true })).toHaveAttribute("href", "/brands/brand-haoshi");
+    await expect(page.getByRole("link", { name: /^好食堂 .*店$/ }).first()).toHaveAttribute("href", /^\/stores\//);
+  });
+}
+
 test("五個品牌類別的任務圖卡都有商品圖；點圖片也能進入任務", async ({ page }) => {
   await page.goto("/tasks");
   const cards = page.getByRole("main").getByTestId(/^(campaign|recommendation)-/);
