@@ -1,0 +1,515 @@
+{
+ "base": "http://127.0.0.1:8903",
+ "ranAt": "2026-12-27T04:32:49.797Z",
+ "log": [
+  {
+   "id": "P2-01",
+   "name": "兌換前顯示商品 40 點與餘額 200 點",
+   "result": "PASS",
+   "evidence": {
+    "item": {
+     "id": "redemption-cloudbean-latte",
+     "kind": "coupon",
+     "title": "雲豆咖啡燕麥拿鐵兌換券",
+     "pointCost": 40,
+     "expiresOn": "2027-01-31",
+     "description": "以燕麥奶製作的招牌拿鐵",
+     "photoUrl": null,
+     "brand": {
+      "id": "brand-cloudbean",
+      "name": "雲豆咖啡",
+      "logoUrl": null
+     },
+     "stores": [
+      {
+       "id": "store-cloudbean-daan",
+       "name": "雲豆咖啡 大安店",
+       "brandId": "brand-cloudbean"
+      },
+      {
+       "id": "store-cloudbean-xinyi",
+       "name": "雲豆咖啡 信義店",
+       "brandId": "brand-cloudbean"
+      }
+     ]
+    },
+    "balance": 200
+   }
+  },
+  {
+   "id": "P2-02",
+   "name": "兌換後扣 40 點、餘額 160 點並建立一張票券",
+   "result": "PASS",
+   "evidence": {
+    "response": {
+     "status": 201,
+     "body": {
+      "redemptionId": "13cd400b-668c-41f3-a5ad-ebb1a046c5b6",
+      "ticketId": "525a4956-82a1-48c0-b39d-261a845cefc9",
+      "pointTransactionId": "542bebdb-d770-4ae2-af5a-f15bcb18c994",
+      "pointsSpent": 40,
+      "balance": 160,
+      "replayed": false
+     }
+    },
+    "tableChanges": {
+     "point_transactions": 1,
+     "redemptions": 1,
+     "ticket_stores": 2,
+     "tickets": 1
+    }
+   }
+  },
+  {
+   "id": "P2-03",
+   "name": "兌換只新增一筆點數異動、兌換、票券與其適用門市",
+   "result": "PASS",
+   "evidence": {
+    "point_transactions": 1,
+    "redemptions": 1,
+    "ticket_stores": 2,
+    "tickets": 1
+   }
+  },
+  {
+   "id": "P2-04",
+   "name": "同一請求重送不重複扣點",
+   "result": "PASS",
+   "evidence": {
+    "response": {
+     "status": 200,
+     "body": {
+      "redemptionId": "13cd400b-668c-41f3-a5ad-ebb1a046c5b6",
+      "pointsSpent": 40,
+      "pointTransactionId": "542bebdb-d770-4ae2-af5a-f15bcb18c994",
+      "ticketId": "525a4956-82a1-48c0-b39d-261a845cefc9",
+      "balance": 160,
+      "replayed": true
+     }
+    },
+    "tableChanges": {}
+   }
+  },
+  {
+   "id": "P2-05",
+   "name": "核銷前票券未使用、沒有核銷紀錄",
+   "result": "PASS",
+   "evidence": {
+    "id": "525a4956-82a1-48c0-b39d-261a845cefc9",
+    "code": "525a4956-82a1-48c0-b39d-261a845cefc9",
+    "expiresOn": "2027-01-31",
+    "redemptionId": "13cd400b-668c-41f3-a5ad-ebb1a046c5b6",
+    "itemId": "redemption-cloudbean-latte",
+    "title": "雲豆咖啡燕麥拿鐵兌換券",
+    "pointsSpent": 40,
+    "at": "2026-12-27T12:32:49",
+    "usedAt": null,
+    "brand": {
+     "id": "brand-cloudbean",
+     "name": "雲豆咖啡"
+    },
+    "status": "unused",
+    "usedStore": null,
+    "stores": [
+     {
+      "id": "store-cloudbean-daan",
+      "name": "雲豆咖啡 大安店",
+      "brandId": "brand-cloudbean"
+     },
+     {
+      "id": "store-cloudbean-xinyi",
+      "name": "雲豆咖啡 信義店",
+      "brandId": "brand-cloudbean"
+     }
+    ],
+    "gift": null,
+    "received": null
+   }
+  },
+  {
+   "id": "P2-06",
+   "name": "不適用的 4 家門市全部拒絕核銷且不回傳加碼",
+   "result": "PASS",
+   "evidence": {
+    "unknownStore": 409,
+    "wrongs": [
+     {
+      "store": "日日選物 南港店",
+      "status": 409,
+      "body": {
+       "error": "此票券不適用於本門市。",
+       "violations": [
+        {
+         "code": "store-not-applicable",
+         "message": "此票券不適用於本門市。"
+        }
+       ]
+      }
+     },
+     {
+      "store": "好食堂 內湖店",
+      "status": 409,
+      "body": {
+       "error": "此票券不適用於本門市。",
+       "violations": [
+        {
+         "code": "store-not-applicable",
+         "message": "此票券不適用於本門市。"
+        }
+       ]
+      }
+     },
+     {
+      "store": "晴茶飲 士林店",
+      "status": 409,
+      "body": {
+       "error": "此票券不適用於本門市。",
+       "violations": [
+        {
+         "code": "store-not-applicable",
+         "message": "此票券不適用於本門市。"
+        }
+       ]
+      }
+     },
+     {
+      "store": "麥穗烘焙所 中山店",
+      "status": 409,
+      "body": {
+       "error": "此票券不適用於本門市。",
+       "violations": [
+        {
+         "code": "store-not-applicable",
+         "message": "此票券不適用於本門市。"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "P2-07",
+   "name": "錯誤核銷後沒有任何資料異動、票券仍未使用",
+   "result": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "P2-08",
+   "name": "正確門市核銷成功；8 個同時請求只有 1 個成功",
+   "result": "PASS",
+   "evidence": [
+    {
+     "status": 200,
+     "body": {
+      "ticketId": "525a4956-82a1-48c0-b39d-261a845cefc9",
+      "status": "used",
+      "usedAt": "2026-12-27T12:32:49",
+      "store": {
+       "id": "store-cloudbean-xinyi",
+       "name": "雲豆咖啡 信義店"
+      },
+      "merchantBonus": "同次消費加購甜點現折 NT$20"
+     }
+    },
+    {
+     "status": 409,
+     "body": {
+      "error": "此票券已使用，無法再次核銷。",
+      "violations": [
+       {
+        "code": "ticket-used",
+        "message": "此票券已使用，無法再次核銷。"
+       }
+      ]
+     }
+    },
+    {
+     "status": 409,
+     "body": {
+      "error": "此票券已使用，無法再次核銷。",
+      "violations": [
+       {
+        "code": "ticket-used",
+        "message": "此票券已使用，無法再次核銷。"
+       }
+      ]
+     }
+    },
+    {
+     "status": 409,
+     "body": {
+      "error": "此票券已使用，無法再次核銷。",
+      "violations": [
+       {
+        "code": "ticket-used",
+        "message": "此票券已使用，無法再次核銷。"
+       }
+      ]
+     }
+    },
+    {
+     "status": 409,
+     "body": {
+      "error": "此票券已使用，無法再次核銷。",
+      "violations": [
+       {
+        "code": "ticket-used",
+        "message": "此票券已使用，無法再次核銷。"
+       }
+      ]
+     }
+    },
+    {
+     "status": 409,
+     "body": {
+      "error": "此票券已使用，無法再次核銷。",
+      "violations": [
+       {
+        "code": "ticket-used",
+        "message": "此票券已使用，無法再次核銷。"
+       }
+      ]
+     }
+    },
+    {
+     "status": 409,
+     "body": {
+      "error": "此票券已使用，無法再次核銷。",
+      "violations": [
+       {
+        "code": "ticket-used",
+        "message": "此票券已使用，無法再次核銷。"
+       }
+      ]
+     }
+    },
+    {
+     "status": 409,
+     "body": {
+      "error": "此票券已使用，無法再次核銷。",
+      "violations": [
+       {
+        "code": "ticket-used",
+        "message": "此票券已使用，無法再次核銷。"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "P2-09",
+   "name": "核銷成功回傳「同次消費加購甜點現折 NT$20」",
+   "result": "PASS",
+   "evidence": {
+    "status": 200,
+    "body": {
+     "ticketId": "525a4956-82a1-48c0-b39d-261a845cefc9",
+     "status": "used",
+     "usedAt": "2026-12-27T12:32:49",
+     "store": {
+      "id": "store-cloudbean-xinyi",
+      "name": "雲豆咖啡 信義店"
+     },
+     "merchantBonus": "同次消費加購甜點現折 NT$20"
+    }
+   }
+  },
+  {
+   "id": "P2-10",
+   "name": "核銷只新增一筆核銷紀錄，沒有點數、票券或交易",
+   "result": "PASS",
+   "evidence": {
+    "ticket_uses": 1
+   }
+  },
+  {
+   "id": "P2-11",
+   "name": "重複核銷（同店與另一家店）都拒絕、不回傳加碼、無異動",
+   "result": "PASS",
+   "evidence": [
+    {
+     "status": 409,
+     "body": {
+      "error": "此票券已使用，無法再次核銷。",
+      "violations": [
+       {
+        "code": "ticket-used",
+        "message": "此票券已使用，無法再次核銷。"
+       }
+      ]
+     }
+    },
+    {
+     "status": 409,
+     "body": {
+      "error": "此票券已使用，無法再次核銷。",
+      "violations": [
+       {
+        "code": "ticket-used",
+        "message": "此票券已使用，無法再次核銷。"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "P2-12",
+   "name": "核銷與加碼不影響點數（仍 160 點）",
+   "result": "PASS",
+   "evidence": {
+    "balance": 160,
+    "transactions": [
+     {
+      "id": "542bebdb-d770-4ae2-af5a-f15bcb18c994",
+      "campaignId": null,
+      "campaignName": null,
+      "templateId": null,
+      "sourceKind": "redemption",
+      "sourceId": "13cd400b-668c-41f3-a5ad-ebb1a046c5b6",
+      "delta": -40,
+      "at": "2026-12-27T12:32:49",
+      "sourceLabel": "雲豆咖啡燕麥拿鐵兌換券"
+     },
+     {
+      "id": "c2d2508e-89e4-4a10-be7d-1e363baca980",
+      "campaignId": null,
+      "campaignName": null,
+      "templateId": null,
+      "sourceKind": "demo-opening",
+      "sourceId": "demo-friend",
+      "delta": 200,
+      "at": "2026-12-27T12:32:46",
+      "sourceLabel": "示範點數"
+     }
+    ]
+   }
+  },
+  {
+   "id": "P2-13",
+   "name": "未設定加碼的商品（單品豆）核銷成功但沒有加碼",
+   "result": "PASS",
+   "evidence": {
+    "status": 200,
+    "body": {
+     "ticketId": "97381ae2-0958-4702-996f-1aac8d1214c1",
+     "status": "used",
+     "usedAt": "2026-12-27T12:32:49",
+     "store": {
+      "id": "store-cloudbean-xinyi",
+      "name": "雲豆咖啡 信義店"
+     }
+    }
+   }
+  },
+  {
+   "id": "P2-14",
+   "name": "贈送中的票券不能核銷、不解鎖",
+   "result": "PASS",
+   "evidence": {
+    "status": 409,
+    "body": {
+     "error": "此票券正在贈送中，收回後才能核銷。",
+     "violations": [
+      {
+       "code": "ticket-gifting",
+       "message": "此票券正在贈送中，收回後才能核銷。"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "P2-15",
+   "name": "過期票券不能核銷、不解鎖",
+   "result": "PASS",
+   "evidence": {
+    "setTime": {
+     "status": 200,
+     "body": {
+      "displayTime": "2027-02-01T10:00"
+     }
+    },
+    "expired": {
+     "status": 409,
+     "body": {
+      "error": "此票券已失效，無法核銷。",
+      "violations": [
+       {
+        "code": "ticket-expired",
+        "message": "此票券已失效，無法核銷。"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "P2-16",
+   "name": "點數不足（餘額 60、需 80）不扣點不建票",
+   "result": "PASS",
+   "evidence": {
+    "status": 409,
+    "body": {
+     "error": "兌換未成立，點數不足。",
+     "violations": [
+      {
+       "code": "insufficient-points",
+       "message": "兌換未成立，點數不足。"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "P2-17",
+   "name": "竄改點數（1 點）被拒絕",
+   "result": "PASS",
+   "evidence": {
+    "status": 409,
+    "body": {
+     "error": "所需點數已變更，請重新確認。",
+     "violations": [
+      {
+       "code": "cost-changed",
+       "message": "所需點數已變更，請重新確認。"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "P2-18",
+   "name": "其他會員讀不到這張票券",
+   "result": "PASS",
+   "evidence": {
+    "status": 404,
+    "body": {
+     "error": "找不到票券。",
+     "violations": []
+    }
+   }
+  },
+  {
+   "id": "P2-19",
+   "name": "管理端查得到對應核銷紀錄（品項、門市、點數、時間）",
+   "result": "PASS",
+   "evidence": {
+    "redemptionId": "13cd400b-668c-41f3-a5ad-ebb1a046c5b6",
+    "ticketId": "525a4956-82a1-48c0-b39d-261a845cefc9",
+    "code": "525a4956-82a1-48c0-b39d-261a845cefc9",
+    "memberId": "demo-friend",
+    "brandName": "雲豆咖啡",
+    "itemName": "雲豆咖啡燕麥拿鐵兌換券",
+    "pointsSpent": 40,
+    "at": "2026-12-27T12:32:49",
+    "usedAt": "2026-12-27T12:32:49",
+    "usedStoreName": "雲豆咖啡 信義店",
+    "status": "used",
+    "gift": null
+   }
+  }
+ ]
+}

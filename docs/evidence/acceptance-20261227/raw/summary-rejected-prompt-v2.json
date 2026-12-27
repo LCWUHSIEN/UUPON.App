@@ -1,0 +1,421 @@
+{
+ "name": "summary-v2",
+ "ranAt": "2026-12-27T03:47:10.720Z",
+ "originals": [
+  {
+   "number": 1,
+   "choice": "我會想試試看",
+   "text": "希望有豆奶或其他植物奶。"
+  },
+  {
+   "number": 2,
+   "choice": "我會想試試看",
+   "text": "希望秋季飲品也能換成燕麥奶。"
+  },
+  {
+   "number": 3,
+   "choice": "目前沒有興趣",
+   "text": "希望能用紙吸管或鼓勵自備杯。"
+  },
+  {
+   "number": 4,
+   "choice": "我想再了解",
+   "text": "飲料搭配點心可以便宜一點嗎？"
+  },
+  {
+   "number": 5,
+   "choice": "我想再了解",
+   "text": "早上排隊等了快十分鐘，外帶可以再快一點。"
+  },
+  {
+   "number": 6,
+   "choice": "目前沒有興趣",
+   "text": "假日人很多，等飲料等很久。"
+  },
+  {
+   "number": 7,
+   "choice": "我會想試試看",
+   "text": "甜度剛好，栗子風味很香。"
+  },
+  {
+   "number": 8,
+   "choice": "我想再了解",
+   "text": "價格比連鎖店高，但品質不錯。"
+  },
+  {
+   "number": 9,
+   "choice": "我會想試試看",
+   "text": "有新品可以打 [已遮蔽] 通知我。"
+  },
+  {
+   "number": 10,
+   "choice": "我會想試試看",
+   "text": "店員很親切，服務很好。"
+  },
+  {
+   "number": 11,
+   "choice": "我會想試試看",
+   "text": "黑糖燕麥拿鐵太甜，燕麥奶的味道很好。"
+  },
+  {
+   "number": 12,
+   "choice": "我會想試試看",
+   "text": "楓糖拿鐵太甜了，希望可以選半糖。"
+  },
+  {
+   "number": 13,
+   "choice": "我會想試試看",
+   "text": "糖漿可以少一點，喝完有點膩。"
+  },
+  {
+   "number": 14,
+   "choice": "我會想試試看",
+   "text": "很喜歡桂花烏龍拿鐵的香氣，希望延長供應。"
+  },
+  {
+   "number": 15,
+   "choice": "目前沒有興趣",
+   "text": "如果有買一送一的優惠會更常來。"
+  },
+  {
+   "number": 16,
+   "choice": "我想再了解",
+   "text": "杯套很好看，但希望改成環保材質。"
+  },
+  {
+   "number": 17,
+   "choice": "我想再了解",
+   "text": "一杯 150 元有點貴，希望會員有優惠。"
+  },
+  {
+   "number": 18,
+   "choice": "我會想試試看",
+   "text": "南瓜拿鐵很好喝，明年還想再喝。"
+  }
+ ],
+ "runs": [
+  {
+   "run": 1,
+   "provider": "gemini:gemini-3.5-flash-lite",
+   "simulated": false,
+   "seconds": 0.98,
+   "responseCount": 18,
+   "choices": [
+    {
+     "question": "你會想再喝到秋季限定飲品嗎？",
+     "counts": [
+      {
+       "label": "我會想試試看",
+       "count": 10
+      },
+      {
+       "label": "我想再了解",
+       "count": 5
+      },
+      {
+       "label": "目前沒有興趣",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "points": [
+    {
+     "title": "希望秋季飲品能提供豆奶或植物奶選擇",
+     "kind": "suggestion",
+     "cites": [
+      1,
+      2
+     ]
+    },
+    {
+     "title": "希望能提供紙吸管或鼓勵自備杯",
+     "kind": "suggestion",
+     "cites": [
+      3
+     ]
+    },
+    {
+     "title": "希望飲料搭配點心可以有優惠",
+     "kind": "suggestion",
+     "cites": [
+      4
+     ]
+    },
+    {
+     "title": "早上排隊等太久，希望外帶可以更快",
+     "kind": "complaint",
+     "cites": [
+      5
+     ]
+    },
+    {
+     "title": "假日人潮多，等飲料等很久",
+     "kind": "complaint",
+     "cites": [
+      6
+     ]
+    },
+    {
+     "title": "甜度剛好，栗子風味很香",
+     "kind": "praise",
+     "cites": [
+      7
+     ]
+    },
+    {
+     "title": "價格比連鎖店高但品質不錯",
+     "kind": "praise",
+     "cites": [
+      8
+     ]
+    },
+    {
+     "title": "有新品可以通知我",
+     "kind": "suggestion",
+     "cites": [
+      9
+     ]
+    },
+    {
+     "title": "店員很親切，服務很好",
+     "kind": "praise",
+     "cites": [
+      10
+     ]
+    },
+    {
+     "title": "黑糖燕麥拿鐵太甜但燕麥奶味道很好",
+     "kind": "complaint",
+     "cites": [
+      11
+     ]
+    }
+   ],
+   "uncited": [
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+   ]
+  },
+  {
+   "run": 2,
+   "provider": "gemini:gemini-3.5-flash-lite",
+   "simulated": false,
+   "seconds": 1.03,
+   "responseCount": 18,
+   "choices": [
+    {
+     "question": "你會想再喝到秋季限定飲品嗎？",
+     "counts": [
+      {
+       "label": "我會想試試看",
+       "count": 10
+      },
+      {
+       "label": "我想再了解",
+       "count": 5
+      },
+      {
+       "label": "目前沒有興趣",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "points": [
+    {
+     "title": "飲料搭配點心可以便宜一點或希望會員有優惠與買一送一",
+     "kind": "suggestion",
+     "cites": [
+      4,
+      15,
+      17
+     ]
+    },
+    {
+     "title": "黑糖燕麥拿鐵太甜但燕麥奶味道很好與楓糖拿鐵太甜或糖漿可少一點",
+     "kind": "complaint",
+     "cites": [
+      11,
+      12,
+      13
+     ]
+    },
+    {
+     "title": "希望有豆奶或其他植物奶或燕麥奶",
+     "kind": "suggestion",
+     "cites": [
+      1,
+      2
+     ]
+    },
+    {
+     "title": "希望能用紙吸管或鼓勵自備杯與環保材質杯套",
+     "kind": "suggestion",
+     "cites": [
+      3,
+      16
+     ]
+    },
+    {
+     "title": "早上排隊等了快十分鐘與假日等飲料等很久",
+     "kind": "complaint",
+     "cites": [
+      5,
+      6
+     ]
+    },
+    {
+     "title": "很喜歡桂花烏龍拿鐵香氣希望延長供應且南瓜拿鐵好喝明年還想喝",
+     "kind": "praise",
+     "cites": [
+      14,
+      18
+     ]
+    },
+    {
+     "title": "甜度剛好且栗子風味很香",
+     "kind": "praise",
+     "cites": [
+      7
+     ]
+    },
+    {
+     "title": "價格比連鎖店高但品質不錯",
+     "kind": "praise",
+     "cites": [
+      8
+     ]
+    },
+    {
+     "title": "有新品可以通知我",
+     "kind": "suggestion",
+     "cites": [
+      9
+     ]
+    },
+    {
+     "title": "店員很親切服務很好",
+     "kind": "praise",
+     "cites": [
+      10
+     ]
+    }
+   ],
+   "uncited": []
+  },
+  {
+   "run": 3,
+   "provider": "gemini:gemini-3.5-flash-lite",
+   "simulated": false,
+   "seconds": 1.12,
+   "responseCount": 18,
+   "choices": [
+    {
+     "question": "你會想再喝到秋季限定飲品嗎？",
+     "counts": [
+      {
+       "label": "我會想試試看",
+       "count": 10
+      },
+      {
+       "label": "我想再了解",
+       "count": 5
+      },
+      {
+       "label": "目前沒有興趣",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "points": [
+    {
+     "title": "燕麥奶味道很好，但黑糖燕麥拿鐵、楓糖拿鐵太甜或糖漿可以少一點",
+     "kind": "suggestion",
+     "cites": [
+      11,
+      12,
+      13
+     ]
+    },
+    {
+     "title": "希望有豆奶、燕麥奶或其他植物奶選擇",
+     "kind": "suggestion",
+     "cites": [
+      1,
+      2
+     ]
+    },
+    {
+     "title": "希望能用紙吸管或改用環保材質杯套",
+     "kind": "suggestion",
+     "cites": [
+      3,
+      16
+     ]
+    },
+    {
+     "title": "飲料搭配點心希望可以便宜一點或有會員優惠",
+     "kind": "suggestion",
+     "cites": [
+      4,
+      17
+     ]
+    },
+    {
+     "title": "早上排隊等很久，外帶與假日等候希望能再快一點",
+     "kind": "complaint",
+     "cites": [
+      5,
+      6
+     ]
+    },
+    {
+     "title": "如果有買一送一的優惠會更常來，南瓜拿鐵很好喝明年還想再喝",
+     "kind": "praise",
+     "cites": [
+      15,
+      18
+     ]
+    },
+    {
+     "title": "栗子風味很香，甜度剛好",
+     "kind": "praise",
+     "cites": [
+      7
+     ]
+    },
+    {
+     "title": "價格比連鎖店高但品質不錯",
+     "kind": "praise",
+     "cites": [
+      8
+     ]
+    },
+    {
+     "title": "店員很親切，服務很好",
+     "kind": "praise",
+     "cites": [
+      10
+     ]
+    },
+    {
+     "title": "很喜歡桂花烏龍拿鐵的香氣，希望延長供應",
+     "kind": "suggestion",
+     "cites": [
+      14
+     ]
+    }
+   ],
+   "uncited": [
+    9
+   ]
+  }
+ ]
+}
