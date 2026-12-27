@@ -55,6 +55,15 @@ describe("問卷摘要的覆核規則", () => {
     expect(uncitedResponses([{ title: "甜度偏高", kind: "complaint", responseIds: ["r1"] }], responseIds)).toEqual(["r2", "r3"]);
   });
 
+  it("價格的不滿意和希望有優惠的建議分成兩個重點，建議不會被標成不滿意", () => {
+    const groups = groupOpinions([
+      { responseId: "r1", quote: "一杯 150 元有點貴", topic: "價格", kind: "complaint" },
+      { responseId: "r1", quote: "希望會員有優惠", topic: "優惠與促銷", kind: "suggestion" },
+      { responseId: "r2", quote: "如果有買一送一的優惠會更常來", topic: "優惠與促銷", kind: "suggestion" },
+    ], [{ responseId: "r1", text: "一杯 150 元有點貴，希望會員有優惠。" }, { responseId: "r2", text: "如果有買一送一的優惠會更常來。" }]);
+    expect(groups.map((g) => [g.kind, g.responseIds])).toEqual([["complaint", ["r1"]], ["suggestion", ["r1", "r2"]]]);
+  });
+
   it("沒有回覆時接受空摘要", () => {
     expect(acceptSummary({ points: [] }, [])).toEqual([]);
   });
