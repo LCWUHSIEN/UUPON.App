@@ -114,6 +114,7 @@ export function RedemptionAssistant({ location, onTalking, onRedeemed, onKeyword
                 {!latest && reply.offers.length > 0 && <Muted>推薦過：{reply.offers.map((o) => o.item.title).join("、")}</Muted>}
               </Stack>
             </Card>
+            {latest && reply.combos.length > 0 && <Muted>組合的品項、份數與點數以平台計算卡片為準。</Muted>}
             {latest && reply.combos.map((combo, n) => <ComboCard key={combo.id} combo={combo} index={n} />)}
             {latest && reply.offers.length > 0 && (
               <TileGrid>
