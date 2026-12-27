@@ -34,25 +34,33 @@ test("票券在適用門市核銷一次，之後無法重複核銷，會員與�
 
   await page.goto(`/tickets/${ticketId}`);
   await expect(page.getByText("未使用", { exact: true })).toBeVisible();
+  await expect(page.getByText("核銷後可享商家加碼（展示）", { exact: true })).toBeVisible();
+  await expect(page.getByText("同次消費加購甜點現折 NT$20", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "前往門市核銷（展示）" }).click();
   await expect(page.getByLabel("票券編號")).toHaveValue(ticketId);
 
   await page.getByLabel("本門市").selectOption({ label: "麥穗烘焙所 中山店" });
   await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByRole("alert")).toContainText("不適用於本門市");
+  await expect(page.getByText("商家加碼已解鎖（展示）", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: evidence("mvp-04/1-store-not-applicable.png"), fullPage: true });
 
   await page.getByLabel("本門市").selectOption({ label: "雲豆咖啡 大安店" });
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "核銷成功" })).toBeVisible();
+  await expect(page.getByText("商家加碼已解鎖（展示）", { exact: true })).toBeVisible();
+  await expect(page.getByText("同次消費加購甜點現折 NT$20", { exact: true })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-04/2-redeemed.png"), fullPage: true });
 
   await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByRole("alert")).toContainText("已使用");
+  await expect(page.getByText("商家加碼已解鎖（展示）", { exact: true })).toHaveCount(0);
 
   await page.goto(`/tickets/${ticketId}`);
   await expect(page.getByText("已使用", { exact: true })).toBeVisible();
+  await expect(page.getByText("商家加碼已解鎖（展示）", { exact: true })).toBeVisible();
+  await expect(page.getByText("同次消費加購甜點現折 NT$20", { exact: true })).toBeVisible();
   await expect(page.getByText(/在 雲豆咖啡 大安店 核銷/)).toBeVisible();
   await page.screenshot({ path: evidence("mvp-04/3-ticket-used.png"), fullPage: true });
 
