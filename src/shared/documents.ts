@@ -8,6 +8,10 @@ export const MAX_DOCUMENT_CHARS = 30_000;
 export const documentAccept = ".txt,.md,.csv,.pdf,image/png,image/jpeg,image/webp";
 export const documentFormats = "圖片（JPG、PNG、WebP）、PDF、記事本（.txt）、CSV";
 
+/** 模擬 AI 只讀得到文字檔 */
+export const textDocumentAccept = ".txt,.md,.csv";
+export const textDocumentFormats = "記事本（.txt）、CSV";
+
 export type DocumentContent =
   | { kind: "text"; text: string }
   | { kind: "media"; mimeType: string }

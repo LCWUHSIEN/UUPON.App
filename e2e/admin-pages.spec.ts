@@ -39,7 +39,9 @@ test("活動列表：標題在左、操作在右，列出任務性質，日期�
 
 test("活動列表沒有符合的活動時說明，並可以看全部活動", async ({ page }) => {
   await page.goto("/admin");
-  await page.getByRole("button", { name: "已下架" }).click();
+  // 沒有活動的狀態不列出，網址指定時仍會說明
+  await expect(page.getByRole("button", { name: /^已下架/ })).toHaveCount(0);
+  await page.goto("/admin?status=taken-down");
   await expect(main(page).getByText("沒有符合的活動。")).toBeVisible();
   await main(page).getByRole("button", { name: "看全部活動" }).click();
   await expect(page.getByRole("link", { name: "雲豆咖啡新品" })).toBeVisible();
@@ -50,8 +52,12 @@ test("AI 產生活動草稿：需求分組，說明自動發布的限制", async
   for (const name of ["品牌與目標", "任務、期間與預算", "其他限制", "產生後怎麼處理"]) {
     await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
   }
-  await expect(main(page).getByText("獎勵 × 名額不能超過預算")).toBeVisible();
-  await expect(main(page).getByText("未通過時不會發布，停在待審核")).toBeVisible();
+  await page.getByRole("button", { name: /這次改用自動發布/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("獎勵 × 名額不能超過預算")).toBeVisible();
+  await expect(dialog.getByText("未通過時不會發布，停在待審核")).toBeVisible();
+  await dialog.getByRole("button", { name: "維持人工審核" }).click();
+  await expect(page.getByText("全部人工審核", { exact: true })).toBeVisible();
 });
 
 test("AI 失敗的說明與重試就在按鈕的位置，不用往上捲", async ({ page }) => {

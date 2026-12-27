@@ -1,11 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { setOperator } from "./admin";
 import { evidence } from "./evidence";
 import { fact } from "./facts";
-
-
-async function setOperator(page: Page, name: string) {
-  await page.getByLabel("操作者", { exact: true }).fill(name);
-}
 
 test("活動核准並發布後，會員首頁才看得到，並可前往品牌與門市頁", async ({ page }) => {
   // 點鑽人員建立草稿

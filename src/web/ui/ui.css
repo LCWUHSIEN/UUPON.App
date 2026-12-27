@@ -232,6 +232,7 @@ h1 + .ui-balance:has(.ui-mascot) { margin-top: var(--spacing-4); }
 .ui-table :is(th, td) { min-width: 6rem; }
 .ui-table th { white-space: normal; }
 .ui-table .ui-cell-wide { min-width: 9rem; }
+@media (768px <= width < 1024px) { .ui-wide-only { display: none !important; } }
 .ui-table--numbered :is(th, td):first-child { min-width: 3.5rem; }
 .ui-table--pin-last :is(th, td):last-child { position: sticky; inset-inline-end: 0; min-width: 0; background: var(--color-background-body); }
 .ui-nowrap { white-space: nowrap; }
@@ -365,8 +366,7 @@ html:has(.ui-member) { overflow-x: clip; }
 /* 點鑽管理端的配色較精簡：白底、金色操作，上緣一條商標五色 */
 .ui-admin { --color-accent: var(--uupon-color-gold); --color-on-accent: var(--color-text-primary); --color-accent-muted: var(--uupon-color-gold-muted); }
 .ui-admin::before { content: ""; display: block; height: 5px; background: linear-gradient(90deg, var(--uupon-brand-red) 20%, var(--uupon-color-gold) 0 40%, var(--uupon-brand-blue) 0 60%, var(--uupon-brand-green) 0 80%, var(--uupon-brand-pink) 0); }
-/* 第一列是選單，第二列是展示控制 */
-.ui-admin-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-4);
+.ui-admin-bar { border-bottom: var(--border-width) solid var(--color-border); display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-4);
   padding: var(--spacing-2) max(var(--spacing-4), env(safe-area-inset-left)); background: var(--color-background-surface); color: var(--color-text-primary); }
 .ui-admin-menu { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1); }
 .ui-admin-menu a { display: flex; align-items: center; min-height: var(--size-element-md); padding-inline: var(--spacing-3);
@@ -377,18 +377,25 @@ html:has(.ui-member) { overflow-x: clip; }
 .ui-admin-menu-item[aria-current="page"] { background: var(--color-accent); color: var(--color-on-accent); }
 .ui-admin-exit { text-decoration: underline; }
 :is(.ui-admin-menu a, .ui-collapse-toggle):focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 2px; }
-.ui-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-4); font-size: var(--font-size-sm);
-  padding: var(--spacing-2) max(var(--spacing-4), env(safe-area-inset-left)); background: var(--color-background-surface); border-bottom: var(--border-width) solid var(--color-border); }
-.ui-controls-items { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-3); }
+/* 展示控制：按鈕在選單同一列的最右邊，點開後控制項在下面一列 */
+.ui-controls { display: contents; }
+.ui-controls-items { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: var(--spacing-2) var(--spacing-3); font-size: var(--font-size-sm); }
+.ui-controls-items[data-open="false"] { display: none; }
 .ui-collapse-toggle { display: none; align-items: center; gap: var(--spacing-2); min-height: var(--size-element-md); padding-inline: var(--spacing-3);
   border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-element);
   background: var(--color-background-surface); color: var(--color-text-primary); font: inherit; text-align: start; cursor: pointer; }
+.ui-controls .ui-collapse-toggle { display: inline-flex; margin-inline-start: auto; border-color: transparent; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+/* 899px 以下只顯示「展示控制」，和選單排在同一列；目前的操作者與角色仍會唸給報讀器 */
+@media (768px <= width < 900px) { .ui-admin-bar { column-gap: var(--spacing-2); } .ui-admin-menu a { padding-inline: var(--spacing-2); } }
+@media (width < 900px) { .ui-toggle-summary { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .ui-collapse-toggle::after { content: "▾"; content: "▾" / ""; }
 .ui-collapse-toggle[aria-expanded="true"]::after { content: "▴"; content: "▴" / ""; }
 @media (width < 768px) {
-  .ui-admin-bar { justify-content: space-between; }
+  .ui-admin-bar { gap: var(--spacing-2); }
+  .ui-admin-bar > .ui-collapse-toggle { margin-inline-start: auto; }
+  .ui-controls .ui-collapse-toggle { margin-inline-start: 0; }
+  .ui-admin-menu, .ui-controls-items { order: 1; }
   .ui-collapse-toggle { display: inline-flex; }
-  .ui-controls-title { display: none; }
   .ui-collapsible { flex-basis: 100%; }
   .ui-collapsible[data-open="false"] { display: none; }
   .ui-admin-menu { flex-direction: column; align-items: stretch; }
@@ -436,6 +443,10 @@ html:has(.ui-member) { overflow-x: clip; }
   padding-block: var(--spacing-3); border-top: var(--border-width) solid var(--color-border); }
 
 /* 短欄位並排，767px 以下一欄 */
+/* 必填：「＊」只是記號，報讀器改唸欄位的 aria-required */
+.ui-required label::after, legend.ui-required > *::after { content: " ＊"; content: " ＊" / ""; color: var(--color-text-red); }
+.ui-filter-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--spacing-3); }
+.ui-filter-row > * { flex: 1 1 9.5rem; max-width: 20rem; }
 .ui-field-row { display: grid; gap: var(--spacing-3); }
 @media (width >= 768px) { .ui-field-row { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); } }
 
@@ -452,6 +463,17 @@ html:has(.ui-save-bar) { scroll-padding-block-end: calc(6rem + env(safe-area-ins
   .ui-side { grid-area: 1 / 2; position: sticky; top: var(--spacing-4); max-height: calc(100dvh - 2 * var(--spacing-4)); overflow-y: auto; }
 }
 
+/* 統計數字：手機兩個一排，最後一個佔滿 */
+.ui-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: var(--spacing-3); }
+.ui-stat { display: grid; align-content: start; gap: var(--spacing-1); padding: var(--spacing-3) var(--spacing-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-surface); }
+.ui-stat strong { font-size: var(--font-size-3xl); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ui-stat-bar { height: 8px; border-radius: var(--radius-full); background: var(--color-background-muted); overflow: hidden; }
+.ui-stat-bar span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); }
+@media (width < 640px) {
+  .ui-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; }
+  .ui-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
 /* 集點格：一列排滿，窄螢幕跟著縮小 */
 .ui-stamps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 2.5rem); justify-content: space-between; gap: var(--spacing-1); }
 .ui-stamps span { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border: var(--border-width) solid var(--color-border-control);
@@ -466,6 +488,20 @@ html:has(.ui-save-bar) { scroll-padding-block-end: calc(6rem + env(safe-area-ins
 .ui-file-drop[data-over] { border-color: var(--color-accent); background: var(--color-success-muted); }
 .ui-file-drop:focus-within { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 2px; }
 .ui-file-drop-label { font-weight: 600; }
+
+/* 時間軸：每天一欄，每週一條淡線；活動的長條沿用月曆的樣式 */
+.ui-timeline { overflow-x: auto; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-element); background: var(--color-background-surface); }
+.ui-timeline-row { display: grid; grid-template-columns: 6.5rem minmax(36rem, 1fr); min-width: fit-content; }
+.ui-timeline-row + .ui-timeline-row { border-top: var(--border-width) solid var(--color-border); }
+.ui-timeline-row > strong { position: sticky; inset-inline-start: 0; z-index: 3; padding: var(--spacing-2) var(--spacing-3); background: var(--color-background-surface); font-size: var(--font-size-sm); }
+.ui-timeline-track { position: relative; display: grid; grid-template-columns: repeat(var(--ui-days), minmax(0, 1fr)); gap: var(--spacing-1) 0; align-content: start; padding-block: var(--spacing-2);
+  background: repeating-linear-gradient(90deg, var(--color-border) 0 1px, transparent 1px calc(700% / var(--ui-days))); }
+.ui-timeline-track > span:not(.ui-timeline-today) { padding-inline-start: var(--spacing-1); color: var(--color-text-secondary); font-size: var(--font-size-sm); white-space: nowrap; }
+/* 用 clip 而不是 hidden：左右滑動時名稱才能固定在看得到的位置 */
+.ui-timeline-track .ui-month-bar { min-height: 2rem; margin-inline: 1px; overflow: clip; }
+.ui-timeline-track .ui-month-bar span { position: sticky; inset-inline-start: 7rem; display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.ui-timeline-today { position: absolute; z-index: 2; inset-block: 0; width: 2px; background: var(--color-text-red); opacity: 0.6; pointer-events: none; }
+@media (width < 768px) { .ui-timeline-row { grid-template-columns: 5.5rem minmax(44rem, 1fr); } .ui-timeline-track .ui-month-bar span { inset-inline-start: 6rem; } }
 
 /* 月曆：日期格蓋滿整週的高度，長條疊在上面，每個活動一列 */
 .ui-month { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-element); overflow: hidden; background: var(--color-background-surface); }

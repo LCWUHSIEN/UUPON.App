@@ -162,9 +162,9 @@ test("各寬度都沒有左右捲動", async ({ page }) => {
 test("管理端活動清單：有回覆的問卷可以直接查看摘要", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/admin");
-  await expect(page.getByRole("row", { name: /日日選物環保習慣/ })).toContainText("尚無回覆");
+  await expect(page.getByRole("row", { name: /日日選物環保習慣/ })).toContainText("0／150");
   await page.screenshot({ path: evidence("nearby/2-admin-list.png"), fullPage: true });
-  await page.getByRole("link", { name: "查看摘要（18 則）" }).click();
+  await page.getByRole("link", { name: "查看摘要" }).click();
   await expect(page.getByRole("heading", { name: "問卷摘要" })).toBeInViewport();
   await expect(page.getByTestId("survey-summary").getByTestId("summary-point-1")).toBeAttached();
 });

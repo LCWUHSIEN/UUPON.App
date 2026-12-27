@@ -130,11 +130,13 @@ test("手機寬度下，首頁類別排成一列、可以滑到最後一個；�
 test("草稿頁不顯示問卷與發點紀錄，發布後才出現", async ({ page, request }) => {
   await page.goto(`/admin/campaigns/${coffeeSurvey}`);
   await expect(page.getByRole("heading", { name: "活動紀錄" })).toBeVisible();
-  for (const name of ["問卷摘要", "參與概況"]) await expect(page.getByRole("heading", { name })).toHaveCount(0);
+  for (const name of ["問卷摘要", "任務驗證紀錄"]) await expect(page.getByRole("heading", { name })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "參與概況" })).toHaveCount(0);
   await expect(page.getByText(/最近 10 筆/)).toHaveCount(0);
   await act(request, coffeeSurvey, ["submit", "approve-and-publish"]);
   await page.reload();
-  for (const name of ["問卷摘要", "參與概況"]) await expect(page.getByRole("heading", { name })).toBeVisible();
+  for (const name of ["問卷摘要", "任務驗證紀錄"]) await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(page.getByRole("region", { name: "參與概況" })).toBeVisible();
   await expect(page.getByRole("button", { name: /最近 10 筆任務驗證與發點紀錄/ })).toBeVisible();
 });
 

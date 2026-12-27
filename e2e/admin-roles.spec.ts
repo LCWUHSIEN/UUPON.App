@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { openControls, switchRole as switchTo } from "./admin";
 import { evidence } from "./evidence";
 
 /* 展示用角色切換：編輯送審、審核者發布、工程人員排查（ADR 0017）。 */
@@ -13,7 +14,6 @@ function resetDemoDatabase() {
 test.beforeEach(resetDemoDatabase);
 test.afterAll(resetDemoDatabase);
 
-const switchTo = (page: Page, role: string) => page.getByLabel("角色", { exact: true }).selectOption({ label: role });
 const nav = (page: Page) => page.getByRole("navigation", { name: "點鑽管理端導覽" });
 
 test("編輯送審後不能發布，切換成審核者才能核准並發布", async ({ page }) => {
@@ -56,7 +56,7 @@ test("各角色只看得到自己的選單、按鈕與展示設定；重新整�
 
   await switchTo(page, "工程人員");
   await page.reload();
-  await expect(page.getByLabel("角色", { exact: true })).toHaveValue("engineer");
+  await expect((await openControls(page)).getByLabel("角色", { exact: true })).toHaveValue("engineer");
   await expect(page.getByRole("row").nth(1)).toBeVisible();
   await expect(page.getByRole("link", { name: "新增活動" })).toHaveCount(0);
   await nav(page).getByRole("link", { name: "品牌與門市" }).click();

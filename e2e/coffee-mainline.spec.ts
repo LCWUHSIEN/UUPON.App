@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { setOperator } from "./admin";
 import { evidence } from "./evidence";
 
 // #12 咖啡品牌主線：企業評估者用同一個虛構品牌（雲豆咖啡）走完會員端與點鑽管理端。
@@ -22,10 +23,6 @@ function resetDemoDatabase() {
 
 test.beforeEach(resetDemoDatabase);
 test.afterAll(resetDemoDatabase);
-
-async function setOperator(page: Page, name: string) {
-  await page.getByLabel("操作者", { exact: true }).fill(name);
-}
 
 async function publish(page: Page, id: string) {
   await page.goto(`/admin/campaigns/${id}`);

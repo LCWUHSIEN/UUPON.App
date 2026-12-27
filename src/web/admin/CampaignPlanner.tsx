@@ -1,18 +1,20 @@
 import { useState } from "react";
 import type { Violation } from "../../shared/campaign";
 import type { FieldSources } from "../../shared/campaign-plan";
-import { documentAccept, documentFormats, MAX_DOCUMENTS, MAX_DOCUMENTS_BYTES } from "../../shared/documents";
+import { documentAccept, documentFormats, MAX_DOCUMENTS, MAX_DOCUMENTS_BYTES, textDocumentAccept, textDocumentFormats } from "../../shared/documents";
 import { effectivePublishDate } from "../../shared/schedule";
 import { can } from "../../shared/roles";
 import { AiFailureDialog, isAiFailure } from "../AiFailureDialog";
 import { api, sendForm, type Campaign } from "../api";
 import { statusLabel, statusTone, taskTemplateName } from "../labels";
 import {
-  Alert, Badge, BulletList, Button, ButtonLink, Card, Checkbox, Disclosure, Fact, Facts, Field, FileDrop, Heading, Muted, RecordList, RecordRow,
+  Alert, Badge, BulletList, Button, ButtonLink, Card, Disclosure, Fact, Facts, Field, FileDrop, Heading, Muted, RecordList, RecordRow,
   Row, SaveBar, Stack, Text, TextArea, TextLink,
 } from "../ui";
 import { useLoad } from "../useLoad";
 import { useOperator } from "./operator";
+import { AutoPublishChoice } from "./AutoPublishChoice";
+import { BackToList } from "./BackToList";
 import { PlanSources } from "./PlanSources";
 import { prepareImage } from "./prepareImage";
 
@@ -70,20 +72,22 @@ export function CampaignPlanner() {
     }
   };
 
-  if (result) return <PlanResults result={result} onRestart={() => { setResult(null); setFiles([]); setNote(""); }} />;
+  if (result) return <PlanResults result={result} onRestart={() => { setResult(null); setFiles([]); setNote(""); setAutoPublish(false); }} />;
+  const simulated = options.data?.ai.simulated;
   const message = error instanceof Error ? error.message : error ? String(error) : null;
   return (
     <Stack gap={16}>
+      <BackToList />
       <Heading level={1}>從文件產生活動</Heading>
       <Row>
-        {options.data && <Badge tone="warn">{options.data.ai.simulated ? "模擬 AI：只驗證操作流程，只能讀記事本、CSV 與補充說明" : "由 AI 產生，請確認內容"}</Badge>}
+        {options.data && <Badge tone="warn">{simulated ? "模擬 AI：只驗證操作流程" : "由 AI 產生，請確認內容"}</Badge>}
         <TextLink to="/admin/campaigns/generate">改用表單填寫</TextLink>
       </Row>
       <Card>
         <Stack>
           <Heading level={2}>上傳文件</Heading>
-          <FileDrop label="選擇檔案，或拖到這裡" accept={documentAccept} disabled={pending} onPick={(picked) => void pick(picked)}
-            hint={`${documentFormats}；最多 ${MAX_DOCUMENTS} 個，合計 ${MAX_DOCUMENTS_BYTES / 1_000_000} MB。Word 與 Excel 請先另存成 PDF。`} />
+          <FileDrop label="選擇檔案，或拖到這裡" accept={simulated ? textDocumentAccept : documentAccept} disabled={pending} onPick={(picked) => void pick(picked)}
+            hint={`${simulated ? textDocumentFormats : documentFormats}；最多 ${MAX_DOCUMENTS} 個，合計 ${MAX_DOCUMENTS_BYTES / 1_000_000} MB。${simulated ? "圖片與 PDF 要接上真實 AI 才能讀。" : "Word 與 Excel 請先另存成 PDF。"}`} />
           {files.length > 0 && (
             <RecordList>
               {files.map((file, i) => (
@@ -108,16 +112,13 @@ export function CampaignPlanner() {
       <Card>
         <Stack>
           <Heading level={2}>產生後怎麼處理</Heading>
-          <Text>一份文件可以產生多個活動，由 AI 安排日期，產生後進入待審核，可以在活動月曆調整。</Text>
-          {mayPublish && (
-            <>
-              <Checkbox label="內容明確又通過審核規則的活動，由系統自動核准並發布（不經人工核准）" checked={autoPublish} onChange={setAutoPublish} />
-              <BulletList items={[
-                "日期、獎勵或預算只要有一項不是文件或補充說明寫明的，就停在待審核，由你確認。",
-                "還沒到發布日的活動會排程，會員看得到之前都可以取消排程。",
-              ]} />
-            </>
-          )}
+          <Text>一份文件可以產生多個活動，由 AI 安排日期，產生後可以在活動時間軸調整。</Text>
+          {mayPublish ? (
+            <AutoPublishChoice value={autoPublish} onChange={setAutoPublish} rules={[
+              "日期、獎勵或預算只要有一項不是文件或補充說明寫明的，就停在待審核，由你確認。",
+              "還沒到發布日的活動會排程，會員看得到之前都可以取消排程。",
+            ]} />
+          ) : <Text>AI 產生的活動會進入待審核，由審核者或管理者核准並發布，或退回修改。</Text>}
         </Stack>
       </Card>
       <AiFailureDialog error={error} />
@@ -141,7 +142,7 @@ function PlanResults({ result: { planId, items, skipped }, onRestart }: { result
         ? <Text>{published > 0 ? `${published} 個已自動核准，${items.length - published} 個等待審核。` : "都在等待審核。"}</Text>
         : <Text>沒有讀到可以建立的活動。請確認文件內容，或在補充說明寫出品牌與想做的活動。</Text>}
       <Row>
-        {items.length > 0 && <ButtonLink variant="primary" to={`/admin/campaigns/calendar?plan=${planId}`}>在月曆上查看</ButtonLink>}
+        {items.length > 0 && <ButtonLink variant="primary" to={`/admin/campaigns/calendar?plan=${planId}`}>在時間軸上查看</ButtonLink>}
         <Button onClick={onRestart}>再產生一批</Button>
       </Row>
       {items.map((item) => <PlanResultCard key={item.campaign.id} item={item} />)}

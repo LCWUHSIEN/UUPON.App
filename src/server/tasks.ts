@@ -125,6 +125,12 @@ export function campaignTaskRecords(db: Db, campaignId: string): CampaignTaskRec
   })();
 }
 
+/** 各活動通過驗證的完成人數 */
+export function passedCounts(db: Db): Map<string, number> {
+  const rows = db.prepare("SELECT campaign_id AS id, COUNT(*) AS n FROM task_verifications WHERE result = 'passed' GROUP BY campaign_id").all() as { id: string; n: number }[];
+  return new Map(rows.map(({ id, n }) => [id, n]));
+}
+
 /** 參與概況：總數由資料庫計算，不載入全部紀錄 */
 export function campaignParticipation(db: Db, campaignId: string): CampaignParticipation {
   return db.transaction(() => {

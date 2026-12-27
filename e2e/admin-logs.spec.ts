@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import Database from "better-sqlite3";
 import { expect, test } from "@playwright/test";
+import { setOperator } from "./admin";
 import { evidence } from "./evidence";
 
 /* 操作紀錄與系統問題：誰改了什麼、AI 為什麼失敗，都查得到。 */
@@ -15,7 +16,7 @@ test.afterAll(resetDemoDatabase);
 
 test("修改品牌後，操作紀錄列出操作者與修改前後的內容，可以依動作篩選", async ({ page }) => {
   await page.goto("/admin/catalog");
-  await page.getByLabel("操作者", { exact: true }).fill("阿明");
+  await setOperator(page, "阿明");
   await page.getByRole("button", { name: "編輯 好食堂" }).click();
   await page.getByLabel("品牌名稱").fill("好食堂二館");
   await page.getByRole("button", { name: "儲存", exact: true }).click();
@@ -31,6 +32,20 @@ test("修改品牌後，操作紀錄列出操作者與修改前後的內容，�
   await expect(page.getByRole("heading", { name: "沒有符合的操作紀錄。" })).toBeVisible();
   await page.getByRole("button", { name: "看全部紀錄" }).click();
   await expect(row).toBeVisible();
+
+  // 依操作者與日期篩選；日期順序相反時說明，不套用
+  const filters = page.getByRole("main");
+  await filters.getByLabel("操作者", { exact: true }).selectOption({ label: "阿明（管理者）" });
+  await expect(page.getByRole("row")).toHaveCount(2);
+  await expect(row).toBeVisible();
+  await filters.getByLabel("到", { exact: true }).fill("2000-01-01");
+  await expect(page.getByRole("heading", { name: "沒有符合的操作紀錄。" })).toBeVisible();
+  await filters.getByLabel("從", { exact: true }).fill("2000-01-02");
+  await expect(page.getByText("開始日期不能晚於結束日期")).toBeVisible();
+  await expect(row).toBeVisible();
+  await filters.getByLabel("操作者", { exact: true }).selectOption({ label: "系統" });
+  await expect(page.getByRole("cell", { name: "系統示範資料" }).first()).toBeVisible();
+  await expect(page.getByText("seed")).toHaveCount(0);
 });
 
 test("系統問題列出 AI 失敗的原因、建議處理與詳細內容", async ({ page }) => {

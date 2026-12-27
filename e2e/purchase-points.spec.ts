@@ -92,7 +92,7 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
   await page.screenshot({ path: evidence("mvp-11/4-ticket-detail.png"), fullPage: true });
 
   await page.goto(`/admin/campaigns/${purchase}`);
-  await expect(fact(page, "已完成")).toContainText("1 人");
+  await expect(page.getByTestId("participation")).toContainText(/完成人數1/);
   await expect(fact(page, "未通過")).toHaveText("2 次");
   await page.getByRole("button", { name: /最近 10 筆模擬 POS 消費驗證與發點紀錄/ }).click();
   await expect(page.getByRole("row", { name: /未通過.*交易金額未達最低消費門檻/ })).toHaveCount(1);

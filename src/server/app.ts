@@ -77,7 +77,7 @@ import { memberAiSearch, memberNearby, memberSearch } from "./search";
 import { displayDate, getDisplayTime, setDisplayTime } from "./settings";
 import { checkInToday, memberCheckIn } from "./check-ins";
 import { submitTicketTask } from "./ticket-tasks";
-import { campaignParticipation, campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
+import { campaignParticipation, passedCounts, campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
 const campaignWriteSchema = z.object({ actor: actorSchema, draft: campaignDraftSchema });
 const actionSchema = z.object({
@@ -267,10 +267,12 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   });
   app.get("/admin/campaigns", (c) => {
     const counts = surveyResponseCounts(db);
+    const passed = passedCounts(db);
     const plans = planIds(db);
     return c.json({ campaigns: listCampaigns(db).map((x) => ({
       ...withDisplayStatus(db, x),
       responseCount: getTaskTemplate(x.templateId)?.survey ? counts.get(x.id) ?? 0 : null,
+      passedCount: passed.get(x.id) ?? 0,
       planId: plans.get(x.id) ?? null,
     })) });
   });

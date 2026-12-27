@@ -184,7 +184,10 @@ export const responsePageSchema = z.object({ page: z.coerce.number().int().min(1
 export const logPageSchema = z.object({ page: z.coerce.number().int().min(1).default(1) });
 export const operationQuerySchema = logPageSchema.extend({
   group: z.enum(operationGroupIds, { error: "不支援的篩選" }).optional(),
-});
+  actor: z.string().optional(),
+  from: z.iso.date("日期的格式為 YYYY-MM-DD").optional(),
+  to: z.iso.date("日期的格式為 YYYY-MM-DD").optional(),
+}).refine(({ from, to }) => !from || !to || from <= to, "開始日期不能晚於結束日期");
 
 /** AI 輸出的搜尋條件；不符合這個格式就視為 AI 失敗 */
 export const searchIntentSchema = z.strictObject({

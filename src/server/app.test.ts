@@ -2263,6 +2263,17 @@ describe("參與概況與問卷回覆數", () => {
     expect((await participation("campaign-missing")).status).toBe(404);
   });
 
+  it("活動清單列出每個活動通過驗證的完成人數，和參與概況一致", async () => {
+    const id = await publishedSurvey();
+    expect((await call("POST", surveyPath(id), { answers: [{ questionIndex: 0, optionId: "nope" }] })).status).toBe(422);
+    expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
+    const { campaigns } = (await call("GET", "/api/admin/campaigns")).body;
+    const count = (x: string) => campaigns.find((c: { id: string }) => c.id === x).passedCount;
+    expect(count(id)).toBe(1);
+    expect(count(autumn)).toBe(18);
+    expect(count("campaign-haoshi-purchase")).toBe(0);
+  });
+
   it("活動清單標明品牌問卷的回覆數；其他任務是 null", async () => {
     const { campaigns } = (await call("GET", "/api/admin/campaigns")).body;
     const count = (id: string) => campaigns.find((c: { id: string }) => c.id === id).responseCount;
@@ -2930,6 +2941,27 @@ describe("操作紀錄", () => {
       actor: "小美", targetKind: "setting", targetName: "展示時間", detail: "修改：展示時間（「2026-12-20 10:00」→「2026-12-21 12:00」）",
     }));
     expect((await call("GET", "/api/admin/operations?group=nope")).status).toBe(422);
+  });
+
+  it("可以依日期與操作者篩選，並和動作一起使用；列出出現過的操作者", async () => {
+    await as("小美", "POST", "/api/admin/audiences", { name: "客群甲" });
+    await as("阿明", "POST", "/api/admin/audiences", { name: "客群乙" });
+    const names = (body: { items: { targetName: string }[] }) => body.items.map((o) => o.targetName);
+    const today = (await latest()).at.slice(0, 10);
+    const mine = await operations(`?actor=${encodeURIComponent("阿明")}&group=create&from=${today}&to=${today}`);
+    expect(names(mine)).toEqual(["客群乙"]);
+    expect(mine.total).toBe(1);
+    expect(mine.actors).toEqual(expect.arrayContaining(["小美", "阿明", "系統"]));
+    expect((await operations(`?to=${today}`)).total).toBe((await operations()).total);
+    expect((await operations("?to=2000-01-01")).total).toBe(0);
+    expect((await operations("?from=2999-01-01")).total).toBe(0);
+    for (const bad of ["from=昨天", "from=2026-12-21&to=2026-12-20"]) expect((await call("GET", `/api/admin/operations?${encodeURI(bad)}`)).status).toBe(422);
+  });
+
+  it("示範資料的紀錄寫明是系統示範資料，不出現內部用語", async () => {
+    const { items } = await operations();
+    expect(items[0]).toMatchObject({ actor: "系統", detail: "系統示範資料" });
+    expect(JSON.stringify(items)).not.toContain("seed");
   });
 
   it("分頁列出，不重複也不遺漏", async () => {
