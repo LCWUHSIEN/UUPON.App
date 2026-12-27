@@ -76,7 +76,8 @@ export function MemberLayout() {
         </InlineField>
         <TextLink to="/admin">前往點鑽管理端</TextLink>
       </TopBar>
-      <MemberFrame tabs={tabs.map((t) => ({ ...t, current: t.to === current }))} scene={sceneOf(pathname, current)} lively={pathname === "/"}
+      <MemberFrame tabs={tabs.map((t) => ({ ...t, current: t.to === current }))} scene={sceneOf(pathname, current)} 
+        motion={pathname === "/" ? "full" : tabs.some((t) => t.to === pathname) ? "petals" : undefined}
         notifications={{ to: "/notifications", unread: notices?.unread ?? 0, current: pathname === "/notifications" }}>
         {/* 切換會員後重新載入頁面內容 */}
         <Fragment key={memberId}><Outlet context={{ setTaskKind, notices, noticesError: loaded.error, reloadNotices: reload } satisfies MemberOutletContext} /></Fragment>

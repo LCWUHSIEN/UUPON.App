@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { evidence } from "./evidence";
 
-/* 首頁頁首的動態：吉祥物探頭揮手、雲飄過、櫻花落下（ADR 0029）。動畫停在指定的時間點再檢查，結果不受執行快慢影響。 */
+/* 頁首的動態（ADR 0029）：首頁有吉祥物探頭揮手、雲飄過、櫻花落下；其他分頁只有櫻花。動畫停在指定的時間點再檢查，結果不受執行快慢影響。 */
 
 const seek = (page: Page, ms: number) => page.evaluate((time) => {
   for (const animation of document.getAnimations()) {
@@ -72,7 +72,7 @@ test("吉祥物全程不變形：只有移動和旋轉，長寬比和原圖相�
   }
 });
 
-test("雲和櫻花只在首頁，會移動，不擋操作，也不撐寬畫面", async ({ page }) => {
+test("首頁的雲和櫻花會移動，不擋操作，也不撐寬畫面", async ({ page }) => {
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
@@ -93,6 +93,47 @@ test("雲和櫻花只在首頁，會移動，不擋操作，也不撐寬畫面",
   await expect(page.locator(".ui-petals, .ui-sky")).toHaveCount(0);
 });
 
+test("其他四個分頁也有櫻花，比首頁少，從文字後面飄過；子頁維持靜止", async ({ page }) => {
+  await page.goto("/");
+  const shown = () => page.locator(".ui-petals i").filter({ visible: true }).count();
+  await expect(page.locator(".ui-petals i").first()).toBeAttached();
+  const home = await shown();
+  for (const [name, path] of [["activities", "/tasks"], ["surveys", "/surveys"], ["mall", "/rewards"], ["me", "/me"]]) {
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(path!);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const petals = page.locator(".ui-petals i");
+      await expect(petals.first()).toBeVisible();
+      expect(await shown()).toBeLessThan(home);
+      await expect(page.locator(".ui-sky")).toHaveCount(0);
+      await seek(page, 1_000);
+      const before = (await petals.first().boundingBox())!;
+      await seek(page, 3_000);
+      const after = (await petals.first().boundingBox())!;
+      expect(after.x).toBeLessThan(before.x);
+      expect(after.y).toBeGreaterThan(before.y);
+      // 風景整層在內容後面，花瓣不會蓋住標題，也不擋點選
+      const style = await page.locator(".ui-scene").evaluate((el) => ({ z: getComputedStyle(el).zIndex, events: getComputedStyle(el).pointerEvents }));
+      expect(style).toEqual({ z: "-1", events: "none" });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      await seek(page, 5_000);
+      // 手機上隨時看得到幾片，不會少到像沒有
+      const inView = await petals.evaluateAll((all) => all.filter((el) => {
+        const { x, y, width } = el.getBoundingClientRect();
+        return width > 0 && x > 0 && x < window.innerWidth && y > 0 && y < document.querySelector(".ui-scene")!.getBoundingClientRect().bottom;
+      }).length);
+      expect(inView, `${path} ${width}`).toBeGreaterThanOrEqual(5);
+      if (width === 390) await page.screenshot({ path: evidence(`home-motion/${name}.png`), clip: { x: 0, y: 0, width, height: 420 } });
+    }
+  }
+  for (const path of ["/tasks/campaign-dailypick-survey", "/tickets", "/notifications"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator(".ui-petals, .ui-sky"), path).toHaveCount(0);
+  }
+});
+
 test("系統設定減少動態效果時全部靜止，吉祥物直接站在餘額卡後面", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -101,4 +142,7 @@ test("系統設定減少動態效果時全部靜止，吉祥物直接站在餘�
   expect((await matrix(page, ".ui-mascot-figure")).y / height).toBeCloseTo(-0.19, 2);
   for (const selector of [".ui-sky", ".ui-petals"]) await expect(page.locator(selector)).toBeHidden();
   expect(await page.evaluate(() => document.getAnimations().filter((a) => (a.effect as KeyframeEffect).target?.closest(".ui-mascot, .ui-scene")).length)).toBe(0);
+  await page.goto("/rewards");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.locator(".ui-petals")).toBeHidden();
 });

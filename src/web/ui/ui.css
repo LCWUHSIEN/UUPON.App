@@ -316,8 +316,8 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-
   .ui-scene::after { background: linear-gradient(to right, rgb(255 255 255 / 0.5) 50%, transparent 70%); }
 }
 /* 首頁的草原會動。圖往下移一點，露出天空和樹梢 */
-.ui-scene[data-lively] { --scene-right: 200px; --scene-top: 62px; --scene-height: 270px; }
-@media (width >= 640px) { .ui-scene.ui-scene[data-lively] { --scene-height: 290px; --scene-top: calc(var(--scene-width) * 0.13); } }
+.ui-scene[data-motion="full"] { --scene-right: 200px; --scene-top: 62px; --scene-height: 270px; }
+@media (width >= 640px) { .ui-scene.ui-scene[data-motion="full"] { --scene-height: 290px; --scene-top: calc(var(--scene-width) * 0.13); } }
 /* 雲：和圖對齊的一層，用遮罩挖掉樹與山，雲才會從後面飄過；左右相反的那張圖沒有樹，只擋山 */
 .ui-sky { position: absolute; top: calc(-1 * var(--scene-top)); right: calc(-1 * var(--scene-right)); left: 0; height: calc(var(--scene-width) / 2); overflow: hidden;
   mask: url("./scenery/sky-mask.webp") right top / var(--scene-width) auto no-repeat, linear-gradient(#000 40%, transparent 47%) left / max(0px, 100% - var(--scene-width)) 100% no-repeat; }
@@ -329,7 +329,10 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-
 .ui-petals { position: absolute; z-index: 1; inset: 0; }
 .ui-petals i { position: absolute; top: -16px; left: var(--x); animation: ui-petal-fall var(--fall) linear var(--fallen) infinite; }
 .ui-petals i::before { content: ""; display: block; width: var(--size); height: var(--size); background: url("./scenery/petals.webp") calc(var(--shape) * 100% / 3) 0 / 400% 100%; animation: ui-petal-sway calc(var(--fall) / 4) ease-in-out var(--fallen) infinite alternate; }
-@keyframes ui-petal-fall { to { transform: translate(-190px, calc(var(--scene-height) + 24px)); } }
+/* 其他分頁的頁首較矮：花瓣少幾片，往左飄的距離也短一點 */
+.ui-scene[data-motion="petals"] .ui-petals { --drift: -140px; }
+.ui-scene[data-motion="petals"] .ui-petals i:nth-child(n + 16) { display: none; }
+@keyframes ui-petal-fall { to { transform: translate(var(--drift, -190px), calc(var(--scene-height) + 24px)); } }
 @keyframes ui-petal-sway {
   from { transform: translateX(-12px) rotate(-50deg) rotateY(0deg); }
   to { transform: translateX(14px) rotate(110deg) rotateY(55deg); }

@@ -68,7 +68,7 @@ npm run dev
 
 每一頁右上方的**鈴鐺**顯示未讀則數，打開是通知（`/notifications`），點通知前往對應的活動或票券，點過的那一則才算已讀（[ADR 0031](adr/0031-notification-read-when-opened.md)）。
 導覽列在手機固定於畫面底部，640px 以上移到內容上方；手機的展示列收成一行，點開才切換示範會員。新的畫面見 [member-guidance](evidence/member-guidance/)。
-會員端用商標綠與白色卡片，和原生 App 的金橘配色區分（[ADR 0022](adr/0022-member-green-palette-distinct-from-native-app.md)）；頁首是**山谷風景**，每個分頁一個場景（[ADR 0029](adr/0029-scenery-per-tab.md)）；首頁的吉祥物會探頭揮手，雲與櫻花會飄（[home-motion](evidence/home-motion/)）；較早的驗收截圖是舊配色，新的在 [member-palette](evidence/member-palette/)。
+會員端用商標綠與白色卡片，和原生 App 的金橘配色區分（[ADR 0022](adr/0022-member-green-palette-distinct-from-native-app.md)）；頁首是**山谷風景**，每個分頁一個場景（[ADR 0029](adr/0029-scenery-per-tab.md)）；首頁的吉祥物會探頭揮手，雲與櫻花會飄，其他分頁也有櫻花（[home-motion](evidence/home-motion/)）；較早的驗收截圖是舊配色，新的在 [member-palette](evidence/member-palette/)。
 
 任務頁網址不分種類，都是 `/tasks/:id`，返回連結依種類回到活動或 U 問卷。折抵搜尋的入口是商城的「附近可兌換」；獨立頁面 `/search` 沒有入口連結，保留給搜尋比較與驗收（[ADR 0015](adr/0015-nearby-offers-in-mall-and-bounded-records.md)）。
 

@@ -58,7 +58,7 @@ import logoUrl from "./brand/uupon-logo.png";
 import mascotBodyUrl from "./brand/mascot-body.webp";
 import mascotHandUrl from "./brand/mascot-hand.webp";
 import pointsIconUrl from "./brand/points-icon.png";
-import { Scenery, type SceneName } from "./Scenery";
+import { Scenery, type SceneMotion, type SceneName } from "./Scenery";
 
 /* 介面元件。頁面只使用這裡的元件；只有這個資料夾可以引用 @astryxdesign/*（ADR 0009）。 */
 
@@ -1025,12 +1025,12 @@ export function Timeline({ label, days, ticks, today, rows, onPick }: {
  * 會員端外框。639px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
  * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
  */
-export function MemberFrame({ children, tabs, scene, lively, notifications }: {
+export function MemberFrame({ children, tabs, scene, motion, notifications }: {
   children: ReactNode;
   /** 頁首風景的場景 */
   scene: SceneName;
-  /** 頁首風景會動（雲、櫻花），只有首頁用 */
-  lively?: boolean;
+  /** 頁首風景怎麼動；子頁不傳，維持靜止 */
+  motion?: SceneMotion;
   tabs: { to: string; text: string; icon: keyof typeof tabIcons; current: boolean }[];
   /** 右上方的通知入口，和頁面的第一列（標題或返回連結）並排；unread 是未讀則數 */
   notifications: { to: string; unread: number; current: boolean };
@@ -1049,7 +1049,7 @@ export function MemberFrame({ children, tabs, scene, lively, notifications }: {
         ))}
       </nav>
       <main className="ui-member">
-        <Scenery scene={scene} lively={lively} />
+        <Scenery scene={scene} motion={motion} />
         {/* 在通知頁再按一次就關閉：回到打開通知之前的頁面；直接開啟通知網址時沒有上一頁，回首頁 */}
         <Link className="ui-bell" to={current ? "/" : to} state={current ? undefined : { bell: true }} aria-current={current ? "page" : undefined}
           onClick={(e) => { if (current && opened) { e.preventDefault(); navigate(-1); } }}
