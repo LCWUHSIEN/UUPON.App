@@ -129,11 +129,11 @@ const toNumber = (text: string) => (text === "兩" ? 2 : chineseDigits.includes(
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const linesKey = (lines: ComboLine[]) => lines.map((l) => `${l.itemId}×${l.quantity}`).sort().join("+");
 
-/** 會員用「杯」「碗」「個」問時，回答裡的「6 份」改成「6 杯」；會員用了不只一種量詞就不改 */
+/** 會員用「杯」「碗」「個」問時，回答裡的「6 份」「6 張」改成「6 杯」；會員用了不只一種量詞就不改 */
 export function useMeasureWord(message: string, question: string): string {
   const words = new Set([...question.matchAll(/(?:\d+|[一二兩三四五六七八九十幾])\s*(杯|碗|個(?!人)|張|套|瓶|包|本|組|份)/g)].map((m) => m[1]));
   const [word] = words;
-  return words.size === 1 && word !== "份" ? message.replace(new RegExp(`${amount}(\\s*)份`, "g"), `$1$2${word}`) : message;
+  return words.size === 1 && word !== "份" ? message.replace(new RegExp(`${amount}(\\s*)[份張]`, "g"), `$1$2${word}`) : message;
 }
 
 /** 提問有沒有說到這個品項：全名或最後兩個字，例如「便當」 */

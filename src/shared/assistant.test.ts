@@ -84,6 +84,10 @@ describe("沿用會員說的量詞", () => {
   ])("%s", (question, message, expected) => {
     expect(useMeasureWord(message, question)).toBe(expected);
   });
+  it("票券的「張」也改成會員的量詞；會員說的就是「張」時不改", () => {
+    expect(useMeasureWord("最多僅能兌換 6 張，共 180 點。", "幫我直接換 20 杯")).toBe("最多僅能兌換 6 杯，共 180 點。");
+    expect(useMeasureWord("最多能換 6 張。", "我想換 20 張奶茶券")).toBe("最多能換 6 張。");
+  });
 });
 
 describe("回答的文字要和平台資料一致", () => {
