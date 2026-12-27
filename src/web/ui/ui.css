@@ -44,14 +44,15 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 @media (hover: hover) { .ui-balance-records:hover { text-decoration: underline; } }
 /* 首頁的吉祥物從餘額卡後面探出頭，在商標與鈴鐺之間；窄螢幕跟著縮小。上方多留一段，站高揮手時才不會超出頁首。
    進入首頁時播一次：躲著 → 探頭 → 站高揮手 → 放下手，之後留在原地輕輕呼吸（只上下移動，不縮放）。
-   揮手和人一樣：上臂撐開不動，前臂朝上，繞著手肘（66, 321）左右擺 */
+   揮手時整隻手臂繞著肩膀（110, 311）擺，手臂是圓滑的弧線，沒有手肘折角；揮完手掌搭在餘額卡邊 */
 h1 + .ui-balance:has(.ui-mascot) { margin-top: var(--spacing-4); }
 .ui-mascot { position: absolute; bottom: calc(100% - 12px); inset-inline-end: 60px; width: min(116px, 100vw - 240px); aspect-ratio: 124 / 84; pointer-events: none; clip-path: inset(-40px -40px 0); }
-.ui-mascot-figure { position: absolute; inset: 0 0 auto; aspect-ratio: 411 / 530; transform: translateY(-19%); transform-origin: 45% 58%; animation: ui-mascot-peek 4.2s ease-in-out both, ui-mascot-breathe 1.9s ease-in-out 4.2s infinite alternate; }
-.ui-mascot :is(img, svg, .ui-mascot-forearm) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.ui-mascot-line, .ui-mascot-fill { fill: none; stroke: #680406; stroke-width: 43; stroke-linecap: round; }
-.ui-mascot-fill { stroke: #faa63e; stroke-width: 26.2; }
-.ui-mascot-forearm { transform: rotate(16deg); transform-origin: 16.06% 60.57%; animation: ui-mascot-wave 4.2s ease-in-out both; }
+.ui-mascot-figure { position: absolute; inset: 0 0 auto; width: 100%; aspect-ratio: 411 / 530; overflow: visible; transform: translateY(-19%); transform-origin: 45% 58%; animation: ui-mascot-peek 4.2s ease-in-out both, ui-mascot-breathe 1.9s ease-in-out 4.2s infinite alternate; }
+.ui-mascot-line, .ui-mascot-fill { fill: none; stroke-linecap: round; }
+.ui-mascot-line { stroke: #680406; stroke-width: 44; }
+.ui-mascot-cuff { stroke-linecap: butt; }
+.ui-mascot-fill { stroke: #faa63e; stroke-width: 27.6; }
+.ui-mascot-arm { transform: rotate(-42deg); transform-origin: 110px 311px; animation: ui-mascot-wave 4.2s ease-in-out both; }
 @keyframes ui-mascot-peek {
   0%, 2% { transform: translateY(52%) rotate(0deg); animation-timing-function: cubic-bezier(0.2, 1.4, 0.4, 1); }
   10% { transform: translateY(21%) rotate(-5deg); }
@@ -63,9 +64,10 @@ h1 + .ui-balance:has(.ui-mascot) { margin-top: var(--spacing-4); }
 }
 @keyframes ui-mascot-breathe { from { transform: translateY(-19%) rotate(0deg); } to { transform: translateY(-17.6%) rotate(-0.6deg); } }
 @keyframes ui-mascot-wave {
-  0%, 26%, 40.5%, 55%, 69%, 83.5% { transform: rotate(94deg); }
-  33%, 47.5%, 62%, 76% { transform: rotate(130deg); }
-  97%, 100% { transform: rotate(16deg); }
+  0%, 20% { transform: rotate(-42deg); }
+  40.5%, 55%, 69% { transform: rotate(-22deg); }
+  33%, 47.5%, 62%, 76% { transform: rotate(14deg); }
+  92%, 100% { transform: rotate(-42deg); }
 }
 /* 會員端沒有內容時的吉祥物 */
 .ui-member .ui-empty::before { content: ""; display: block; height: 7rem; margin-block-end: var(--spacing-2); background: url("./brand/mascot.webp") center / contain no-repeat; }
@@ -308,7 +310,7 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-
   to { transform: translateX(14px) rotate(110deg) rotateY(55deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ui-mascot-figure, .ui-mascot-forearm { animation: none; }
+  .ui-mascot-figure, .ui-mascot-arm { animation: none; }
   .ui-sky, .ui-petals { display: none; }
 }
 html:has(.ui-member) { overflow-x: clip; }

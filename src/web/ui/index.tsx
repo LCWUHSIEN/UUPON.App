@@ -222,22 +222,21 @@ export function Card({ children, featured, subdued, testId, ...link }: {
 }
 
 /**
- * 從餘額卡後面探頭、揮手的吉祥物（ADR 0029）。身體與前臂是從原圖切開的兩張圖，尺寸和原圖相同；上臂用線段接起來。
- * 先畫所有輪廓、再疊橘色填滿，肩膀和手肘在任何角度都不會有接縫。只能移動和旋轉，不可以縮放或傾斜。
+ * 從餘額卡後面探頭、揮手的吉祥物（ADR 0029）。身體與手掌是從原圖切開的兩張圖，座標和原圖相同；手臂是一段圓弧，長度、粗細和原圖相同，沒有折角。
+ * 先畫輪廓、再疊橘色填滿，手臂和身體在任何角度都不會有接縫。只能移動和旋轉，不可以縮放或傾斜。
  */
 function Mascot() {
   return (
     <span className="ui-mascot" aria-hidden="true">
-      <span className="ui-mascot-figure">
-        <svg viewBox="0 0 411 530"><path d="M109 311 66 321" className="ui-mascot-line" /></svg>
-        <img src={mascotBodyUrl} alt="" />
-        <span className="ui-mascot-forearm">
-          <svg viewBox="0 0 411 530"><path d="m66 321-1 2" className="ui-mascot-line" /></svg>
-          <img src={mascotHandUrl} alt="" />
-        </span>
-        <svg viewBox="0 0 411 530"><path d="M109 311 66 321" className="ui-mascot-fill" /></svg>
-        <span className="ui-mascot-forearm"><svg viewBox="0 0 411 530"><path d="m66 321-8 11" className="ui-mascot-fill" /></svg></span>
-      </span>
+      <svg className="ui-mascot-figure" viewBox="0 0 411 530">
+        <g className="ui-mascot-arm"><path d="M110 311A51.9 51.9 0 0 1 49.6 292.1" className="ui-mascot-line" /></g>
+        <image href={mascotBodyUrl} width="411" height="530" />
+        <g className="ui-mascot-arm">
+          <path d="M76.5 311.8A51.9 51.9 0 0 1 49.6 292.1l-1.7-2.5" className="ui-mascot-line ui-mascot-cuff" />
+          <image href={mascotHandUrl} width="411" height="530" transform="translate(49.6 292.1) rotate(110.5) translate(-62.4 -357.9)" />
+          <path d="M110 311A51.9 51.9 0 0 1 49.6 292.1l-3.4-4.9" className="ui-mascot-fill" />
+        </g>
+      </svg>
     </span>
   );
 }

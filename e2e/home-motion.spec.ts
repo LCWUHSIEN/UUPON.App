@@ -41,15 +41,14 @@ test("吉祥物先躲在餘額卡後面，探頭、站高揮手，之後留在�
   expect(Math.max(...breath) - y["揮完"]!).toBeLessThan(0.02);
   expect(Math.max(...breath) - Math.min(...breath)).toBeGreaterThan(0.008);
   expect(Math.min(...breath)).toBeGreaterThan(y["揮完"]! - 0.005);
-  const { a, b } = await matrix(page, ".ui-mascot-forearm >> nth=0");
-  expect(Math.atan2(b, a)).toBeLessThan(0.5);
-  // 前臂繞著手肘來回擺，至少三次；手掌全程高過手肘
+  const { a, b } = await matrix(page, ".ui-mascot-arm >> nth=0");
+  expect(Math.atan2(b, a)).toBeLessThan(-0.6);
+  // 手臂繞著肩膀來回擺，至少三次
   for (let ms = 1_200; ms <= 3_400; ms += 50) {
     await seek(page, ms);
-    const { a, b } = await matrix(page, ".ui-mascot-forearm >> nth=0");
+    const { a, b } = await matrix(page, ".ui-mascot-arm >> nth=0");
     angle.push(Math.round((Math.atan2(b, a) * 180) / Math.PI));
   }
-  expect(Math.min(...angle)).toBeGreaterThanOrEqual(90);
   const turns = angle.filter((v, i) => i > 0 && i < angle.length - 1 && v > angle[i - 1]! && v >= angle[i + 1]!);
   expect(turns.length, `手的角度 ${angle.join(" ")}`).toBeGreaterThanOrEqual(3);
 });
@@ -57,14 +56,15 @@ test("吉祥物先躲在餘額卡後面，探頭、站高揮手，之後留在�
 test("吉祥物全程不變形：只有移動和旋轉，長寬比和原圖相同", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("points-balance")).toBeVisible();
-  for (const image of await page.locator(".ui-mascot img").all()) {
-    await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(411);
-    const { width, height } = await image.evaluate((el: HTMLImageElement) => ({ width: el.offsetWidth, height: el.offsetHeight }));
-    expect(Math.abs(width / height - 411 / 530)).toBeLessThan(0.01);
-  }
+  // 身體與手掌都用原圖的大小；手臂只用圓弧，沒有折角（直線與直線相接）
+  const parts = await page.locator(".ui-mascot image").evaluateAll((all) => all.map((el) => [el.getAttribute("width"), el.getAttribute("height"), new DOMMatrix(getComputedStyle(el).transform).is2D]));
+  expect(parts).toEqual([["411", "530", true], ["411", "530", true]]);
+  const { width, height } = await page.locator(".ui-mascot-figure").evaluate((el) => ({ width: parseFloat(getComputedStyle(el).width), height: parseFloat(getComputedStyle(el).height) }));
+  expect(Math.abs(width / height - 411 / 530)).toBeLessThan(0.01);
+  for (const arc of await page.locator(".ui-mascot path").all()) expect(await arc.getAttribute("d")).toMatch(/^M[\d. ]+A/);
   for (let ms = 0; ms <= 9_000; ms += 150) {
     await seek(page, ms);
-    for (const part of [".ui-mascot-figure", ".ui-mascot-forearm >> nth=0", ".ui-mascot-forearm >> nth=1"]) {
+    for (const part of [".ui-mascot-figure", ".ui-mascot-arm >> nth=0", ".ui-mascot-arm >> nth=1"]) {
       const { a, b, c, d } = await matrix(page, part);
       // 沒有縮放、壓扁、傾斜或左右相反時，a = d、b = -c，而且長度是 1
       for (const off of [a - d, b + c, a * a + b * b - 1]) expect(Math.abs(off), `${part} ${ms}ms`).toBeLessThan(0.001);
