@@ -222,14 +222,21 @@ export function Card({ children, featured, subdued, testId, ...link }: {
 }
 
 /**
- * 從餘額卡後面探頭、揮手的吉祥物（ADR 0029）。身體和手是從原圖切開的兩張圖，尺寸相同，疊起來就是原圖；
- * 只能移動和旋轉，不可以縮放或傾斜，手只能繞著肩膀轉。
+ * 從餘額卡後面探頭、揮手的吉祥物（ADR 0029）。身體與前臂是從原圖切開的兩張圖，尺寸和原圖相同；上臂用線段接起來。
+ * 先畫所有輪廓、再疊橘色填滿，肩膀和手肘在任何角度都不會有接縫。只能移動和旋轉，不可以縮放或傾斜。
  */
 function Mascot() {
   return (
     <span className="ui-mascot" aria-hidden="true">
       <span className="ui-mascot-figure">
-        <img src={mascotBodyUrl} alt="" /><img src={mascotHandUrl} alt="" className="ui-mascot-hand" />
+        <svg viewBox="0 0 411 530"><path d="M109 311 66 321" className="ui-mascot-line" /></svg>
+        <img src={mascotBodyUrl} alt="" />
+        <span className="ui-mascot-forearm">
+          <svg viewBox="0 0 411 530"><path d="m66 321-1 2" className="ui-mascot-line" /></svg>
+          <img src={mascotHandUrl} alt="" />
+        </span>
+        <svg viewBox="0 0 411 530"><path d="M109 311 66 321" className="ui-mascot-fill" /></svg>
+        <span className="ui-mascot-forearm"><svg viewBox="0 0 411 530"><path d="m66 321-8 11" className="ui-mascot-fill" /></svg></span>
       </span>
     </span>
   );
