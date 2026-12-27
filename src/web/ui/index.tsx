@@ -657,6 +657,18 @@ export function Chips<T extends string>({ items, value, onChange, label }: {
 const bannerStatuses = { danger: "error", warn: "warning", ok: "success", info: "info" } as const;
 
 /** 提示訊息。Banner 不會自己通知報讀器，所以這裡加 role：danger 立即唸出，其他等空檔再唸。 */
+/** QR code：modules 是每一格是不是深色。底色固定白色並留 4 格空白，深色模式也掃得到 */
+export function QrCode({ modules, label }: { modules: boolean[][]; label: string }) {
+  const size = modules.length + 8;
+  const path = modules.flatMap((row, y) => row.flatMap((dark, x) => (dark ? [`M${x + 4} ${y + 4}h1v1h-1z`] : []))).join("");
+  return (
+    <svg className="ui-qr" role="img" aria-label={label} viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges">
+      <rect width={size} height={size} fill="#fff" />
+      <path d={path} fill="#000" />
+    </svg>
+  );
+}
+
 export function Alert({ tone, children, items }: { tone: keyof typeof bannerStatuses; children: ReactNode; items?: string[] }) {
   return (
     <Banner role={tone === "danger" ? "alert" : "status"} status={bannerStatuses[tone]} title={children}

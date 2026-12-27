@@ -77,6 +77,59 @@ export function acceptSummary(output: { points: SummaryPoint[] }, responseIds: s
   return points.sort((a, b) => b.responseIds.length - a.responseIds.length);
 }
 
+/** 意見的議題；同一個重點只會有同一個議題的意見，引用數才不會被誤讀 */
+export const opinionTopics = [
+  "調味（甜度、鹹度、辣度）", "風味與品質", "價格與優惠", "等候與出餐速度", "服務態度", "環保與包裝",
+  "品項與配料選擇", "延長或再次供應", "新品與活動通知", "門市環境", "其他",
+] as const;
+
+/** AI 從一則回覆拆出的一個意見；quote 是原文片段 */
+export interface Opinion {
+  responseId: string;
+  quote: string;
+  topic: (typeof opinionTopics)[number];
+  kind: OpinionKind;
+}
+
+export interface OpinionGroup {
+  kind: OpinionKind;
+  quotes: string[];
+  responseIds: string[];
+}
+
+/** 比對原文時忽略標點與空白：AI 抄寫時常改動句尾標點 */
+const plain = (text: string) => text.replace(/[\p{P}\p{S}\s]/gu, "");
+export const TITLE_MAX = 60;
+
+/**
+ * 依議題把意見分組，稱讚與需要處理的意見分開。
+ * 片段不在該則原文裡的意見不採用；同組只要有一個不滿意，就列為不滿意，讓點鑽人員優先處理。
+ */
+export function groupOpinions(opinions: Opinion[], answers: { responseId: string; text: string }[]): OpinionGroup[] {
+  const texts = new Map<string, string>();
+  for (const { responseId, text } of answers) texts.set(responseId, `${texts.get(responseId) ?? ""}\n${plain(text)}`);
+  const groups = new Map<string, OpinionGroup>();
+  for (const { responseId, quote, topic, kind } of opinions) {
+    if (!plain(quote) || !texts.get(responseId)?.includes(plain(quote))) continue;
+    const key = `${topic}:${kind === "praise"}`;
+    const group = groups.get(key) ?? { kind, quotes: [], responseIds: [] };
+    if (kind === "complaint") group.kind = kind;
+    if (!group.quotes.includes(quote)) group.quotes.push(quote);
+    if (!group.responseIds.includes(responseId)) group.responseIds.push(responseId);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+/** 重點的標題：只有一句就直接用原文；AI 的標題太長、沒寫或出現原文沒有的數字時，改用原文片段 */
+export function groupTitle({ quotes }: OpinionGroup, suggested?: string): string {
+  const joined = quotes.map((q) => q.trim().replace(/[。．.！!]+$/u, "")).join("；");
+  const numbers = suggested?.match(/\d+/g) ?? [];
+  const usable = quotes.length > 1 && suggested?.trim() && suggested.trim().length <= TITLE_MAX && numbers.every((n) => joined.includes(n));
+  const title = usable ? suggested!.trim().replace(/。$/u, "") : joined;
+  return title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX - 1)}…` : title;
+}
+
 /** 沒有被任何重點引用的回覆，依原本順序 */
 export function uncitedResponses(points: SummaryPoint[], responseIds: string[]): string[] {
   const cited = new Set(points.flatMap((p) => p.responseIds));

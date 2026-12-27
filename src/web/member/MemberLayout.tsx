@@ -23,7 +23,6 @@ const sections: [prefix: string, tab: string][] = [
   ["/tickets", "/me"],
   ["/gifts", "/me"],
   ["/points", "/me"],
-  ["/store-redeem", "/me"],
   ["/me", "/me"],
   ["/rewards", "/rewards"],
   ["/surveys", "/surveys"],

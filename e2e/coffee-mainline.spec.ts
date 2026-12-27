@@ -122,13 +122,12 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await page.getByRole("link", { name: "我的票券" }).click();
   await page.getByRole("link", { name: voucher }).click();
   await expect(page.getByText("未使用", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "前往門市核銷（展示）" }).click();
-  await page.getByLabel("本門市").selectOption({ label: "雲豆咖啡 信義店" });
+  await page.getByRole("button", { name: "核銷", exact: true }).click();
+  await expect(page.getByRole("img", { name: /的 QR code$/ })).toBeVisible();
   await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "核銷成功" })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-12/09-store-redeemed.png"), fullPage: true });
-  await page.getByRole("button", { name: "確認核銷" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "已使用" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "確認核銷" })).toHaveCount(0);
 
   // 8. 指定消費：模擬 POS 交易未達門檻不發點，合格交易發 30 點
   await memberTab(page, "活動").click();
@@ -163,6 +162,6 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await page.screenshot({ path: evidence("mvp-12/12-admin-purchase-records.png"), fullPage: true });
 
   await page.goto("/admin/redemptions");
-  await expect(page.getByRole("row", { name: /燕麥拿鐵兌換券.*已使用.*雲豆咖啡 信義店/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /燕麥拿鐵兌換券.*已使用.*雲豆咖啡 大安店/ })).toBeVisible();
   await page.screenshot({ path: evidence("mvp-12/13-admin-redemptions.png"), fullPage: true });
 });

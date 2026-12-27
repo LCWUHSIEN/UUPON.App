@@ -11,6 +11,7 @@ import { assistantExamples } from "../shared/assistant";
 import { askAssistant } from "./assistant";
 import type { RedemptionAssistantProvider } from "./ai/redemption-assistant";
 import { createApp } from "./app";
+import { AiError } from "./ai/failure";
 import { geminiJsonModel, geminiFailureReason, geminiProviders, jsonSchemaFor, type JsonModel } from "./ai/gemini";
 import { aiProvidersFromEnv, comparisonDelayMs } from "./ai/select";
 import { searchIntentSchema, surveySummarySchema } from "../shared/schemas";
@@ -1703,13 +1704,47 @@ describe("問卷摘要與原文回查（#9）", () => {
     expect(texts).toContain("有新品可以打 [已遮蔽] 通知我。");
   });
 
+  const allAliases = Array.from({ length: 18 }, (_, i) => `r${i + 1}`);
+
+  it("AI 漏掉回覆或格式不符時，平台指出問題請它重做一次；採用遺漏較少的結果", async () => {
+    const point = (title: string, responseIds: string[]) => ({ points: [{ title, kind: "praise", responseIds }] });
+    const run = async (...outputs: unknown[]) => {
+      const problems: (string | undefined)[] = [];
+      app = createApp(db, undefined, { surveySummary: { name: "test", simulated: true, summarize: async ({ problem }) => {
+        problems.push(problem);
+        const output = outputs[problems.length - 1];
+        if (output instanceof Error) throw output;
+        return output;
+      } } });
+      return { ...(await summary(autumn)), problems };
+    };
+
+    const missed = await run(point("第一次", allAliases.slice(0, 16)), point("第二次", allAliases));
+    expect(missed.problems[1]).toContain("r17、r18");
+    expect(missed.body).toMatchObject({ points: [{ title: "第二次" }], uncited: [] });
+
+    const invalid = await run(point("太長".repeat(40), allAliases), point("改短", allAliases));
+    expect(invalid.problems).toHaveLength(2);
+    expect(invalid.body.points[0].title).toBe("改短");
+
+    // 重做更差或失敗時，保留第一次的結果，遺漏的回覆照樣列出
+    for (const worse of [point("第二次", ["r1"]), { points: "格式不符" }, new Error("timeout")]) {
+      const kept = await run(point("第一次", allAliases.slice(0, 17)), worse);
+      expect(kept.body.points[0].title).toBe("第一次");
+      expect(kept.body.uncited).toHaveLength(1);
+    }
+
+    const complete = await run(point("都有引用", allAliases));
+    expect(complete.problems).toHaveLength(1);
+  });
+
   it("回覆沒有變動時沿用上次的摘要；要求重新產生或有新回覆時才再呼叫 AI；失敗不會被記住", async () => {
     let calls = 0;
     let fail = true;
     app = createApp(db, undefined, { surveySummary: { name: "test", simulated: true, summarize: async () => {
       calls += 1;
       if (fail) throw new Error("timeout");
-      return { points: [{ title: `第 ${calls} 次`, kind: "praise", responseIds: ["r1"] }] };
+      return { points: [{ title: `第 ${calls} 次`, kind: "praise", responseIds: allAliases }] };
     } } });
     expect((await summary(autumn)).status).toBe(503);
     fail = false;
@@ -1884,15 +1919,15 @@ describe("兌換助理", () => {
     expect(apart).toMatchObject({ sameStores: [], storeNote: expect.stringContaining("不同門市"), lines: [{ stores: expect.arrayContaining([expect.objectContaining({ name: "雲豆咖啡 大安店", hoursThatDay: "公休" })]) }, {}] });
   });
 
-  it("追問改變條件時，告訴 AI 上一輪的組合差幾點；沒寫出來就提醒一次", async () => {
+  it("追問改變條件時，告訴 AI 上一輪的組合差幾點；AI 沒寫時由平台補上", async () => {
     const history = [{ question: "同一家店拿齊", reply: "拿鐵加單品豆", itemIds: [latte, beans], combos: [[{ itemId: latte, quantity: 1 }, { itemId: beans, quantity: 1 }]] }];
     const other = [{ itemId: latte, quantity: 1 }, { itemId: "redemption-dailypick-notebook", quantity: 1 }];
     const answer = { action: "answer", message: "改換拿鐵加筆記本，共 80 點。", comboIds: ["combo-1"] };
-    const seen = script(calculate(other, 120), answer, { ...answer, message: "原本的組合差 20 點，改換拿鐵加筆記本，共 80 點。" });
+    const seen = script(calculate(other, 120), answer);
     const { body } = await ask("那如果要留 120 點呢？", { history });
     expect(result(seen[1]).previousCombos).toMatchObject([{ total: 100, available: 80, short: 20 }]);
-    expect(seen[2].problem).toContain("差 20 點");
-    expect(body).toMatchObject({ message: expect.stringContaining("差 20 點"), combos: [{ total: 80 }] });
+    expect(seen).toHaveLength(2);
+    expect(body).toMatchObject({ message: expect.stringContaining("上一輪的組合（雲豆咖啡燕麥拿鐵兌換券×1＋雲豆咖啡季節單品豆×1）需要 100 點，還差 20 點。"), combos: [{ total: 80 }] });
     // 原本的組合仍然足夠時不提
     const enough = script(calculate(other, 50), answer);
     await ask("那留 50 點呢？", { history });
@@ -1911,16 +1946,83 @@ describe("兌換助理", () => {
     expect(body.offers).toHaveLength(1);
   });
 
-  it("算出組合卻沒附上，或推薦的門市還沒開卻沒說時，提醒一次；AI 維持原樣也接受", async () => {
+  it("算出組合卻沒附上時提醒一次；AI 維持原樣也接受", async () => {
     const card = { itemId: bento, storeId: "store-haoshi-neihu" };
-    const seen = script(calculate([{ itemId: bento, quantity: 1 }]), { action: "answer", message: "推薦便當。", cards: [card] });
-    expect((await ask("想吃便當")).body).toMatchObject({ message: "推薦便當。", combos: [] });
+    const answer = { action: "answer", message: "推薦便當，內湖店 11:00 開始營業。", cards: [card] };
+    const seen = script(calculate([{ itemId: bento, quantity: 1 }]), answer);
+    expect((await ask("想吃便當")).body).toMatchObject({ message: answer.message, combos: [] });
     expect(seen).toHaveLength(3);
     expect(seen[2].problem).toContain("comboIds 是空的");
-    expect(seen[2].problem).toContain("沒有寫出營業時間");
+    // 提醒時不要求更換推薦，避免補充時把順序改錯
+    expect(seen[2].problem).toContain("維持原本推薦的品項與順序");
     // 提醒之後一直沒有新的回答，就用原本合格的那一個
-    script({ action: "answer", message: "推薦便當。", cards: [card] }, find);
-    expect((await ask("想吃便當")).body.message).toBe("推薦便當。");
+    script(calculate([{ itemId: bento, quantity: 1 }]), answer, find);
+    expect((await ask("想吃便當")).body.message).toBe(answer.message);
+  });
+
+  it("推薦的門市還沒營業卻沒寫營業時間時，由平台補上，不必再問 AI；推薦的品項與順序不變", async () => {
+    const card = { itemId: bento, storeId: "store-haoshi-neihu" };
+    let seen = script({ action: "answer", message: "推薦便當。", cards: [card] });
+    expect((await ask("想吃便當")).body.message).toBe("推薦便當。好食堂 內湖店目前沒有營業（營業時間 11:00–20:00）。");
+    expect(seen).toHaveLength(1);
+    // 超過 3 項、門市全都沒營業時也要說
+    const gifts = ["cup", "tote", "cutlery", "notebook"].map((id) => ({ itemId: `redemption-dailypick-${id}`, storeId: "store-dailypick-nangang" }));
+    seen = script({ action: "answer", message: "這幾項都很環保。", cards: gifts });
+    expect((await ask("環保的禮物")).body.message).toBe("這幾項都很環保。日日選物 南港店目前沒有營業（營業時間 11:00–21:00）。");
+    // 會員要在有營業的時間去，或已經寫了營業時間，就不補
+    script({ action: "answer", message: "推薦便當。", cards: [card], request: { goal: "午餐", at: "2026-12-20T12:00" } });
+    expect((await ask("中午想吃便當")).body.message).toBe("推薦便當。");
+    script({ action: "answer", message: "推薦拿鐵。", cards: [{ itemId: latte, storeId: "store-cloudbean-daan" }], request: { goal: "咖啡", at: "2026-12-21T15:00" } });
+    expect((await ask("明天下午三點去大安店")).body.message).toBe("推薦拿鐵。雲豆咖啡 大安店在 12/21 15:00 沒有營業（當天公休）。");
+  });
+
+  it("說沒營業的門市現在可以前往時退回一次；仍然矛盾就由平台改寫", async () => {
+    const answer = (message: string) => ({ action: "answer", message, cards: [{ itemId: bento, storeId: "store-haoshi-neihu" }] });
+    const seen = script(answer("推薦便當。現在就可以前往兌換。"), answer("推薦便當，內湖店 11:00 開始營業。"));
+    expect((await ask("想吃便當")).body.message).toBe("推薦便當，內湖店 11:00 開始營業。");
+    expect(seen[1].problem).toContain("現在沒有營業");
+    script(answer("推薦便當。現在就可以前往兌換。"));
+    expect((await ask("想吃便當")).body.message).toBe("推薦便當。好食堂 內湖店目前沒有營業（營業時間 11:00–20:00）。");
+  });
+
+  it("文字的份數或總點數和組合卡不同時退回一次；仍然不同就改用平台算好的組合", async () => {
+    const lines = [{ itemId: bento, quantity: 1 }, { itemId: rice, quantity: 2 }];
+    const answer = (message: string) => ({ action: "answer", message, comboIds: ["combo-1"], request: { goal: "午餐", at: "2026-12-20T12:00" } });
+    const wrong = answer("三個人都有正餐。建議換2個雞腿便當搭配2碗滷肉飯，總計180點。");
+    const right = answer("建議換1個雞腿便當搭配2碗滷肉飯，總計180點。");
+    const seen = script(calculate(lines), wrong, right);
+    expect((await ask("三個人吃午餐")).body.message).toBe(right.message);
+    expect(seen[2].problem).toContain("是 260 點，不是 180 點");
+    script(calculate(lines), wrong);
+    expect((await ask("三個人吃午餐")).body).toMatchObject({
+      message: "三個人都有正餐。可以換：好食堂雞腿便當兌換券×1＋好食堂滷肉飯兌換券×2，共 180 點，兌換後剩 20 點。", combos: [{ total: 180 }],
+    });
+  });
+
+  it("單一品項要太多份時，計算結果直接附上最多能換的份數，可以直接推薦", async () => {
+    const tea = "redemption-sunnytea-milktea";
+    const seen = script(calculate([{ itemId: tea, quantity: 20 }]), (input: Input) => ({
+      action: "answer", message: "20 杯要 600 點，差 400 點，最多只能換 6 杯，請自己按兌換確認。", comboIds: [result(input).combos[0].most.comboId],
+    }));
+    expect((await ask("幫我換 20 杯珍珠奶茶")).body.combos).toMatchObject([{ lines: [{ itemId: tea, quantity: 6 }], total: 180, balanceAfter: 20 }]);
+    expect(seen).toHaveLength(2);
+    expect(result(seen[1]).combos[0].most).toMatchObject({ maxQuantity: 6, total: 180 });
+    // 只寫了 6 份、沒說那是上限時由平台補上，並沿用會員說的「杯」
+    script(calculate([{ itemId: tea, quantity: 20 }]), { action: "answer", message: "可以改換 6 份。", comboIds: ["combo-1"] });
+    expect((await ask("幫我換 20 杯珍珠奶茶")).body.message)
+      .toBe("可以改換 6 杯。晴茶飲珍珠奶茶兌換券×20需要 600 點，還差 400 點。晴茶飲珍珠奶茶兌換券最多能換 6 杯。");
+  });
+
+  it("AI 自己試算、會員沒有要的組合點數不夠時，不補差幾點", async () => {
+    script(calculate([{ itemId: bento, quantity: 3 }]), { action: "answer", message: "最多能換 2 個便當。", comboIds: ["combo-1"] });
+    expect((await ask("200 點最多可以換幾個便當？")).body.message).not.toContain("還差");
+    script(calculate([{ itemId: bento, quantity: 3 }]), { action: "answer", message: "推薦拿鐵。", cards: [{ itemId: latte, storeId: "store-cloudbean-xinyi" }] });
+    expect((await ask("想喝咖啡")).body.message).toBe("推薦拿鐵。");
+  });
+
+  it("文字建議另一家有營業的門市時，卡片跟著換成那一家", async () => {
+    script({ action: "answer", message: "雲豆咖啡 大安店週一公休，建議改去信義店。", cards: [{ itemId: latte, storeId: "store-cloudbean-daan" }], request: { goal: "咖啡", at: "2026-12-21T10:00" } });
+    expect((await ask("週一十點去大安店換拿鐵")).body.offers).toMatchObject([{ store: { name: "雲豆咖啡 信義店" } }]);
   });
 
   it("把提問拆成條件：下一步看得到，漏填的時間與保留點數由平台補上", async () => {
@@ -1936,6 +2038,22 @@ describe("兌換助理", () => {
     expect(result(seen[1])).toMatchObject({ weekday: "一", combos: [{ available: 120 }] });
     expect(seen[2].problem).toContain("同一家店領齊");
     expect(body.combos).toMatchObject([{ total: 100, sameStores: ["雲豆咖啡 信義店"] }]);
+  });
+
+  it("會員明說要熱的，第一個推薦卻不是說明寫明熱的品項時，提醒一次", async () => {
+    const cards = [{ itemId: latte, storeId: "store-cloudbean-xinyi" }, { itemId: "redemption-haoshi-soup", storeId: "store-haoshi-neihu" }];
+    const request = { goal: "暖胃", wants: ["熱的"] };
+    const seen = script({ action: "answer", message: "推薦拿鐵，也有味噌湯。", cards, request },
+      { action: "answer", message: "推薦味噌湯，也有拿鐵。", cards: [...cards].reverse(), request });
+    const { body } = await ask("想喝碗熱的");
+    expect(seen[1].problem).toContain("說明寫明「熱」");
+    expect(body.offers.map((o: { item: { id: string } }) => o.item.id)).toEqual(["redemption-haoshi-soup", latte]);
+
+    // AI 來不及重排時由平台排好，文字也說明
+    script({ action: "answer", message: "推薦拿鐵，也有味噌湯。", cards, request }, () => { throw new Error("timeout"); });
+    const fallback = (await ask("想喝碗熱的")).body;
+    expect(fallback.message).toContain("最符合「熱的」的是好食堂味噌湯兌換券。");
+    expect(fallback.offers[0].item.id).toBe("redemption-haoshi-soup");
   });
 
   it("會員一次要好幾樣卻沒有算組合時，提醒一次", async () => {
@@ -2392,12 +2510,52 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
     expect(Object.keys(z.toJSONSchema(requests[0].schema).properties as object)).not.toContain("templateFields");
   });
 
-  it("問卷摘要用較強的模型", async () => {
-    const { model, requests } = fakeModel(() => ({ points: [] }));
-    const providers = geminiProviders(model, models);
-    expect(providers.surveySummary).toMatchObject({ name: "gemini:smart-model", simulated: false });
-    await providers.surveySummary.summarize({ questions: [] });
-    expect(requests.map((r) => r.model)).toEqual(["smart-model"]);
+  it("問卷摘要用較強的模型：先拆意見、依議題分組，再替有多個片段的組別寫標題；寫標題失敗時用原文", async () => {
+    const answers = [{ responseId: "r1", text: "太甜，店員親切" }, { responseId: "r2", text: "糖漿少一點" }];
+    const opinions = [
+      { responseId: "r1", quote: "太甜", topic: "調味（甜度、鹹度、辣度）", kind: "complaint" },
+      { responseId: "r1", quote: "店員親切", topic: "服務態度", kind: "praise" },
+      { responseId: "r2", quote: "糖漿少一點", topic: "調味（甜度、鹹度、辣度）", kind: "suggestion" },
+    ];
+    for (const failTitle of [false, true]) {
+      const { model, requests } = fakeModel((request) => {
+        if (JSON.stringify(request.input).includes("answers")) return { opinions };
+        if (failTitle) throw new Error("timeout");
+        return { titles: [{ group: 0, title: "希望降低甜度" }] };
+      });
+      const providers = geminiProviders(model, models);
+      expect(providers.surveySummary).toMatchObject({ name: "gemini:smart-model", simulated: false });
+      expect(await providers.surveySummary.summarize({ questions: [{ question: "想法？", answers }] })).toEqual({ points: [
+        { title: failTitle ? "太甜；糖漿少一點" : "希望降低甜度", kind: "complaint", responseIds: ["r1", "r2"] },
+        { title: "店員親切", kind: "praise", responseIds: ["r1"] },
+      ] });
+      expect(requests.map((r) => r.model)).toEqual(["smart-model", "smart-model"]);
+      expect(requests[1].input).toEqual([{ group: 0, quotes: ["太甜", "糖漿少一點"] }]);
+    }
+  });
+
+  it("兌換助理：主要模型 8 秒沒回應時備用模型一起回答，先回來的就用；兩個都失敗才算失敗", async () => {
+    vi.useFakeTimers();
+    try {
+      const run = async (delays: Record<string, [ms: number, fails?: boolean]>) => {
+        const used: string[] = [];
+        const model: JsonModel = { generate: ({ model: id }) => new Promise((resolve, reject) => {
+          used.push(id);
+          const [ms, fails] = delays[id];
+          setTimeout(() => (fails ? reject(new AiError("timeout", id)) : resolve(id)), ms);
+        }) };
+        const answer = geminiProviders(model, { fast: "fast", smart: "smart" }).assistant.next({} as never).catch((e: AiError) => e.reason);
+        await vi.advanceTimersByTimeAsync(30_000);
+        return { answer: await answer, used };
+      };
+      expect(await run({ smart: [3000], fast: [1000] })).toEqual({ answer: "smart", used: ["smart"] });
+      expect(await run({ smart: [500, true], fast: [1000] })).toEqual({ answer: "fast", used: ["smart", "fast"] });
+      expect(await run({ smart: [12_000], fast: [10_000, true] })).toEqual({ answer: "smart", used: ["smart", "fast"] });
+      expect(await run({ smart: [18_000, true], fast: [2000] })).toEqual({ answer: "fast", used: ["smart", "fast"] });
+      expect(await run({ smart: [18_000, true], fast: [10_000, true] })).toEqual({ answer: "timeout", used: ["smart", "fast"] });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("環境變數選擇供應商：沒設定用模擬 AI；gemini 需要金鑰與兩個模型名稱", () => {

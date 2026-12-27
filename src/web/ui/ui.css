@@ -403,3 +403,11 @@ html:has(.ui-save-bar) { scroll-padding-block-end: calc(6rem + env(safe-area-ins
 .ui-month-bar[data-after] { margin-inline-end: 0; border-inline-end: 0; border-start-end-radius: 0; border-end-end-radius: 0; }
 .ui-month-bar:hover { text-decoration: underline; }
 .ui-month-bar:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: -2px; }
+
+/* 票券核銷的 QR code */
+.ui-qr {
+  display: block;
+  width: min(100%, 220px);
+  margin-inline: auto;
+  border-radius: 12px;
+}

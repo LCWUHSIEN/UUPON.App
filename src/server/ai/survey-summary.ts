@@ -10,6 +10,8 @@ export interface SurveySummaryProvider {
   /** 回傳未經驗證的輸出，應為 { points: [{ title, kind, responseIds }] } */
   summarize(input: {
     questions: { question: string; answers: { responseId: string; text: string }[] }[];
+    /** 平台檢查上次的輸出後發現的問題，請 AI 重做時才有 */
+    problem?: string;
   }): Promise<unknown>;
 }
 

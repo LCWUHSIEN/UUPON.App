@@ -112,13 +112,9 @@ test("只用鍵盤：填問卷累點、兌換票券、到門市核銷", async ({
   await expect(page.getByRole("status").filter({ hasText: "兌換成功" })).toBeVisible();
   await tabTo("查看票券");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("link", { name: "前往門市核銷（展示）" })).toBeVisible();
-  await tabTo("前往門市核銷（展示）");
+  await expect(page.getByRole("button", { name: "核銷", exact: true })).toBeVisible();
+  await tabTo("核銷");
   await page.keyboard.press("Enter");
-  await expect(page.getByLabel("本門市").getByRole("option", { name: "晴茶飲 士林店" })).toBeAttached();
-  await tabTo("本門市");
-  for (let i = 0; i < 10 && (await page.getByLabel("本門市").inputValue()) !== "store-sunnytea-shilin"; i++) await page.keyboard.press("ArrowDown");
-  await expect(page.getByLabel("本門市")).toHaveValue("store-sunnytea-shilin");
   await tabTo("確認核銷");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "核銷成功" })).toBeVisible();
@@ -131,7 +127,7 @@ for (const width of [320, 390, 430]) {
     const ticket = await redeem(request, "redemption-cloudbean-latte", 40);
     await page.setViewportSize({ width, height: 844 });
     for (const path of ["/", "/tasks", "/surveys", "/rewards", "/me", "/tickets", `/tickets/${ticket}`, "/points", "/tasks/completed",
-      "/tasks/campaign-haoshi-purchase", "/tasks/campaign-haoshi-survey", "/rewards/redemption-cloudbean-latte", "/brands", "/stores/store-cloudbean-xinyi", "/store-redeem"]) {
+      "/tasks/campaign-haoshi-purchase", "/tasks/campaign-haoshi-survey", "/rewards/redemption-cloudbean-latte", "/brands", "/stores/store-cloudbean-xinyi", `/tickets/${ticket}?redeem=1`]) {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
       await noOverflow(page);

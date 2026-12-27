@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { BirthdayPage } from "./member/BirthdayPage";
 import { BrandDirectory } from "./member/BrandDirectory";
 import { BrandPage } from "./member/BrandPage";
@@ -11,7 +11,6 @@ import { PointsPage } from "./member/PointsPage";
 import { RedemptionCatalog } from "./member/RedemptionCatalog";
 import { RedemptionConfirm } from "./member/RedemptionConfirm";
 import { StorePage } from "./member/StorePage";
-import { StoreRedeem } from "./member/StoreRedeem";
 import { CompletedTasks } from "./member/CompletedTasks";
 import { RedemptionStoresPage, TaskStoresPage } from "./member/StoreListPage";
 import { TaskList } from "./member/TaskList";
@@ -47,7 +46,7 @@ export function App() {
         <Route path="gifts/:token" element={<GiftPage />} />
         <Route path="brands" element={<BrandDirectory />} />
         <Route path="brands/:id" element={<BrandPage />} />
-        <Route path="store-redeem" element={<StoreRedeem />} />
+        <Route path="store-redeem" element={<Navigate to="/tickets" replace />} />
         <Route path="stores/:id" element={<StorePage />} />
       </Route>
     </Routes>

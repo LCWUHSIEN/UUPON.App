@@ -55,7 +55,7 @@ test("首頁可以找到品牌目錄與點數紀錄，票券頁也看得到點�
   await expect(page.getByRole("heading", { name: "點數", exact: true })).toBeVisible();
 });
 
-test("未使用的票券在我的票券清單就能前往門市核銷", async ({ page, request }) => {
+test("未使用的票券在我的票券清單按核銷，直接展開 QR code", async ({ page, request }) => {
   await act(request, coffeeSurvey, ["submit", "approve-and-publish"]);
   await page.goto(`/tasks/${coffeeSurvey}`);
   await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
@@ -67,8 +67,9 @@ test("未使用的票券在我的票券清單就能前往門市核銷", async ({
   await expect(page.getByText("兌換成功")).toBeVisible();
 
   await page.goto("/tickets");
-  await page.getByRole("link", { name: "前往門市核銷（展示）" }).click();
-  await expect(page.getByRole("heading", { name: "門市核銷（展示）" })).toBeVisible();
+  await page.getByRole("link", { name: "核銷", exact: true }).click();
+  await expect(page.getByRole("img", { name: /的 QR code$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "確認核銷" })).toBeVisible();
 });
 
 test("首頁沒有精選活動時說明原因並指向點鑽管理端；篩選類別時改用中性說明", async ({ page, request }) => {

@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import type { NearbyOffer } from "../../shared/nearby";
-import { redemptionKindLabels, type RedemptionItem } from "../../shared/redemption";
+import { demoMerchantBonus, redemptionKindLabels, type RedemptionItem } from "../../shared/redemption";
 import { Alert, BrandMark, Button, ButtonLink, ItemCard, Modal, Points, Row, ShelfItem, Text, TextLink, Tile } from "../ui";
+import { MerchantBonus } from "./MerchantBonus";
 import { brandLogo, itemImage, itemName } from "./redemptionImage";
 import { useRedemption } from "./useRedemption";
 
@@ -40,6 +41,7 @@ export function RedemptionCard({ item, balance, quote, nearby }: {
     redemption.reset();
     setOpen(true);
   };
+  const merchantBonus = demoMerchantBonus(item.id);
   const short = `還差 ${shortfall} 點`;
   return (
     <Tile testId={`redemption-${item.id}`}>
@@ -66,6 +68,7 @@ export function RedemptionCard({ item, balance, quote, nearby }: {
               : shortfall > 0
                 ? <Row><strong>{short}</strong><TextLink to="/surveys">去做任務賺點數</TextLink></Row>
                 : <Text strong>確定用 {item.pointCost} 點兌換？</Text>}
+            {merchantBonus && <MerchantBonus offer={merchantBonus} />}
             <Row align="end">
               <Button disabled={working} onClick={() => setOpen(false)}>取消</Button>
               <Button variant="primary" disabled={blocked} onClick={redemption.confirm}>
