@@ -84,3 +84,80 @@ test("AI 失敗時保留輸入，可重試或手動建立活動", async ({ page 
   await page.getByRole("button", { name: "重試" }).click();
   await expect(page.getByLabel("活動名稱", { exact: true })).toHaveValue(/推廣冬季新品/);
 });
+
+/** #56：同一筆 AI 產生的活動從管理端走到會員核銷，再回查管理端。 */
+test("AI 品牌問卷完整主線：產生、人工核准、累點、兌券、核銷與紀錄", async ({ page }) => {
+  await fillBrief(page);
+  await expect(page.getByLabel(/通過審核規則後由系統自動核准並發布/)).not.toBeChecked();
+  await page.getByRole("button", { name: "產生草稿" }).click();
+  const nameField = page.getByLabel("活動名稱", { exact: true });
+  await expect(nameField).toHaveValue(/推廣冬季新品/);
+  const name = await nameField.inputValue();
+  const detailUrl = page.url();
+  const id = new URL(detailUrl).pathname.split("/").at(-1);
+  expect(id).toBeTruthy();
+  expect(id).not.toBe("generate");
+
+  await expect(page.getByText("待審核", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("row", { name: /AI 送審/ })).toBeVisible();
+  await page.goto("/surveys");
+  await expect(page.getByText(name, { exact: true })).toHaveCount(0);
+  await page.goto(detailUrl);
+  await page.getByRole("button", { name: "核准並發布" }).click();
+  await expect(page.getByText(/^已發布/).first()).toBeVisible();
+  await page.goto("/surveys");
+  const card = page.getByTestId(new RegExp(`^(campaign|recommendation)-${id}$`));
+  await expect(card).toContainText(name);
+  await card.getByRole("link", { name: `品牌問卷：${name}` }).click();
+
+  const balance = (points: number) => expect(page.getByText(`點數餘額 ${points} 點`).first()).toBeVisible();
+  const memberTab = (label: string) => page.getByRole("navigation", { name: "會員端導覽" }).getByRole("link", { name: label, exact: true });
+  await expectBalanceForNewMember();
+  await page.getByLabel("你對雲豆咖啡的「推廣冬季新品」有興趣嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByLabel("你對雲豆咖啡有什麼想法或建議？").fill("新品太甜，希望可以選半糖。");
+  await page.getByRole("button", { name: "提交問卷" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();
+  await balance(50);
+
+  const voucher = "雲豆咖啡燕麥拿鐵兌換券";
+  await memberTab("商城").click();
+  await page.getByRole("link", { name: voucher }).click();
+  await page.getByRole("button", { name: "確認兌換" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "兌換成功" })).toBeVisible();
+  await balance(10);
+  await memberTab("個人").click();
+  await page.getByRole("link", { name: "我的票券" }).click();
+  await page.getByRole("link", { name: voucher }).click();
+  await page.getByRole("link", { name: "雲豆咖啡 信義店" }).click();
+  await expect(page.getByRole("heading", { name: "雲豆咖啡 信義店" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Google 地圖導航" })).toBeVisible();
+
+  await memberTab("個人").click();
+  await page.getByRole("link", { name: "我的票券" }).click();
+  await page.getByRole("link", { name: voucher }).click();
+  await page.getByRole("link", { name: "前往門市核銷（展示）" }).click();
+  await page.getByLabel("本門市").selectOption({ label: "雲豆咖啡 信義店" });
+  await page.getByRole("button", { name: "確認核銷" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "核銷成功" })).toBeVisible();
+  await page.getByRole("button", { name: "確認核銷" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "已使用" })).toBeVisible();
+
+  // 回到同一個 AI 產生的問卷，而不是預先準備的活動。
+  await page.goto(detailUrl);
+  const summary = page.getByTestId("survey-summary");
+  await expect(summary).toContainText("只驗證操作流程");
+  const sweetness = summary.locator("[data-testid^=summary-point-]", { hasText: "甜度偏高" });
+  await sweetness.getByRole("button", { name: /查看原文/ }).click();
+  await expect(sweetness).toContainText("新品太甜，希望可以選半糖。");
+  await page.getByRole("button", { name: /最近 10 筆任務驗證與發點紀錄/ }).click();
+  await expect(page.getByTestId("recent-records").getByRole("row", { name: /demo-member.*通過.*\+50 點/ })).toBeVisible();
+  await page.goto("/admin/redemptions");
+  await expect(page.getByRole("row", { name: /燕麥拿鐵兌換券.*已使用.*雲豆咖啡 信義店/ })).toBeVisible();
+
+  async function expectBalanceForNewMember() {
+    // 初始餘額以個人頁確認，再回到同一筆問卷。
+    await memberTab("個人").click();
+    await balance(0);
+    await page.goto(`/tasks/${id}`);
+  }
+});
