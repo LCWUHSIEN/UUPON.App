@@ -42,8 +42,30 @@ html { color: var(--color-text-primary); background: var(--color-background-body
 .ui-balance-records svg { flex: none; width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ui-balance-records:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 2px; }
 @media (hover: hover) { .ui-balance-records:hover { text-decoration: underline; } }
-/* 首頁的吉祥物從餘額卡後面探出頭，在商標與鈴鐺之間；窄螢幕跟著縮小 */
-.ui-balance-mascot { position: absolute; bottom: calc(100% - 12px); inset-inline-end: 60px; width: min(124px, 100vw - 240px); aspect-ratio: 124 / 84; object-fit: cover; object-position: top; pointer-events: none; }
+/* 首頁的吉祥物從餘額卡後面探出頭，在商標與鈴鐺之間；窄螢幕跟著縮小。上方多留一段，站高揮手時才不會超出頁首。
+   每 16 秒一輪：躲著 → 探頭 → 站高揮手 → 回到原位。手的轉軸是原圖的左肩（107, 306） */
+h1 + .ui-balance:has(.ui-mascot) { margin-top: var(--spacing-4); }
+.ui-mascot { position: absolute; bottom: calc(100% - 12px); inset-inline-end: 60px; width: min(118px, 100vw - 240px); aspect-ratio: 124 / 84; pointer-events: none; clip-path: inset(-40px -40px 0); }
+.ui-mascot-figure { position: absolute; inset: 0 0 auto; aspect-ratio: 411 / 530; transform-origin: 45% 58%; animation: ui-mascot-peek 16s ease-in-out infinite; }
+.ui-mascot img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ui-mascot-hand { transform-origin: 26% 57.7%; animation: ui-mascot-wave 16s ease-in-out infinite; }
+@keyframes ui-mascot-peek {
+  0%, 3%, 100% { transform: translateY(52%) rotate(0deg); }
+  8% { transform: translateY(21%) rotate(-5deg); }
+  12% { transform: translateY(21%) rotate(-5deg); }
+  15% { transform: translateY(21%) rotate(4deg); }
+  21% { transform: translateY(-16%) rotate(3deg); }
+  32% { transform: translateY(-15%) rotate(1deg); }
+  43% { transform: translateY(-16%) rotate(3deg); }
+  50%, 66% { transform: translateY(0) rotate(0deg); }
+  74%, 82% { transform: translateY(0) rotate(-3deg); }
+  90%, 94% { transform: translateY(0) rotate(0deg); }
+}
+@keyframes ui-mascot-wave {
+  0%, 21% { transform: rotate(52deg); }
+  24.5%, 31.5%, 38.5% { transform: rotate(80deg); }
+  28%, 35%, 42%, 100% { transform: rotate(52deg); }
+}
 /* 會員端沒有內容時的吉祥物 */
 .ui-member .ui-empty::before { content: ""; display: block; height: 7rem; margin-block-end: var(--spacing-2); background: url("./brand/mascot.webp") center / contain no-repeat; }
 
@@ -264,6 +286,29 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-
   .ui-scene[data-scene="market"] { --scene-top: calc(var(--scene-width) * 0.3375 - 114px); }
   .ui-scene[data-scene="treehouse"] { --scene-top: calc(var(--scene-width) * 0.4 - 114px); --scene-height: 200px; }
   .ui-scene::after { background: linear-gradient(to right, rgb(255 255 255 / 0.5) 50%, transparent 70%); }
+}
+/* 首頁的草原會動。圖往下移一點，露出天空和樹梢 */
+.ui-scene[data-lively] { --scene-right: 200px; --scene-top: 62px; --scene-height: 270px; }
+@media (width >= 640px) { .ui-scene.ui-scene[data-lively] { --scene-height: 290px; --scene-top: calc(var(--scene-width) * 0.13); } }
+/* 雲：和圖對齊的一層，用遮罩挖掉樹與山，雲才會從後面飄過；左右相反的那張圖沒有樹，只擋山 */
+.ui-sky { position: absolute; top: calc(-1 * var(--scene-top)); right: calc(-1 * var(--scene-right)); left: 0; height: calc(var(--scene-width) / 2); overflow: hidden;
+  mask: url("./scenery/sky-mask.webp") right top / var(--scene-width) auto no-repeat, linear-gradient(#000 40%, transparent 47%) left / max(0px, 100% - var(--scene-width)) 100% no-repeat; }
+.ui-sky i { position: absolute; left: 100%; top: 15%; width: calc(var(--scene-width) * 0.2); aspect-ratio: 360 / 148; background: url("./scenery/cloud-a.webp") center / contain no-repeat; animation: ui-cloud 64s linear -30s infinite; }
+.ui-sky i:nth-child(2) { top: 25%; width: calc(var(--scene-width) * 0.15); aspect-ratio: 300 / 115; background-image: url("./scenery/cloud-b.webp"); animation-duration: 82s; animation-delay: -58s; }
+.ui-sky i:nth-child(3) { top: 19%; width: calc(var(--scene-width) * 0.13); animation-duration: 74s; animation-delay: -8s; }
+@keyframes ui-cloud { to { transform: translateX(calc(-100vw - 560px)); } }
+/* 櫻花：外層往左下飄落，內層左右搖擺並翻轉。四種花瓣排成一列，顏料取自圖中的櫻花樹 */
+.ui-petals { position: absolute; z-index: 1; inset: 0; }
+.ui-petals i { position: absolute; top: -16px; left: var(--x); animation: ui-petal-fall var(--fall) linear var(--fallen) infinite; }
+.ui-petals i::before { content: ""; display: block; width: var(--size); height: var(--size); background: url("./scenery/petals.webp") calc(var(--shape) * 100% / 3) 0 / 400% 100%; animation: ui-petal-sway calc(var(--fall) / 4) ease-in-out var(--fallen) infinite alternate; }
+@keyframes ui-petal-fall { to { transform: translate(-190px, calc(var(--scene-height) + 24px)); } }
+@keyframes ui-petal-sway {
+  from { transform: translateX(-12px) rotate(-50deg) rotateY(0deg); }
+  to { transform: translateX(14px) rotate(110deg) rotateY(55deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-mascot-figure, .ui-mascot-hand { animation: none; }
+  .ui-sky, .ui-petals { display: none; }
 }
 html:has(.ui-member) { overflow-x: clip; }
 /* 有些頁面把返回連結、標題與說明包成一組，這時只縮短返回連結與標題 */

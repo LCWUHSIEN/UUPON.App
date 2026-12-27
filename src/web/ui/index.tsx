@@ -54,7 +54,8 @@ import "./theme/uupon.css";
 import "./ui.css";
 import { uuponTheme } from "./theme/uupon";
 import logoUrl from "./brand/uupon-logo.png";
-import mascotUrl from "./brand/mascot.webp";
+import mascotBodyUrl from "./brand/mascot-body.webp";
+import mascotHandUrl from "./brand/mascot-hand.webp";
 import pointsIconUrl from "./brand/points-icon.png";
 import { Scenery, type SceneName } from "./Scenery";
 
@@ -220,11 +221,25 @@ export function Card({ children, featured, subdued, testId, ...link }: {
   return link.to === undefined ? <AstryxCard {...props} /> : <ClickableCard href={link.to} label={link.label} {...props} />;
 }
 
+/**
+ * 從餘額卡後面探頭、揮手的吉祥物（ADR 0029）。身體和手是從原圖切開的兩張圖，尺寸相同，疊起來就是原圖；
+ * 只能移動和旋轉，不可以縮放或傾斜，手只能繞著肩膀轉。
+ */
+function Mascot() {
+  return (
+    <span className="ui-mascot" aria-hidden="true">
+      <span className="ui-mascot-figure">
+        <img src={mascotBodyUrl} alt="" /><img src={mascotHandUrl} alt="" className="ui-mascot-hand" />
+      </span>
+    </span>
+  );
+}
+
 /** 點數餘額卡：左邊是餘額，右邊是點數紀錄入口（在點數紀錄頁時省略）。還沒載入時先顯示「…」，版面不跳動。 */
 export function BalanceCard({ balance, recordsTo, mascot }: { balance: number | undefined; recordsTo?: string; mascot?: boolean }) {
   return (
     <div className="ui-balance">
-      {mascot && <img src={mascotUrl} alt="" className="ui-balance-mascot" />}
+      {mascot && <Mascot />}
       <div className="ui-balance-card" data-testid="points-balance">
         <p className="ui-balance-main">
           點數餘額{" "}
@@ -872,10 +887,12 @@ export function MonthCalendar({ label, weekdays, weeks, onPick, list }: {
  * 會員端外框。1024px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
  * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
  */
-export function MemberFrame({ children, tabs, scene, notifications }: {
+export function MemberFrame({ children, tabs, scene, lively, notifications }: {
   children: ReactNode;
   /** 頁首風景的場景 */
   scene: SceneName;
+  /** 頁首風景會動（雲、櫻花），只有首頁用 */
+  lively?: boolean;
   tabs: { to: string; text: string; icon: keyof typeof tabIcons; current: boolean }[];
   /** 右上方的通知入口，和頁面的第一列（標題或返回連結）並排；unread 是未讀則數 */
   notifications: { to: string; unread: number; current: boolean };
@@ -894,7 +911,7 @@ export function MemberFrame({ children, tabs, scene, notifications }: {
         ))}
       </nav>
       <main className="ui-member">
-        <Scenery scene={scene} />
+        <Scenery scene={scene} lively={lively} />
         {/* 在通知頁再按一次就關閉：回到打開通知之前的頁面；直接開啟通知網址時沒有上一頁，回首頁 */}
         <Link className="ui-bell" to={current ? "/" : to} state={current ? undefined : { bell: true }} aria-current={current ? "page" : undefined}
           onClick={(e) => { if (current && opened) { e.preventDefault(); navigate(-1); } }}
