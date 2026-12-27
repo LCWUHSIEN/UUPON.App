@@ -113,7 +113,7 @@ test("AI 品牌問卷完整主線：產生、人工核准、累點、兌券、�
   const balance = (points: number) => expect(page.getByText(`點數餘額 ${points} 點`).first()).toBeVisible();
   const memberTab = (label: string) => page.getByRole("navigation", { name: "會員端導覽" }).getByRole("link", { name: label, exact: true });
   await expectBalanceForNewMember();
-  await page.getByLabel("你對雲豆咖啡的「推廣冬季新品」有興趣嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByRole("group", { name: "你對雲豆咖啡的「推廣冬季新品」有興趣嗎？" }).getByLabel("我會想試試看").check();
   await page.getByLabel("你對雲豆咖啡有什麼想法或建議？").fill("新品太甜，希望可以選半糖。");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();

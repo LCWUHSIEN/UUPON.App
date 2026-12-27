@@ -323,7 +323,7 @@ function seedMoreMerchants(db: Db, now: string) {
   offer.run("redemption-dailypick-cup", "product-dailypick-cup", "product", "日日選物環保隨行杯", 80);
   offerStore.run("redemption-dailypick-cup", "store-dailypick-nangang");
   campaign.run("campaign-dailypick-survey", "日日選物環保習慣", "brand-dailypick", "survey",
-    JSON.stringify({ questions: ["你平常會自備購物袋或隨行杯嗎？"], openQuestions: ["有什麼會讓你更願意自備購物袋或隨行杯？"] }), "分享你的環保習慣",
+    JSON.stringify({ questions: [{ text: "你平常會自備購物袋或隨行杯嗎？", options: ["每次都會", "偶爾", "很少", "從不"] }], openQuestions: ["有什麼會讓你更願意自備購物袋或隨行杯？"] }), "分享你的環保習慣",
     50, 150, 7500, "home-featured", now, now);
   linkStore.run("campaign-dailypick-survey", "store-dailypick-nangang");
   log.run("campaign-dailypick-survey", now);

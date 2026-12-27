@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { evidence } from "./evidence";
+import { fact } from "./facts";
 
 
 async function setOperator(page: Page, name: string) {
@@ -15,7 +16,10 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await page.getByLabel("品牌", { exact: true }).selectOption({ label: "雲豆咖啡" });
   await page.getByLabel("雲豆咖啡 信義店", { exact: true }).check();
   await page.getByLabel("任務模板", { exact: true }).selectOption({ label: "品牌問卷" });
-  await page.getByLabel("選擇題（一行一題；選擇題與開放式題目合計最多 10 題）", { exact: true }).fill("你想試喝冬季新品嗎？\n你想試喝新配方咖啡嗎？");
+  await page.getByLabel("選擇題 1", { exact: true }).fill("你想試喝冬季新品嗎？");
+  await page.getByRole("button", { name: "新增選擇題" }).click();
+  await page.getByLabel("選擇題 2", { exact: true }).fill("你多常喝咖啡？");
+  await page.getByLabel(/^選擇題 2 的選項/).fill("每天\n偶爾\n很少");
   await page.getByLabel("活動文案", { exact: true }).fill("完成問卷送 50 點");
   await page.getByLabel("開始日", { exact: true }).fill("2026-12-20");
   await page.getByLabel("結束日", { exact: true }).fill("2027-01-31");
@@ -41,6 +45,9 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await page.getByRole("button", { name: "核准並發布" }).click();
   await expect(page.getByText("已發布", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("cell", { name: "核准並發布" })).toBeVisible();
+  // 不能修改時，任務內容仍列出每題的選項
+  await expect(fact(page, "選擇題")).toContainText("你想試喝冬季新品嗎？（選項：我會想試試看／我想再了解／目前沒有興趣）");
+  await expect(fact(page, "選擇題")).toContainText("你多常喝咖啡？（選項：每天／偶爾／很少）");
   await page.screenshot({ path: evidence("mvp-01/2-admin-published.png"), fullPage: true });
 
   // 會員首頁的首頁精選出現活動
@@ -50,8 +57,12 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await page.screenshot({ path: evidence("mvp-01/3-member-home-after-publish.png"), fullPage: true });
 
   // 前往品牌頁與門市頁
-  // 卡片空白處進入任務；從卡片上的品牌名稱前往品牌頁
-  await featured.getByTestId(/^campaign-/).filter({ hasText: "冬季新品問卷" }).getByRole("link", { name: "雲豆咖啡", exact: true }).click();
+  // 卡片只有一個連結，點了進入任務；品牌與門市在任務頁
+  const card = featured.getByTestId(/^campaign-/).filter({ hasText: "冬季新品問卷" });
+  await expect(card.getByRole("link")).toHaveCount(1);
+  await card.getByRole("link").click();
+  await expect(page.getByRole("group", { name: "你多常喝咖啡？" }).getByRole("radio")).toHaveCount(3);
+  await fact(page, "品牌").getByRole("link", { name: "雲豆咖啡", exact: true }).click();
   await expect(page.getByRole("heading", { name: "雲豆咖啡" })).toBeVisible();
   await expect(page.getByText("咖啡", { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: evidence("mvp-01/4-brand-page.png"), fullPage: true });
@@ -62,9 +73,10 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await expect(page.getByText("營業中")).toBeVisible();
   await page.screenshot({ path: evidence("mvp-01/5-store-page.png"), fullPage: true });
 
-  // 也可以從活動卡的適用門市直接前往門市頁
+  // 也可以從任務頁的適用門市直接前往門市頁
   await page.goto("/");
-  await featured.getByRole("link", { name: "雲豆咖啡 信義店" }).click();
+  await card.getByRole("link").click();
+  await fact(page, "適用門市").getByRole("link", { name: "雲豆咖啡 信義店" }).click();
   await expect(page.getByRole("heading", { name: "雲豆咖啡 信義店" })).toBeVisible();
 });
 
@@ -76,7 +88,7 @@ test("超出預算的活動核准並發布時被擋下並列出原因", async ({
   await page.getByLabel("品牌", { exact: true }).selectOption({ label: "雲豆咖啡" });
   await page.getByLabel("雲豆咖啡 大安店", { exact: true }).check();
   await page.getByLabel("任務模板", { exact: true }).selectOption({ label: "品牌問卷" });
-  await page.getByLabel("選擇題（一行一題；選擇題與開放式題目合計最多 10 題）", { exact: true }).fill("你想試喝本季新品嗎？");
+  await page.getByLabel("選擇題 1", { exact: true }).fill("你想試喝本季新品嗎？");
   await page.getByLabel("活動文案", { exact: true }).fill("測試");
   await page.getByLabel("開始日", { exact: true }).fill("2026-12-20");
   await page.getByLabel("結束日", { exact: true }).fill("2027-01-10");
@@ -93,6 +105,7 @@ test("超出預算的活動核准並發布時被擋下並列出原因", async ({
   await page.screenshot({ path: evidence("mvp-01/6-approve-blocked-over-budget.png"), fullPage: true });
 
   await page.goto("/surveys");
-  await expect(page.getByRole("heading", { name: "列表置頂" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "U 問卷" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
   await expect(page.getByText("超支測試活動")).toHaveCount(0);
 });

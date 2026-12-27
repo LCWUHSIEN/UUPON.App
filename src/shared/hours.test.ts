@@ -1,6 +1,5 @@
-import { weeklyHoursText } from "./hours";
 import { describe, expect, it } from "vitest";
-import { isOpenAt, type WeeklyHours } from "./hours";
+import { isOpenAt, weekdaysText, weeklyHoursText, type WeeklyHours } from "./hours";
 
 // 2026-12-20 是星期日，2026-12-21 是星期一
 const hours: WeeklyHours = [
@@ -31,5 +30,20 @@ describe("一行文字的營業時間", () => {
     expect(weeklyHoursText(Array.from({ length: 7 }, () => day))).toBe("每天 09:00–18:00");
     expect(weeklyHoursText([day, null, day, day, day, day, day])).toBe("週一公休、週二三四五六日 09:00–18:00");
     expect(weeklyHoursText(Array.from({ length: 7 }, () => null))).toBe("每天公休");
+  });
+});
+
+describe("星期的寫法", () => {
+  it.each([
+    [[1, 2, 3, 4, 5], "週一至週五"],
+    [[5, 3, 1, 2, 4], "週一至週五"],
+    [[2, 3, 4, 5, 6, 0], "週二至週日"],
+    [[6, 0], "週六、週日"],
+    [[1, 3, 5], "週一、週三、週五"],
+    [[1, 2, 3, 6], "週一至週三、週六"],
+    [[0], "週日"],
+    [[0, 1, 2, 3, 4, 5, 6], "每天"],
+  ])("%j 寫成「%s」：連續三天以上用「至」", (days, text) => {
+    expect(weekdaysText(days)).toBe(text);
   });
 });

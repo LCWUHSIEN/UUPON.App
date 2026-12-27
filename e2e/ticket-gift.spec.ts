@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { evidence } from "./evidence";
-import { demoAnswers } from "./facts";
+import { habitAnswers, switchMember } from "./facts";
 
 /* 好友贈券：贈送、領取、收回。首版沒有登入，用示範會員切換扮演兩個人（ADR 0018）。 */
 
@@ -14,7 +14,7 @@ test.beforeEach(resetDemoDatabase);
 test.afterAll(resetDemoDatabase);
 
 async function newTicket(request: APIRequestContext) {
-  expect((await request.post("/api/member/tasks/campaign-dailypick-survey/survey", { data: { answers: demoAnswers } })).ok()).toBe(true);
+  expect((await request.post("/api/member/tasks/campaign-dailypick-survey/survey", { data: { answers: habitAnswers } })).ok()).toBe(true);
   const redeemed = await request.post("/api/member/redemptions", {
     data: { itemId: "redemption-cloudbean-latte", requestId: crypto.randomUUID(), expectedPoints: 40 },
   });
@@ -45,7 +45,7 @@ test("贈送票券、好友領取並核銷，贈送者看到已送出，管理�
   // 自己打開連結不能領取，切換成好友才可以
   await page.goto(await linkOf(page));
   await expect(page.getByText("這是你送出的票券，不能自己領取。")).toBeVisible();
-  await page.getByLabel("示範會員").selectOption({ label: "小樂" });
+  await switchMember(page, "小樂");
   await expect(page.getByRole("heading", { name: "小安送你一張票券" })).toBeVisible();
   await expect(page.getByText("「辛苦了，請你喝咖啡！」")).toBeVisible();
   await page.getByRole("button", { name: "領取票券" }).waitFor();
@@ -64,7 +64,7 @@ test("贈送票券、好友領取並核銷，贈送者看到已送出，管理�
   await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByText(/核銷成功/)).toBeVisible();
 
-  await page.getByLabel("示範會員").selectOption({ label: "小安" });
+  await switchMember(page, "小安");
   await page.goto("/tickets");
   await expect(page.getByRole("heading", { name: "已送出的票券" })).toBeVisible();
   await expect(page.getByText(/小樂已在 .* 領取/)).toBeVisible();
@@ -94,7 +94,7 @@ test("領取前可以複製與收回連結；收回後好友看到說明，票�
   await expect(page.getByRole("button", { name: "核銷", exact: true })).toBeVisible();
 
   await page.goto(link);
-  await page.getByLabel("示範會員").selectOption({ label: "小樂" });
+  await switchMember(page, "小樂");
   await expect(page.getByText("贈送者已收回這張票券。")).toBeVisible();
   await expect(page.getByRole("button", { name: "領取票券" })).toHaveCount(0);
 });

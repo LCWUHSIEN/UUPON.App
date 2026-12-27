@@ -1,4 +1,4 @@
-import { HABIT_WINDOW, pickRecommendations, type RecommendedTask } from "../shared/recommendation";
+import { HABIT_WINDOW, pickRecommendations, type RecommendedTask, type Recommendations } from "../shared/recommendation";
 import { TASK_GRANT_SOURCE } from "../shared/points";
 import { taskGrantEligibility } from "../shared/task-verification";
 import { getTaskTemplate } from "../shared/templates";
@@ -78,10 +78,15 @@ export function eligibleTasks(db: Db, memberId: string) {
 export const preferredCategoryIds = (db: Db, memberId: string): string[] =>
   [...memberInterests(db, memberId).selected, ...habitCategoryIds(db, memberId)];
 
-/** 任務推薦：可參與與否與挑選方式都由平台規則決定，不呼叫 AI（ADR 0016）。每次讀取重新隨機挑選。 */
-export function memberRecommendations(db: Db, memberId: string): { tasks: RecommendedTask[] } {
+/**
+ * 任務推薦：可參與與否與挑選方式都由平台規則決定，不呼叫 AI（ADR 0016、0030）。
+ * personalized：會員有興趣或使用習慣，相符的類別排在前面；畫面用來說明排序方式。
+ */
+export function memberRecommendations(db: Db, memberId: string): Recommendations {
+  const preferred = preferredCategoryIds(db, memberId);
   return {
-    tasks: pickRecommendations(eligibleTasks(db, memberId), preferredCategoryIds(db, memberId))
+    personalized: preferred.length > 0,
+    tasks: pickRecommendations(eligibleTasks(db, memberId), preferred)
       .map(({ startDate: _start, endDate: _end, ...t }) => ({ ...t, eligibility: "eligible" })),
   };
 }

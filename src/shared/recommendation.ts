@@ -7,30 +7,22 @@ export const HABIT_WINDOW = 20;
 interface Candidate {
   id: string;
   isSurvey: boolean;
+  reward: number | null;
   brand: { categoryId: string };
 }
 
-/** 隨機排列（Fisher–Yates）；random 回傳 0 以上、小於 1 的數，測試時可以固定 */
-function shuffle<T>(list: T[], random: () => number): T[] {
-  const result = [...list];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-}
-
 /**
- * 挑選「為你推薦」的任務（ADR 0016、0027），問卷與其他任務各自挑選：
- * 1. 類別符合會員興趣或使用習慣的，隨機。
- * 2. 還不滿 RECOMMENDATION_LIMIT 個時，用其他任務隨機補上。
+ * 挑選「為你推薦」的任務（ADR 0030），問卷與其他任務各自挑選：
+ * 1. 類別符合會員興趣或使用習慣的。
+ * 2. 還不滿 RECOMMENDATION_LIMIT 個時，用其他任務補上。
+ * 兩段都是點數高的在前，同點數維持原本順序，所以重新載入時內容不變。
  * preferredCategoryIds 是會員的興趣，加上最近使用紀錄的類別。
  */
-export function pickRecommendations<T extends Candidate>(tasks: T[], preferredCategoryIds: string[], random: () => number = Math.random): T[] {
+export function pickRecommendations<T extends Candidate>(tasks: T[], preferredCategoryIds: string[]): T[] {
   const pick = (candidates: T[]) => {
-    const shuffled = shuffle(candidates, random);
+    const sorted = [...candidates].sort((a, b) => (b.reward ?? 0) - (a.reward ?? 0));
     const preferred = (t: T) => preferredCategoryIds.includes(t.brand.categoryId);
-    return [...shuffled.filter(preferred), ...shuffled.filter((t) => !preferred(t))].slice(0, RECOMMENDATION_LIMIT);
+    return [...sorted.filter(preferred), ...sorted.filter((t) => !preferred(t))].slice(0, RECOMMENDATION_LIMIT);
   };
   return [...pick(tasks.filter((t) => t.isSurvey)), ...pick(tasks.filter((t) => !t.isSurvey))];
 }
@@ -47,4 +39,10 @@ export interface RecommendedTask {
   isSurvey: boolean;
   /** 完成條件的簡述 */
   requirement: string;
+}
+
+export interface Recommendations {
+  tasks: RecommendedTask[];
+  /** 會員有興趣或使用習慣時是 true，相符的類別會排在前面 */
+  personalized: boolean;
 }

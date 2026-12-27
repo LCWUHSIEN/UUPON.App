@@ -1,7 +1,7 @@
 import type { BirthdayGift } from "../../shared/birthday";
 import type { MemberTicket } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, ButtonLink, Card, Empty, Grid, Heading, Loading, Muted, Stack } from "../ui";
+import { Alert, ButtonLink, Card, Empty, Grid, Heading, Loading, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 import { CheckInCard } from "./CheckInCard";
 import { Interests } from "./Interests";
@@ -21,10 +21,13 @@ export function MyPage() {
       {points.error ? <Alert tone="danger">{points.error}</Alert> : <PointsBalance balance={points.data?.balance} />}
       <CheckInCard onEarned={points.reload} />
       {gift && !gift.rejection && (
-        <Card to="/birthday" label="領取生日禮" testId="birthday-card">
+        <Card testId="birthday-card">
           <Stack gap={4}>
-            <Heading level={2}>領取生日禮</Heading>
-            <Muted>生日快樂！送你 {gift.points} 點，{gift.expiresOn}（含當日）前可以領取。</Muted>
+            <Row align="between">
+              <Heading level={2}>生日禮</Heading>
+              <ButtonLink variant="primary" to="/birthday">領取 {gift.points} 點</ButtonLink>
+            </Row>
+            <Muted>生日快樂！{gift.expiresOn}（含當日）前可以領取，每年一次。</Muted>
           </Stack>
         </Card>
       )}

@@ -78,6 +78,19 @@ function RouterLink({ href = "", ...props }: AnchorHTMLAttributes<HTMLAnchorElem
 /** 取出 children 的文字，給需要字串 label 的 Astryx 元件用（例如「確認{動作}」會拆成兩段文字）。 */
 const textOf = (children: ReactNode): string => Children.toArray(children).filter((c) => typeof c !== "object").join("");
 
+/** 分頁標題的後半；點鑽管理端寫明是管理端，和會員端同時開啟時分得出來 */
+const SiteNameContext = createContext("UUPON");
+
+/** 分頁標題跟著頁面的大標題，例如「活動｜UUPON」。沒有文字的大標題（首頁的商標）只顯示網站名稱；null 不處理。 */
+function usePageTitle(title: string | null) {
+  const site = useContext(SiteNameContext);
+  useEffect(() => {
+    if (title === null) return;
+    document.title = title ? `${title}｜${site}` : site;
+    return () => { document.title = site; };
+  }, [title, site]);
+}
+
 /* 排版 */
 
 /** 頁面用的間距（px）對應到 Astryx 的間距級距；一級是 4px。 */
@@ -104,6 +117,7 @@ export function TileGrid({ children }: { children: ReactNode }) {
 }
 
 export function Heading({ level, id, children }: { level: 1 | 2 | 3; id?: string; children: ReactNode }) {
+  usePageTitle(level === 1 ? textOf(children) : null);
   return <AstryxHeading level={level} id={id} className="ui-block-text">{children}</AstryxHeading>;
 }
 
@@ -210,15 +224,17 @@ export function Muted({ children }: { children: ReactNode }) {
 }
 
 /** 卡片。有 to 時整張可點，label 是卡片標題，也是報讀器唸出的連結名稱；卡片裡的其他連結仍可單獨點。 */
-export function Card({ children, featured, subdued, testId, ...link }: {
+export function Card({ children, featured, subdued, testId, onOpen, ...link }: {
   children: ReactNode;
   featured?: boolean;
   /** 弱化，用在已經結束、只供查閱的內容 */
   subdued?: boolean;
   testId?: string;
+  /** 打開連結時一併執行，例如把通知標示為已讀。點卡片空白處時可能執行兩次，重複執行不能有副作用 */
+  onOpen?: () => void;
 } & ({ to: string; label: string } | { to?: undefined; label?: undefined })) {
   const props = { className: featured ? "ui-card--featured" : undefined, "data-testid": testId, padding: 4, variant: subdued ? "muted" : "default", children } as const;
-  return link.to === undefined ? <AstryxCard {...props} /> : <ClickableCard href={link.to} label={link.label} {...props} />;
+  return link.to === undefined ? <AstryxCard {...props} /> : <ClickableCard href={link.to} label={link.label} onClickCapture={onOpen} {...props} />;
 }
 
 /**
@@ -241,18 +257,27 @@ function Mascot() {
   );
 }
 
-/** 點數餘額卡：左邊是餘額，右邊是點數紀錄入口（在點數紀錄頁時省略）。還沒載入時先顯示「…」，版面不跳動。 */
-export function BalanceCard({ balance, recordsTo, mascot }: { balance: number | undefined; recordsTo?: string; mascot?: boolean }) {
+/**
+ * 點數餘額卡：左邊是餘額，右邊是點數紀錄入口（在點數紀錄頁時省略）。還沒載入時先顯示「…」，版面不跳動。
+ * 0 點時點數紀錄還是空的，右邊改成「去賺點數」（earnTo），點數紀錄改為文字連結。
+ */
+export function BalanceCard({ balance, recordsTo, earnTo, mascot }: { balance: number | undefined; recordsTo?: string; earnTo?: string; mascot?: boolean }) {
+  // 按鈕會隨餘額改變時，等餘額載入後才顯示，會員不會按到剛換掉的按鈕
+  const waiting = earnTo !== undefined && balance === undefined;
+  const main = !recordsTo || waiting ? null : earnTo && balance === 0 ? { to: earnTo, text: "去賺點數" } : { to: recordsTo, text: "點數紀錄" };
   return (
     <div className="ui-balance">
       {mascot && <Mascot />}
       <div className="ui-balance-card" data-testid="points-balance">
-        <p className="ui-balance-main">
-          點數餘額{" "}
-          <span className="ui-balance-value ui-points"><img src={pointsIconUrl} alt="" className="ui-points-icon" />{balance ?? "…"}<span className="ui-balance-unit"> 點</span></span>
-        </p>
-        {recordsTo && (
-          <Link to={recordsTo} className="ui-balance-records">點數紀錄<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></Link>
+        <div className="ui-balance-main">
+          <p>
+            點數餘額{" "}
+            <span className="ui-balance-value ui-points"><img src={pointsIconUrl} alt="" className="ui-points-icon" />{balance ?? "…"}<span className="ui-balance-unit"> 點</span></span>
+          </p>
+          {recordsTo && main && main.to !== recordsTo && <Link to={recordsTo} className="ui-balance-minor">點數紀錄</Link>}
+        </div>
+        {main && (
+          <Link to={main.to} className="ui-balance-records">{main.text}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></Link>
         )}
       </div>
     </div>
@@ -270,7 +295,7 @@ export function PhotoCard({ image, badge, corner, children, compact, featured, t
   /** 卡片右上角，直版時疊在圖片上，有白底 */
   corner: ReactNode;
   children: ReactNode;
-  /** 直版縮小，一次看得到更多張：Clamp 只留兩行，WideOnly 不顯示 */
+  /** 直版縮小，一次看得到更多張：Clamp 只留兩行 */
   compact?: boolean;
   featured?: boolean;
   testId?: string;
@@ -292,9 +317,9 @@ export function Clamp({ children }: { children: ReactNode }) {
   return <div className="ui-clamp">{children}</div>;
 }
 
-/** 圖卡縮小時不顯示的內容 */
-export function WideOnly({ children }: { children: ReactNode }) {
-  return <div className="ui-wide-only">{children}</div>;
+/** 直接疊在頁首風景上的說明，加淺色底才讀得清楚；action 放在右邊 */
+export function SceneNote({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return <div className="ui-scene-bar"><div className="ui-scene-note">{children}</div>{action}</div>;
 }
 
 /** 品牌商標與名稱。沒有商標時用名稱的第一個字。商標只是裝飾，報讀器只唸名稱。 */
@@ -646,6 +671,28 @@ export function Select({ options, placeholder, value, onChange, disabled }: {
   );
 }
 
+/** 單選按鈕，選項直接列出來，整列都可以點 */
+export function RadioGroup({ legend, options, value, onChange }: {
+  legend: string;
+  options: readonly { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const name = useId();
+  const disabled = useContext(DisabledContext);
+  return (
+    <fieldset className="ui-radios" disabled={disabled}>
+      <legend>{legend}</legend>
+      {options.map((o) => (
+        <label key={o.value}>
+          <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
+          <span>{o.label}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return <CheckboxInput label={label} value={checked} onChange={onChange} isDisabled={useContext(DisabledContext)} className="ui-checkbox" />;
 }
@@ -744,6 +791,11 @@ export function TableCell({ children, nowrap, wide }: { children?: ReactNode; no
   return <AstryxTableCell role="cell" className={nowrap ? "ui-nowrap" : wide ? "ui-cell-wide" : undefined}>{children}</AstryxTableCell>;
 }
 
+/** 一排篩選，放不下時左右滑動，不換行；一個畫面看得到更多內容。children 是 Chips 或 CheckChip */
+export function ChipScroller({ children }: { children: ReactNode }) {
+  return <div className="ui-chip-scroller">{children}</div>;
+}
+
 /** 圓角標籤樣式的勾選項，外觀與 Chips 一致，可以複選。 */
 export function CheckChip({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
@@ -783,9 +835,19 @@ export function BulletList({ items }: { items: string[] }) {
 
 /* 版面 */
 
-/** 會員端最上方的展示列 */
-export function TopBar({ children }: { children: ReactNode }) {
-  return <div className="ui-topbar">{children}</div>;
+/** 會員端最上方的展示列。639px 以下收成一行 summary，點開才看到全部內容。 */
+export function TopBar({ summary, children }: { summary: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <button type="button" className="ui-topbar-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <span>{summary}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <div id={id} className="ui-topbar" data-open={open}>{children}</div>
+    </>
+  );
 }
 
 /** 767px 以下的收合按鈕；較寬時由樣式隱藏，內容一直顯示。 */
@@ -834,7 +896,7 @@ export function AdminFrame({ brand, navLabel, links, exit, controlsLabel, contro
           onToggle={() => setOpen((o) => ({ ...o, controls: !o.controls }))} />
         <div id={controlsId} className="ui-controls-items ui-collapsible" data-open={open.controls}>{controls}</div>
       </section>
-      <main className="ui-wide">{children}</main>
+      <main className="ui-wide"><SiteNameContext value="UUPON 點鑽管理端">{children}</SiteNameContext></main>
     </div>
   );
 }
@@ -890,7 +952,7 @@ export function MonthCalendar({ label, weekdays, weeks, onPick, list }: {
 }
 
 /**
- * 會員端外框。1024px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
+ * 會員端外框。639px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
  * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
  */
 export function MemberFrame({ children, tabs, scene, lively, notifications }: {

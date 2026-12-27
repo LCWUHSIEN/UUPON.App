@@ -13,7 +13,9 @@ import {
   approvalUrgencyLabels, effectivePublishDate, isStartPassed, lateStartOptions, periodDays, publishPlan, rescheduleLateStart, type LateStart,
 } from "../../shared/schedule";
 import { availableActions, can, roles, type Role } from "../../shared/roles";
-import { getTaskTemplate, type TemplateField } from "../../shared/templates";
+import {
+  choiceQuestions, defaultSurveyOptions, getTaskTemplate, MAX_SURVEY_OPTIONS, MIN_SURVEY_OPTIONS, type ChoiceQuestion, type TemplateField,
+} from "../../shared/templates";
 import { api, ApiError, type Brand, type CampaignDetail, type Store, type TemplateInfo } from "../api";
 import { logActionLabel, placementName, statusLabel, statusTone, taskTemplateName } from "../labels";
 import {
@@ -71,12 +73,41 @@ interface Refs {
   today: string;
 }
 
+/** 選擇題：一題一組題目與選項。新的一題先帶入預設選項，題目問頻率或看法時改成適合的選項。 */
+function ChoicesInput({ label, value, onChange }: { label: string; value: unknown; onChange: (questions: ChoiceQuestion[]) => void }) {
+  const blank = { text: "", options: [...defaultSurveyOptions] };
+  const questions = (Array.isArray(value) ? value as ChoiceQuestion[] : [blank])
+    .map((q) => typeof q === "string" ? { text: q, options: [...defaultSurveyOptions] } : q);
+  const update = (index: number, change: Partial<typeof blank>) => onChange(questions.map((q, i) => i === index ? { ...q, ...change } : q));
+  return (
+    <Fieldset legend={label}>
+      <Stack>
+        {questions.map((q, i) => (
+          <Stack key={i} gap={8}>
+            <Field label={`選擇題 ${i + 1}`}>
+              <Input value={q.text} onChange={(e) => update(i, { text: e.target.value })} />
+            </Field>
+            <Field label={`選擇題 ${i + 1} 的選項（一行一個，${MIN_SURVEY_OPTIONS} 到 ${MAX_SURVEY_OPTIONS} 個）`}>
+              <TextArea rows={4} value={q.options.join("\n")} onChange={(e) => update(i, { options: e.target.value.split("\n") })} />
+            </Field>
+            <Row><Button name={`移除選擇題 ${i + 1}`} onClick={() => onChange(questions.filter((_, x) => x !== i))}>移除這一題</Button></Row>
+          </Stack>
+        ))}
+        <Row><Button onClick={() => onChange([...questions, blank])}>新增選擇題</Button></Row>
+      </Stack>
+    </Fieldset>
+  );
+}
+
 function TemplateFieldInput({ field, fields, onChange }: {
   field: TemplateField;
   fields: Record<string, unknown>;
   onChange: (fields: Record<string, unknown>) => void;
 }) {
   const value = fields[field.key];
+  if (field.kind === "choices") {
+    return <ChoicesInput label={field.label} value={value} onChange={(questions) => onChange({ ...fields, [field.key]: questions })} />;
+  }
   if (field.kind === "lines") {
     return (
       <Field label={field.label}>
@@ -155,6 +186,10 @@ const none = "未填寫";
 const templateValue = (kind: TemplateField["kind"], value: unknown): ReactNode => {
   if (kind === "weekdays") return Array.isArray(value) && value.length > 0 ? weekdaysText(value as number[]) : none;
   if (kind === "time") return typeof value === "string" && value ? value : none;
+  if (kind === "choices") {
+    const questions = choiceQuestions(value).map((q) => `${q.text}（選項：${q.options.join("／")}）`);
+    return questions.length > 0 ? <BulletList items={questions} /> : none;
+  }
   if (!Array.isArray(value)) return typeof value === "number" ? value : none;
   const lines = value.map(String).filter((line) => line.trim() !== "");
   return lines.length > 0 ? <BulletList items={lines} /> : none;
@@ -181,7 +216,7 @@ function CampaignFacts({ draft, refs }: { draft: CampaignDraft; refs: Refs }) {
           <Fact label="任務模板">{taskTemplateName(draft.templateId)}</Fact>
           {/* 清單欄位的標籤後半是填寫說明，只看內容時不需要 */}
           {template?.fields.map((f) => (
-            <Fact key={f.key} label={f.kind === "lines" ? f.label.split("（")[0] : f.label}>
+            <Fact key={f.key} label={f.kind === "lines" || f.kind === "choices" ? f.label.split("（")[0] : f.label}>
               {templateValue(f.kind, draft.templateFields[f.key])}
             </Fact>
           ))}

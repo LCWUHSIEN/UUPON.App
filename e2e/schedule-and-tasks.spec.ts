@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { evidence } from "./evidence";
-import { fact } from "./facts";
+import { fact, switchMember } from "./facts";
 
 /* 排程發布（ADR 0023）與新任務模板（ADR 0024） */
 
@@ -44,7 +44,7 @@ test("AI 產生離峰消費並排程：核准後顯示已排程，發布日出�
   await page.screenshot({ path: evidence("schedule/2-draft.png"), fullPage: true });
   await panel(page).getByRole("button", { name: "核准並發布" }).click();
   await expect(panel(page).getByText("已排程", { exact: true })).toBeVisible();
-  await expect(fact(page, "適用星期")).toHaveText("週一二三四五");
+  await expect(fact(page, "適用星期")).toHaveText("週一至週五");
   await page.screenshot({ path: evidence("schedule/3-scheduled.png"), fullPage: true });
   const url = page.url();
 
@@ -103,7 +103,7 @@ test("開始日已過才核准：先提醒，再選擇今天開始或整段順�
 test("會員完成離峰消費與好久不見；小樂看不到好久不見", async ({ page }) => {
   await page.setViewportSize(portrait);
   await page.goto("/tasks/campaign-sunnytea-off-peak");
-  await expect(fact(page, "完成條件")).toContainText("週一二三四五 14:00–17:00");
+  await expect(fact(page, "完成條件")).toContainText("週一至週五 14:00–17:00");
   await page.getByLabel("選擇交易").selectOption("demo-pos-sunnytea");
   await page.getByRole("button", { name: "驗證消費" }).click();
   await expect(page.getByText("消費時間不在指定的星期或時段")).toBeVisible();
@@ -132,7 +132,7 @@ test("用券回饋與好友同享：核銷或好友領取後，選擇紀錄領�
 
   await page.setViewportSize(portrait);
   await page.goto("/");
-  await page.getByLabel(/示範會員/).selectOption("demo-friend");
+  await switchMember(page, "小樂");
   await page.goto("/tasks");
   await expect(page.getByText("日日選物好久不見")).toHaveCount(0);
   await page.goto("/tasks/campaign-haoshi-ticket-use");

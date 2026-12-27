@@ -22,7 +22,7 @@ async function earnSurveyPoints(page: Page, request: APIRequestContext) {
     })).ok()).toBe(true);
   }
   await page.goto(`/tasks/${id}`);
-  await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByRole("group", { name: "你想試喝季節新品嗎？" }).getByLabel("我會想試試看").check();
   await page.getByLabel("你對季節新品有什麼建議？").fill("希望口味淡一點");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();
@@ -35,9 +35,9 @@ test("從 50 點問卷到兌換咖啡券、扣除紀錄與品牌門市", async (
   await expect(page.getByRole("link", { name: "雲豆咖啡季節單品豆" })).toBeVisible();
   await expect(page.getByText("60 點", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: voucher }).click();
-  // 點數不夠時按鈕先停用，並寫出還差幾點；伺服器端的「點數不足」檢查由 API 測試涵蓋
-  await expect(page.getByRole("button", { name: "確認兌換" })).toBeDisabled();
-  await expect(page.getByText("還差 40 點")).toBeVisible();
+  // 點數不夠時主按鈕寫出還差幾點、帶會員去賺點數，不能兌換；伺服器端的「點數不足」檢查由 API 測試涵蓋
+  await expect(page.getByRole("link", { name: "還差 40 點，去賺點數" })).toHaveAttribute("href", "/surveys");
+  await expect(page.getByRole("button", { name: "確認兌換" })).toHaveCount(0);
   await expect(page.getByText("點數餘額 0 點")).toBeVisible();
   await page.screenshot({ path: evidence("mvp-03/1-insufficient-points.png"), fullPage: true });
 

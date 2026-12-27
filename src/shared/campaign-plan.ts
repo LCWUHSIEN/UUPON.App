@@ -98,10 +98,11 @@ function readTemplateFields(template: TaskTemplate, entries: AiPlannedCampaign["
   const fields = template.draftFields({ ...context, constraints: "" });
   const given = new Map(entries.map((e) => [e.key, e.values.map((v) => v.trim()).filter(Boolean)]));
   // AI 寫了題目時不再混入預設題目
-  const hasLines = template.fields.some((f) => f.kind === "lines" && given.get(f.key)?.length);
+  const isLines = (kind: TaskTemplate["fields"][number]["kind"]) => kind === "lines" || kind === "choices";
+  const hasLines = template.fields.some((f) => isLines(f.kind) && given.get(f.key)?.length);
   for (const { key, kind } of template.fields) {
     const values = given.get(key) ?? [];
-    if (kind === "lines") {
+    if (isLines(kind)) {
       if (hasLines) fields[key] = values;
     } else if (kind === "weekdays") {
       const days = [...new Set(values.map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);

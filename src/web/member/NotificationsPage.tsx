@@ -1,31 +1,27 @@
-import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { notificationKinds, type Notification } from "../../shared/notification";
 import { api } from "../api";
-import { Alert, Badge, ButtonLink, Card, Empty, Heading, Loading, Muted, Row, Stack } from "../ui";
+import { Alert, Badge, Button, ButtonLink, Card, Empty, Heading, Loading, Muted, Row, SceneNote, Stack } from "../ui";
 import type { MemberOutletContext } from "./taskKind";
 
 const pathOf = ({ target }: Notification) =>
   "id" in target ? `/${target.type === "task" ? "tasks" : "tickets"}/${encodeURIComponent(target.id)}` : `/${target.type}`;
 
-/** 通知：打開就全部算已讀，未讀數字歸零；這次才看到的仍標示「新」 */
+/** 通知：點開單則才算已讀（ADR 0031），也可以一次全部標示 */
 export function NotificationsPage() {
   const { notices, noticesError, reloadNotices } = useOutletContext<MemberOutletContext>();
-  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const unread = notices?.notifications.filter((n) => !n.read).map((n) => n.key) ?? [];
-  const pending = unread.join("\n");
-  useEffect(() => {
-    if (!pending) return;
-    const keys = pending.split("\n");
-    setFresh((seen) => new Set([...seen, ...keys]));
-    // 標示失敗時維持未讀，下次打開再試
-    api("/member/notifications/read", { method: "POST", body: { keys } }).then(reloadNotices, () => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending]);
+  // 標示失敗時維持未讀，下次點開再試
+  const markRead = (keys: string[]) => {
+    if (keys.length > 0) api("/member/notifications/read", { method: "POST", body: { keys } }).then(reloadNotices, () => {});
+  };
 
   return (
     <Stack gap={16}>
       <Heading level={1}>通知</Heading>
+      {unread.length > 0 && (
+        <SceneNote action={<Button onClick={() => markRead(unread)}>全部標為已讀</Button>}>{unread.length} 則未讀，點開後才算已讀</SceneNote>
+      )}
       {noticesError && <Alert tone="danger">{noticesError}</Alert>}
       {!notices && !noticesError && <Loading />}
       {notices?.notifications.length === 0 && (
@@ -33,11 +29,11 @@ export function NotificationsPage() {
           action={<ButtonLink to="/tasks">看看活動</ButtonLink>} />
       )}
       {notices?.notifications.map((n) => (
-        <Card key={n.key} to={pathOf(n)} label={n.title} testId={`notice-${n.key}`}>
+        <Card key={n.key} to={pathOf(n)} label={n.title} testId={`notice-${n.key}`} onOpen={() => { if (!n.read) markRead([n.key]); }}>
           <Stack gap={4}>
             <Row>
               <Badge tone={n.kind === "ticket-expiring" || n.kind === "campaign-ending" ? "warn" : "neutral"}>{notificationKinds[n.kind]}</Badge>
-              {(!n.read || fresh.has(n.key)) && <Badge tone="info">新</Badge>}
+              {!n.read && <Badge tone="info">新</Badge>}
             </Row>
             <Heading level={2}>{n.title}</Heading>
             <Muted>{n.body}</Muted>
