@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { demoAnswers } from "./facts";
 
-/* 商城的商品卡：品牌、商品圖、名稱、類別、點數、兌換按鈕；卡片大小固定。 */
+/* 商城的商品卡：品牌、商品圖、名稱、類別、點數、兌換按鈕；同一排的卡片一樣高。 */
 
 function resetDemoDatabase() {
   execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
@@ -42,27 +42,36 @@ for (const [id, brand, name, kind, points] of [
   });
 }
 
-test("名稱寫到兩行時，卡片大小不變；更長時截斷", async ({ page }) => {
+test("名稱一行時不留空白；較長的名稱最多兩行，同一排仍一樣高", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/rewards");
-  await expect(card(page, "cloudbean-latte")).toBeVisible();
-  const before = await size(page, "cloudbean-latte");
-  const renamed = async (title: string) => {
-    await page.route("**/api/member/redemption-items", async (route) => {
-      const body = await (await route.fetch()).json() as { items: { id: string; title: string }[] };
-      for (const item of body.items) if (item.id === "redemption-cloudbean-latte") item.title = title;
-      await route.fulfill({ json: body });
-    });
-    await page.reload();
-    await expect(card(page, "cloudbean-latte").getByRole("heading")).toHaveText(title.replace("雲豆咖啡", ""));
-    return size(page, "cloudbean-latte");
-  };
-  expect(await renamed("雲豆咖啡大杯冰燕麥拿鐵買一送一兌換券")).toEqual(before);
-  await page.unrouteAll();
-  expect(await renamed("雲豆咖啡超大杯冰燕麥拿鐵加購季節限定手工餅乾買一送一平日下午兌換券")).toEqual(before);
+  const cards = page.getByTestId(/^redemption-/);
+  await expect(cards).toHaveCount(12);
+  for (const c of await cards.all()) {
+    const title = (await c.getByRole("heading").boundingBox())!;
+    const points = (await c.locator(".ui-points").boundingBox())!;
+    expect(title.height).toBeLessThan(30);
+    expect(points.y - title.y - title.height).toBeLessThanOrEqual(8);
+    expect((await c.boundingBox())!.height).toBeLessThanOrEqual(300);
+  }
+  const line = (await size(page, "cloudbean-latte")).height;
+  // 換成很長的名稱：只多一行，多的截斷
+  await page.route("**/api/member/redemption-items", async (route) => {
+    const body = await (await route.fetch()).json() as { items: { id: string; title: string }[] };
+    for (const item of body.items) if (item.id === "redemption-cloudbean-latte") item.title = "雲豆咖啡超大杯冰燕麥拿鐵加購季節限定手工餅乾買一送一平日下午兌換券";
+    await route.fulfill({ json: body });
+  });
+  await page.reload();
+  await expect(card(page, "cloudbean-latte").getByRole("heading")).toHaveText(/^超大杯/);
+  const long = await box(page, "cloudbean-latte");
+  expect(long.height - line).toBeGreaterThan(10);
+  expect(long.height - line).toBeLessThan(30);
+  const row = (await Promise.all((await cards.all()).map(async (c) => (await c.boundingBox())!))).filter((b) => Math.abs(b.y - long.y) < 1);
+  expect(row).toHaveLength(2);
+  for (const b of row) expect(Math.abs(b.height - long.height)).toBeLessThan(1);
 });
 
-test("手機一排兩張、平板三張、電腦四張，每張一樣大", async ({ page }) => {
+test("手機一排兩張、平板三張、電腦四張，同一排一樣大", async ({ page }) => {
   for (const [width, columns] of [[320, 2], [390, 2], [430, 2], [640, 3], [1280, 4]] as const) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/rewards");
@@ -72,7 +81,8 @@ test("手機一排兩張、平板三張、電腦四張，每張一樣大", async
     expect(boxes.filter((b) => Math.abs(b.y - boxes[0].y) < 1), `${width}`).toHaveLength(columns);
     for (const b of boxes) {
       expect(Math.abs(b.width - boxes[0].width)).toBeLessThan(1);
-      expect(Math.abs(b.height - boxes[0].height)).toBeLessThan(1);
+      const first = boxes.find((x) => Math.abs(x.y - b.y) < 1)!;
+      expect(Math.abs(b.height - first.height)).toBeLessThan(1);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   }

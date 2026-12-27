@@ -334,7 +334,7 @@ export function BrandMark({ logo, name }: { logo?: string; name: string }) {
 
 /**
  * 商品卡：圖片在上，依序是品牌、名稱、點數與按鈕，整張可點。
- * 名稱固定保留兩行，超過就截斷，所以名稱長短不影響卡片大小。label 是完整名稱，給報讀器用。
+ * 名稱最多兩行，超過就截斷；一行時不留空白，同一排的卡片一樣高。label 是完整名稱，給報讀器用。
  */
 export function ItemCard({ to, label, headingLevel, image, tag, brand, title, points, action }: {
   to: string;
