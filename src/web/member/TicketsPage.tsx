@@ -1,10 +1,11 @@
 import { useParams } from "react-router-dom";
 import type { SentGift } from "../../shared/gift";
 import type { PointSummary } from "../../shared/points";
-import type { MemberTicket } from "../../shared/redemption";
+import { merchantBonusForTicket, type MemberTicket } from "../../shared/redemption";
 import { api } from "../api";
 import { Alert, ButtonLink, Card, Empty, Fact, Facts, Grid, Heading, Loading, Muted, Stack, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
+import { MerchantBonus } from "./MerchantBonus";
 import { TicketGift } from "./TicketGift";
 import { PointsBalance } from "./PointsBalance";
 import { storeRedeemPath, TicketBadge, TicketCard } from "./TicketCard";
@@ -77,6 +78,7 @@ export function TicketsPage() {
 function TicketDetailView({ id }: { id: string }) {
   const result = useLoad(() => api<{ ticket: MemberTicket }>(`/member/tickets/${encodeURIComponent(id)}`), [id]);
   const ticket = result.data?.ticket;
+  const merchantBonus = ticket ? merchantBonusForTicket(ticket) : null;
   return (
     <Stack gap={16}>
       <TextLink to="/tickets">返回我的票券</TextLink>
@@ -96,6 +98,7 @@ function TicketDetailView({ id }: { id: string }) {
               )}
             </Stack>
           </Card>
+          {merchantBonus && <Card><MerchantBonus {...merchantBonus} /></Card>}
           <TicketGift ticket={ticket} onChanged={result.reload} />
           <section aria-labelledby="ticket-stores">
             <Stack>

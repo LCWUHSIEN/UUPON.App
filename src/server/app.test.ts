@@ -2148,7 +2148,7 @@ describe("門市核銷票券（#4）", () => {
   it("適用門市核銷有效票券：票券變為已使用，會員與管理端都看得到", async () => {
     const ticketId = await newTicket();
     const result = await useTicket(ticketId, daan);
-    expect(result).toMatchObject({ status: 200, body: { ticketId, status: "used", store: { id: daan } } });
+    expect(result).toMatchObject({ status: 200, body: { ticketId, status: "used", store: { id: daan }, merchantBonus: "同次消費加購甜點現折 NT$20" } });
     expect(await ticketStatusOf(ticketId)).toMatchObject({
       status: "used", usedAt: expect.any(String), usedStore: { id: daan, name: "雲豆咖啡 大安店" },
     });

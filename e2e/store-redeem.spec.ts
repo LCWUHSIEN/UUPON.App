@@ -69,3 +69,13 @@ test("票券在適用門市核銷一次，之後無法重複核銷，會員與�
   await expect(row).toBeVisible();
   await page.screenshot({ path: evidence("mvp-04/4-admin-record.png"), fullPage: true });
 });
+
+test("指定的商家加碼在兌換前只預告，其他品項不顯示", async ({ page }) => {
+  await page.goto("/rewards/redemption-cloudbean-latte");
+  await expect(page.getByText("核銷後可享商家加碼（展示）", { exact: true })).toBeVisible();
+  await expect(page.getByText("同次消費加購甜點現折 NT$20", { exact: true })).toBeVisible();
+  await expect(page.getByText("商家加碼已解鎖（展示）", { exact: true })).toHaveCount(0);
+  await page.goto("/rewards/redemption-cloudbean-beans");
+  await expect(page.getByRole("heading", { name: "雲豆咖啡季節單品豆", exact: true })).toBeVisible();
+  await expect(page.getByText("核銷後可享商家加碼（展示）", { exact: true })).toHaveCount(0);
+});

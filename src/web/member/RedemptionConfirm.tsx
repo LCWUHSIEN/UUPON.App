@@ -1,14 +1,16 @@
 import { useParams } from "react-router-dom";
-import type { RedemptionItem } from "../../shared/redemption";
+import { demoMerchantBonus, type RedemptionItem } from "../../shared/redemption";
 import { api } from "../api";
 import { Alert, Button, ButtonLink, Card, Heading, Loading, Muted, Points, Row, Stack, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
+import { MerchantBonus } from "./MerchantBonus";
 import { RedemptionLocations } from "./RedemptionCatalog";
 import { useRedemption } from "./useRedemption";
 
 function ConfirmItem({ id }: { id: string }) {
   const quote = useLoad(() => api<{ item: RedemptionItem; balance: number }>(`/member/redemption-items/${encodeURIComponent(id)}`), [id]);
   const item = quote.data?.item;
+  const merchantBonus = item ? demoMerchantBonus(item.id) : null;
   const { pending, receipt, error, working, shortfall, blocked, confirm, storageAvailable } = useRedemption({
     id, pointCost: item?.pointCost, balance: quote.data?.balance, quote,
   });
@@ -36,6 +38,7 @@ function ConfirmItem({ id }: { id: string }) {
             {quote.data && <Text>點數餘額 {quote.data.balance} 點</Text>}
             {item && <RedemptionLocations brand={item.brand} stores={item.stores} />}
             {item?.expiresOn && <Text>票券有效至 {item.expiresOn}（含當日）</Text>}
+            {merchantBonus && <MerchantBonus offer={merchantBonus} />}
             {pending && <Muted>原兌換請求已保存於此分頁。</Muted>}
             {shortfall > 0 && (
               <Row>

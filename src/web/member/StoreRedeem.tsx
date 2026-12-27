@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import type { TicketUseResult } from "../../shared/redemption";
 import { api } from "../api";
 import { Alert, Button, Card, Field, Heading, Input, Muted, Select, Stack, TextLink } from "../ui";
+import { MerchantBonus } from "./MerchantBonus";
 import { useLoad } from "../useLoad";
 
 interface StoreOption { id: string; name: string; brandName: string }
@@ -62,6 +63,7 @@ export function StoreRedeem() {
       {result && (
         <Alert tone="ok">核銷成功：{result.store.name} 於 {result.usedAt.replace("T", " ")} 完成核銷。</Alert>
       )}
+      {result?.merchantBonus && <Card><MerchantBonus offer={result.merchantBonus} unlocked /></Card>}
       <TextLink to="/tickets">返回我的票券</TextLink>
     </Stack>
   );
