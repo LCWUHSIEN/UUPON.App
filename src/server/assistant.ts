@@ -392,7 +392,7 @@ export async function askAssistant(
         ? [`會員一次想要 ${wanted!.wants.length} 樣東西（${wanted!.wants.join("、")}），但沒有推薦組合。先用 calculate 比較幾種搭配，同一品牌的不同品項也可以；確定沒有合適的才維持原樣。`] : []),
       ...(wanted?.reservePoints && combos.some((c) => c.balanceAfter < wanted.reservePoints!) ? [`會員要保留 ${wanted.reservePoints} 點，但推薦的組合兌換後不到這個點數。`] : []),
       ...(wanted?.sameStore && combos.some((c) => c.sameStores.length === 0) ? ["會員要在同一家店領齊，但推薦的組合要跑不同門市。換成同一家店的組合；做不到時在 message 說明。"] : []),
-      ...(mentioned.length > 1 && step.cards.length === 0 && step.comboIds.length === 0 ? ["message 提到多個品項，但 cards 與 comboIds 都是空的，會員沒有東西可以按。推薦一起換時，先用 calculate 算出組合再填 comboIds；只是分別推薦就填 cards；沒有推薦就維持原樣。"] : []),
+      ...(mentioned.length > (wanted?.wants.length ? 0 : 1) && step.cards.length === 0 && step.comboIds.length === 0 ? ["message 提到會員可以換的品項，但 cards 與 comboIds 都是空的，會員沒有東西可以按。推薦一起換時，先用 calculate 算出組合再填 comboIds；只是分別推薦就填 cards；沒有推薦就維持原樣。"] : []),
       ...(history.at(-1)?.combos.length && step.cards.length > 1 && step.comboIds.length === 0 && tools.proposed.size === 0 ? ["上一輪推薦的是組合，這次只有個別品項。如果是要會員一起換，先用 calculate 算出組合再填 comboIds；不是就維持原樣。"] : []),
       ...(tools.shortages.length > 0 && tools.proposed.size === 0 && step.comboIds.length === 0 ? ["會員要的組合點數不夠，但沒有推薦替代的組合。calculate 結果的 alternatives、most 或其他換法符合需求時，填上 comboIds；確定沒有就維持原樣。"] : []),
     ] : [];

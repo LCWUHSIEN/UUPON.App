@@ -2070,6 +2070,17 @@ describe("兌換助理", () => {
     expect(named[1]?.problem ?? "").not.toContain("說明寫明「熱」");
   });
 
+  it("會員在找東西，文字只提到一個品項卻沒有附卡片時，提醒一次；只是問資訊時不提醒", async () => {
+    const soup = { itemId: "redemption-haoshi-soup", storeId: "store-haoshi-neihu" };
+    const request = { goal: "暖胃", wants: ["熱湯"] };
+    const seen = script({ action: "answer", message: "內湖店有味噌湯，11:00 才營業。", request }, { action: "answer", message: "推薦味噌湯，11:00 開始營業。", cards: [soup], request });
+    expect((await ask("想喝碗熱的")).body.offers).toHaveLength(1);
+    expect(seen[1].problem).toContain("沒有東西可以按");
+    const info = script({ action: "answer", message: "味噌湯 15 點。", request: { goal: "問點數" } });
+    await ask("味噌湯幾點");
+    expect(info).toHaveLength(1);
+  });
+
   it("會員一次要好幾樣卻沒有算組合時，提醒一次", async () => {
     const card = { itemId: latte, storeId: "store-cloudbean-xinyi" };
     const seen = script({ action: "answer", message: "推薦拿鐵。", cards: [card], request: { goal: "換兩樣", wants: ["咖啡", "帶回家的東西"] } },
@@ -2565,12 +2576,13 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
   it("兌換助理：主要模型 8 秒沒回應時備用模型一起回答，先回來的就用；兩個都失敗才算失敗", async () => {
     vi.useFakeTimers();
     try {
-      const run = async (delays: Record<string, [ms: number, fails?: boolean]>) => {
+      const run = async (delays: Record<string, [ms: number, fails?: true | "busy", retryMs?: number]>) => {
         const used: string[] = [];
         const model: JsonModel = { generate: ({ model: id }) => new Promise((resolve, reject) => {
           used.push(id);
-          const [ms, fails] = delays[id];
-          setTimeout(() => (fails ? reject(new AiError("timeout", id)) : resolve(id)), ms);
+          const [ms, fails, retryMs] = delays[id];
+          if (retryMs && used.filter((x) => x === id).length > 1) setTimeout(() => resolve(id), retryMs);
+          else setTimeout(() => (fails ? reject(new AiError(fails === "busy" ? "unavailable" : "timeout", id)) : resolve(id)), ms);
         }) };
         const answer = geminiProviders(model, { fast: "fast", smart: "smart" }).assistant.next({} as never).catch((e: AiError) => e.reason);
         await vi.advanceTimersByTimeAsync(30_000);
@@ -2581,6 +2593,11 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
       expect(await run({ smart: [12_000], fast: [10_000, true] })).toEqual({ answer: "smart", used: ["smart", "fast"] });
       expect(await run({ smart: [18_000, true], fast: [2000] })).toEqual({ answer: "fast", used: ["smart", "fast"] });
       expect(await run({ smart: [18_000, true], fast: [10_000, true] })).toEqual({ answer: "timeout", used: ["smart", "fast"] });
+      // 主要模型只是暫時忙碌時，備用模型太慢或失敗就再請一次主要模型；仍然都失敗才算失敗
+      expect(await run({ smart: [500, "busy", 2000], fast: [10_000, true] })).toEqual({ answer: "smart", used: ["smart", "fast", "smart"] });
+      expect(await run({ smart: [500, "busy", 2000], fast: [1000, true] })).toEqual({ answer: "smart", used: ["smart", "fast", "smart"] });
+      expect(await run({ smart: [500, "busy", 2000], fast: [3000] })).toEqual({ answer: "fast", used: ["smart", "fast"] });
+      expect(await run({ smart: [500, "busy"], fast: [1000, true] })).toEqual({ answer: "unavailable", used: ["smart", "fast", "smart"] });
     } finally {
       vi.useRealTimers();
     }

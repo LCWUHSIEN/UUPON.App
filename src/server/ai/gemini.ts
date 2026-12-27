@@ -289,26 +289,28 @@ export function geminiProviders(rawModel: JsonModel, models: GeminiModels) {
 
   /**
    * 主要模型太慢時同時請備用模型回答，先回來的就用，不中斷已經在等的那一次；失敗時立刻換備用模型。
-   * 呼叫次數和直接換模型一樣，但兩個都慢時多一次成功的機會。
+   * 主要模型只是暫時忙碌（503 很快就回來）時，備用模型太慢或失敗就再請一次主要模型。最多呼叫三次，仍受一次提問的總時限限制。
    */
   const withParallelBackup = (generate: (id: string, giveUpAfterMs: number) => Promise<unknown>, switchMs: number, backupMs: number) =>
     new Promise<unknown>((resolve, reject) => {
-      let running = 1;
-      let backupStarted = false;
-      const failed = (error: unknown) => {
-        running -= 1;
-        const switchable = error instanceof AiError && ["quota", "unavailable", "timeout"].includes(error.reason);
-        if (!backupStarted && switchable) startBackup();
-        else if (running === 0) reject(error);
-      };
-      const startBackup = () => {
+      // 接下來可以請的模型，依序使用
+      const next = [models.fast];
+      let running = 0;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const start = (id: string, giveUpAfterMs: number) => {
         clearTimeout(timer);
-        backupStarted = true;
         running += 1;
-        generate(models.fast, backupMs).then(resolve, failed);
+        if (next.length) timer = setTimeout(startNext, switchMs);
+        generate(id, giveUpAfterMs).then((answer) => { clearTimeout(timer); resolve(answer); }, (error: unknown) => {
+          running -= 1;
+          const reason = error instanceof AiError ? error.reason : "unknown";
+          if (reason === "unavailable" && id === models.smart && next.length === 1) next.push(models.smart);
+          if (next.length && ["quota", "unavailable", "timeout"].includes(reason)) startNext();
+          else if (running === 0) { clearTimeout(timer); reject(error); }
+        });
       };
-      const timer = setTimeout(startBackup, switchMs);
-      generate(models.smart, switchMs + backupMs).then(resolve, failed).finally(() => clearTimeout(timer));
+      const startNext = () => { const id = next.shift(); if (id) start(id, backupMs); };
+      start(models.smart, switchMs + backupMs);
     });
 
   const campaignPlan: CampaignPlanProvider = {
