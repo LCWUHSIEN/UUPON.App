@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pointsShortfall, popularItems, redemptionRejection, ticketStatus, ticketUseRejection } from "./redemption";
+import { demoMerchantBonus, merchantBonusForTicket, pointsShortfall, popularItems, redemptionRejection, ticketStatus, ticketUseRejection } from "./redemption";
 
 const item = {
   active: true, pointCost: 40, expiresOn: "2027-01-31",
@@ -87,5 +87,27 @@ describe("熱門兌換商品", () => {
 
   it("還沒有人兌換時維持原本順序", () => {
     expect(popularItems(items, new Map()).map((i) => i.id)).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("固定商家加碼優惠（展示）", () => {
+  const eligible = "redemption-cloudbean-latte";
+  const offer = "同次消費加購甜點現折 NT$20";
+  it("只有指定虛構品項有優惠", () => {
+    expect(demoMerchantBonus(eligible)).toBe(offer);
+    expect(demoMerchantBonus("redemption-cloudbean-beans")).toBeNull();
+    expect(demoMerchantBonus("redemption-haoshi-bento")).toBeNull();
+  });
+  it("未使用只能預告，失效與贈送中不展示", () => {
+    const ticket = { itemId: eligible, usedAt: null, usedStore: null };
+    expect(merchantBonusForTicket({ ...ticket, status: "unused" })).toEqual({ offer, unlocked: false });
+    expect(merchantBonusForTicket({ ...ticket, status: "expired" })).toBeNull();
+    expect(merchantBonusForTicket({ ...ticket, status: "gifting" })).toBeNull();
+    expect(merchantBonusForTicket({ ...ticket, status: "used" })).toBeNull();
+  });
+  it("成功核銷後展示優惠資格，不適用的品項即使已核銷也不展示", () => {
+    const ticket = { status: "used" as const, usedAt: "2026-12-20T10:00", usedStore: { id: "xinyi", name: "信義店" } };
+    expect(merchantBonusForTicket({ ...ticket, itemId: eligible })).toEqual({ offer, unlocked: true });
+    expect(merchantBonusForTicket({ ...ticket, itemId: "redemption-cloudbean-beans" })).toBeNull();
   });
 });

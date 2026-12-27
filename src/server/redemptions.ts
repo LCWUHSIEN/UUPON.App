@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  demoMerchantBonus,
   isRedemptionItemAvailable,
   popularItems,
   redemptionRejection,
@@ -231,11 +232,11 @@ export function useTicket(db: Db, code: string, storeId: string): TicketUseResul
     const store = db.prepare("SELECT id, name FROM stores WHERE id = ?").get(storeId) as { id: string; name: string } | undefined;
     if (!store) throw new HttpError(404, "找不到門市。");
     const ticket = db.prepare(
-      `SELECT t.id, t.status, t.expires_on AS expiresOn, r.brand_id AS brandId,
+      `SELECT t.id, t.status, t.expires_on AS expiresOn, r.brand_id AS brandId, r.item_id AS itemId,
               EXISTS (SELECT 1 FROM ticket_gifts og WHERE ${OPEN_GIFT}) AS gifting
        FROM tickets t JOIN redemptions r ON r.id = t.redemption_id WHERE t.code = @code`,
     ).get({ code, displayTime: getDisplayTime(db) }) as
-      { id: string; status: StoredTicketStatus; expiresOn: string | null; brandId: string; gifting: 0 | 1 } | undefined;
+      { id: string; status: StoredTicketStatus; expiresOn: string | null; brandId: string; itemId: string; gifting: 0 | 1 } | undefined;
     if (!ticket) throw new HttpError(404, "找不到票券。");
     const ticketId = ticket.id;
     const reason = ticketUseRejection(
@@ -249,7 +250,8 @@ export function useTicket(db: Db, code: string, storeId: string): TicketUseResul
     db.prepare("INSERT INTO ticket_uses (id, ticket_id, store_id, at, display_time) VALUES (?, ?, ?, ?, ?)")
       .run(randomUUID(), ticketId, storeId, usedAt, getDisplayTime(db));
     db.prepare("UPDATE tickets SET status = 'used' WHERE id = ? AND status = 'unused'").run(ticketId);
-    return { ticketId, status: "used" as const, usedAt, store };
+    const merchantBonus = demoMerchantBonus(ticket.itemId);
+    return { ticketId, status: "used" as const, usedAt, store, ...(merchantBonus ? { merchantBonus } : {}) };
   }).immediate();
 }
 

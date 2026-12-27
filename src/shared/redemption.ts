@@ -72,6 +72,8 @@ export interface TicketUseResult {
   status: "used";
   usedAt: string;
   store: NamedLink;
+  /** 固定的商家加碼優惠展示；只在成功核銷且品項適用時回傳，不是新票券。 */
+  merchantBonus?: string;
 }
 
 export interface AdminRedemption {
@@ -154,5 +156,19 @@ export function ticketUseRejection(
   if (isExpired(ticket.expiresOn, today)) return "ticket-expired";
   if (ticket.gifting) return "ticket-gifting";
   if (!ticket.stores.some((s) => s.id === storeId && s.brandId === ticket.brandId)) return "store-not-applicable";
+  return null;
+}
+
+/** #58：只供首版虛構品牌核銷後的加碼優惠展示。正式優惠須由企業提供，不在此規則中。 */
+export function demoMerchantBonus(itemId: string): string | null {
+  return itemId === "redemption-cloudbean-latte" ? "同次消費加購甜點現折 NT$20" : null;
+}
+
+/** 未使用只預告；有成功核銷紀錄才展示當次優惠已解鎖。不核發新券、不扣點。 */
+export function merchantBonusForTicket(ticket: Pick<MemberTicket, "itemId" | "status" | "usedAt" | "usedStore">): { offer: string; unlocked: boolean } | null {
+  const offer = demoMerchantBonus(ticket.itemId);
+  if (!offer) return null;
+  if (ticket.status === "unused") return { offer, unlocked: false };
+  if (ticket.status === "used" && ticket.usedAt && ticket.usedStore) return { offer, unlocked: true };
   return null;
 }
