@@ -380,9 +380,12 @@ export async function askAssistant(
     // 名稱去掉品牌與「兌換券」再比對，「雲豆咖啡的季節單品豆」也算提到
     const mentioned = [...tools.items.values()].filter((i) => step.message.includes(spokenName(i)));
     const wanted = input.understood;
-    const traitOrder = wanted?.wants.length === 1 ? traitOrderProblem(wanted.wants[0], [...offers.values()].map(({ item }) => item)) : null;
+    // 會員明說的特性（例如「熱的」）。同一個需求常被拆成好幾項，所以每一項都檢查；會員自己點名排第一的品項時不管
+    const cardItems = [...offers.values()].map(({ item }) => item);
+    const said = wanted && cardItems.length && !asks(cardItems[0].id) ? [...wanted.wants, ...wanted.others].filter((want) => question.includes(want)) : [];
+    const [traitOrder] = said.flatMap((want) => { const found = traitOrderProblem(want, cardItems); return found ? [{ ...found, want }] : []; });
     const reminders = answer && !reminded && input.callsLeft > 1 ? [
-      ...(traitOrder ? [`會員要「${wanted!.wants[0]}」：${traitOrder.better}的說明寫明「${traitOrder.trait}」，排在第一的${traitOrder.first}沒有。較近或營業中不能取代會員明說的條件；請把最符合的排第一並先介紹，確定原本的更適合才維持。`] : []),
+      ...(traitOrder ? [`會員要「${traitOrder.want}」：${traitOrder.better}的說明寫明「${traitOrder.trait}」，排在第一的${traitOrder.first}沒有。較近或營業中不能取代會員明說的條件；請把最符合的排第一並先介紹，確定原本的更適合才維持。`] : []),
       ...(tools.proposed.size > 0 && step.comboIds.length === 0 ? ["算出了點數足夠的組合，但 comboIds 是空的。如果 message 推薦了組合，請填上；沒有推薦就維持空的。"] : []),
       ...(wanted?.sameStore && combos.length === 0 ? [`會員要在同一家店領齊，但沒有推薦組合。能一次領兩種以上品項的門市：${tools.oneStop()}。依會員的原話重新判斷有沒有合適的搭配，用 calculate 確認；確定沒有才維持原樣。`] : []),
       ...((wanted?.wants.length ?? 0) > 1 && combos.length === 0 && tools.proposed.size === 0 && tools.shortages.length === 0
@@ -398,7 +401,7 @@ export async function askAssistant(
       // AI 來不及重排（逾時或額度用完）時，由平台把符合特性的品項排第一，並寫在文字裡
       acceptable = traitOrder ? {
         ...reply,
-        message: `${reply.message}最符合「${wanted!.wants[0]}」的是${traitOrder.better}。`,
+        message: `${reply.message}最符合「${traitOrder.want}」的是${traitOrder.better}。`,
         offers: [...reply.offers].sort((a, b) => Number(b.item.title === traitOrder.better) - Number(a.item.title === traitOrder.better)),
       } : reply;
       input.problem = `請檢查上一步的回答，只補充缺少的內容，沒有提到的部分維持原本推薦的品項與順序，重新輸出完整的 answer：${reminders.join("")}上一步的回答：${JSON.stringify({ message: step.message, cards: step.cards, comboIds: step.comboIds })}`;

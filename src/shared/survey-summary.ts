@@ -101,6 +101,17 @@ export interface OpinionGroup {
 const plain = (text: string) => text.replace(/[\p{P}\p{S}\s]/gu, "");
 export const TITLE_MAX = 60;
 
+const groupKey = ({ topic, kind }: Opinion) => `${topic}:${kind === "praise"}`;
+
+/**
+ * 同一則回覆的兩個意見分屬不同組，片段卻互相包含的回覆編號。
+ * 例如「品質不錯，但有點貴」整句被抄成稱讚，稱讚的重點就會混進價格。
+ */
+export function overlappingOpinions(opinions: Opinion[]): string[] {
+  return [...new Set(opinions.filter((a) => opinions.some((b) => a !== b && a.responseId === b.responseId && groupKey(a) !== groupKey(b)
+    && plain(a.quote).includes(plain(b.quote)))).map(({ responseId }) => responseId))];
+}
+
 /**
  * 依議題把意見分組，稱讚與需要處理的意見分開。
  * 片段不在該則原文裡的意見不採用；同組只要有一個不滿意，就列為不滿意，讓點鑽人員優先處理。
@@ -109,9 +120,10 @@ export function groupOpinions(opinions: Opinion[], answers: { responseId: string
   const texts = new Map<string, string>();
   for (const { responseId, text } of answers) texts.set(responseId, `${texts.get(responseId) ?? ""}\n${plain(text)}`);
   const groups = new Map<string, OpinionGroup>();
-  for (const { responseId, quote, topic, kind } of opinions) {
+  for (const opinion of opinions) {
+    const { responseId, quote, kind } = opinion;
     if (!plain(quote) || !texts.get(responseId)?.includes(plain(quote))) continue;
-    const key = `${topic}:${kind === "praise"}`;
+    const key = groupKey(opinion);
     const group = groups.get(key) ?? { kind, quotes: [], responseIds: [] };
     if (kind === "complaint") group.kind = kind;
     if (!group.quotes.includes(quote)) group.quotes.push(quote);

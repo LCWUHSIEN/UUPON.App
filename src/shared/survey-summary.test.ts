@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptSummary, groupOpinions, groupTitle, maskPersonalData, type Opinion, tallyChoices, uncitedResponses } from "./survey-summary";
+import { acceptSummary, groupOpinions, groupTitle, maskPersonalData, overlappingOpinions, type Opinion, tallyChoices, uncitedResponses } from "./survey-summary";
 
 describe("問卷原文的去識別化", () => {
   it.each([
@@ -89,6 +89,14 @@ describe("把 AI 拆出的意見分組", () => {
       { kind: "praise", quotes: ["燕麥奶的味道很好。"], responseIds: ["r1"] },
       { kind: "praise", quotes: ["店員很親切！"], responseIds: ["r3"] },
     ]);
+  });
+
+  it("找出不同意見抄了同一段原文的回覆；各抄各的、或同一議題重複時不算", () => {
+    const whole = { responseId: "r1", quote: "黑糖燕麥拿鐵太甜，燕麥奶的味道很好。" };
+    expect(overlappingOpinions([{ ...whole, topic: sweet, kind: "complaint" }, { ...whole, topic: "風味與品質", kind: "praise" }, opinions[2]])).toEqual(["r1"]);
+    expect(overlappingOpinions([opinions[0], { ...whole, topic: "風味與品質", kind: "praise" }])).toEqual(["r1"]);
+    expect(overlappingOpinions(opinions)).toEqual([]);
+    expect(overlappingOpinions([opinions[0], { ...whole, topic: sweet, kind: "suggestion" }])).toEqual([]);
   });
 
   it("片段不在該則原文裡，或回覆不存在時不採用", () => {

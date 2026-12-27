@@ -2054,6 +2054,20 @@ describe("兌換助理", () => {
     const fallback = (await ask("想喝碗熱的")).body;
     expect(fallback.message).toContain("最符合「熱的」的是好食堂味噌湯兌換券。");
     expect(fallback.offers[0].item.id).toBe("redemption-haoshi-soup");
+
+    // 同一個需求被拆成兩項，或 AI 把條件改寫成品項名稱時，仍然要檢查
+    for (const wants of [["熱的", "暖胃"], ["熱拿鐵", "味噌湯", "熱的"]]) {
+      const split = script({ action: "answer", message: "推薦拿鐵，也有味噌湯。", cards, request: { goal: "暖胃", wants } }, () => { throw new Error("timeout"); });
+      const reply = (await ask("想喝碗熱的")).body;
+      expect(split[1].problem).toContain("說明寫明「熱」");
+      expect(reply.message).toContain("最符合「熱的」的是好食堂味噌湯兌換券。");
+      expect(reply.offers[0].item.id).toBe("redemption-haoshi-soup");
+    }
+    // 會員自己點名的品項，不因為說明沒寫「熱」就被換掉
+    const named = script({ action: "answer", message: "推薦拿鐵，也有味噌湯。", cards, request: { goal: "兩樣", wants: ["熱拿鐵", "味噌湯"] } },
+      { action: "answer", message: "推薦拿鐵，也有味噌湯。", cards, request: { goal: "兩樣", wants: ["熱拿鐵", "味噌湯"] } });
+    expect((await ask("想要熱的燕麥拿鐵，也看看味噌湯")).body.offers[0].item.id).toBe(latte);
+    expect(named[1]?.problem ?? "").not.toContain("說明寫明「熱」");
   });
 
   it("會員一次要好幾樣卻沒有算組合時，提醒一次", async () => {
@@ -2531,6 +2545,20 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
       ] });
       expect(requests.map((r) => r.model)).toEqual(["smart-model", "smart-model"]);
       expect(requests[1].input).toEqual([{ group: 0, quotes: ["太甜", "糖漿少一點"] }]);
+    }
+  });
+
+  it("問卷摘要：一則回覆的兩個意見抄了同一段時，只把那一則送回去重拆；重拆失敗或仍重複就沿用原本的", async () => {
+    const answers = [{ responseId: "r1", text: "品質不錯，但有點貴" }, { responseId: "r2", text: "店員親切" }];
+    const whole = [{ topic: "風味與品質", kind: "praise" }, { topic: "價格", kind: "complaint" }].map((o) => ({ ...o, responseId: "r1", quote: "品質不錯，但有點貴" }));
+    const split = [{ ...whole[0], quote: "品質不錯" }, { ...whole[1], quote: "有點貴" }];
+    const kind = { responseId: "r2", quote: "店員親切", topic: "服務態度", kind: "praise" };
+    for (const [again, titles] of [[() => ({ opinions: split }), ["品質不錯", "有點貴"]], [() => ({ opinions: whole }), ["品質不錯，但有點貴", "品質不錯，但有點貴"]],
+      [() => { throw new Error("timeout"); }, ["品質不錯，但有點貴", "品質不錯，但有點貴"]]] as const) {
+      const { model, requests } = fakeModel((request) => ((request.input as { problem?: string }).problem ? again() : { opinions: [...whole, kind] }));
+      const { points } = await geminiProviders(model, models).surveySummary.summarize({ questions: [{ question: "想法？", answers }] }) as { points: { title: string }[] };
+      expect(points.map((x) => x.title).sort()).toEqual([...titles, "店員親切"].sort());
+      expect(requests[1].input).toMatchObject({ answers: [answers[0]], problem: expect.stringContaining("不可重疊") });
     }
   });
 
