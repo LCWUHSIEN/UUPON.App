@@ -357,7 +357,8 @@ export async function askAssistant(
         }) : [];
     // 會員要的組合差幾點、最多能換幾份，AI 沒寫時由平台補上；AI 自己試算的組合不補
     const asks = (itemId: string) => asksFor(question, tools.items.get(itemId)!);
-    const numbers = numbersIn(corrected);
+    // 營業時間不是點數或份數，「20:00」不能當成已經說了差 20 點
+    const numbers = numbersIn(corrected.replace(/\d{1,2}[:：]\d{2}/g, ""));
     // 問「最多幾杯」時，答案是上限；AI 為了找上限多試一份差幾點，不必告訴會員
     const asksForMost = /最多.*幾/.test(question);
     const facts = answer ? [
@@ -370,7 +371,11 @@ export async function askAssistant(
       const hours = tools.hoursOn(x.id, visit);
       return `${x.name}${when}沒有營業（${hours === "公休" ? "當天公休" : `營業時間 ${hours}`}）。`;
     }).join("");
-    const message = offers.size === 1 ? useMeasureWord(full, question) : full;
+    // 只推薦一家門市，文字只寫「該店」卻沒說是哪一家時，換成店名
+    const [only, ...others] = new Set([...offers.values()].map(({ store }) => store.name));
+    const shortName = only?.slice(only.lastIndexOf(" ") + 1);
+    const located = only && others.length === 0 && !full.includes(shortName!) ? full.replace(/該店|該門市|這家店/, only) : full;
+    const message = offers.size === 1 ? useMeasureWord(located, question) : located;
     const reply: AssistantReply = {
       kind: step.action, message, balance: tools.balance, offers: [...offers.values()], combos,
       // 附近品項一開始就附給 AI，所以回答一定參考過
@@ -380,10 +385,11 @@ export async function askAssistant(
     // 名稱去掉品牌與「兌換券」再比對，「雲豆咖啡的季節單品豆」也算提到
     const mentioned = [...tools.items.values()].filter((i) => step.message.includes(spokenName(i)));
     const wanted = input.understood;
-    // 會員明說的特性（例如「熱的」）。同一個需求常被拆成好幾項，所以每一項都檢查；會員自己點名排第一的品項時不管
+    // 會員明說的特性（例如「熱的」）。同一個需求常被拆成好幾項或換個說法，所以每一項都檢查；原話沒提到的特性、會員自己點名排第一的品項不管
     const cardItems = [...offers.values()].map(({ item }) => item);
-    const said = wanted && cardItems.length && !asks(cardItems[0].id) ? [...wanted.wants, ...wanted.others].filter((want) => question.includes(want)) : [];
-    const [traitOrder] = said.flatMap((want) => { const found = traitOrderProblem(want, cardItems); return found ? [{ ...found, want }] : []; });
+    const [traitOrder] = wanted && cardItems.length && !asks(cardItems[0].id)
+      ? [...wanted.wants, ...wanted.others].flatMap((want) => { const found = traitOrderProblem(want, cardItems); return found && question.includes(found.trait) ? [{ ...found, want: `${found.trait}的` }] : []; })
+      : [];
     const reminders = answer && !reminded && input.callsLeft > 1 ? [
       ...(traitOrder ? [`會員要「${traitOrder.want}」：${traitOrder.better}的說明寫明「${traitOrder.trait}」，排在第一的${traitOrder.first}沒有。較近或營業中不能取代會員明說的條件；請把最符合的排第一並先介紹，確定原本的更適合才維持。`] : []),
       ...(tools.proposed.size > 0 && step.comboIds.length === 0 ? ["算出了點數足夠的組合，但 comboIds 是空的。如果 message 推薦了組合，請填上；沒有推薦就維持空的。"] : []),

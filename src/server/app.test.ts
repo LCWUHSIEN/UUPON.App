@@ -1922,7 +1922,7 @@ describe("兌換助理", () => {
   it("追問改變條件時，告訴 AI 上一輪的組合差幾點；AI 沒寫時由平台補上", async () => {
     const history = [{ question: "同一家店拿齊", reply: "拿鐵加單品豆", itemIds: [latte, beans], combos: [[{ itemId: latte, quantity: 1 }, { itemId: beans, quantity: 1 }]] }];
     const other = [{ itemId: latte, quantity: 1 }, { itemId: "redemption-dailypick-notebook", quantity: 1 }];
-    const answer = { action: "answer", message: "改換拿鐵加筆記本，共 80 點。", comboIds: ["combo-1"] };
+    const answer = { action: "answer", message: "改換拿鐵加筆記本，共 80 點，信義店營業到 20:00。", comboIds: ["combo-1"] };
     const seen = script(calculate(other, 120), answer);
     const { body } = await ask("那如果要留 120 點呢？", { history });
     expect(result(seen[1]).previousCombos).toMatchObject([{ total: 100, available: 80, short: 20 }]);
@@ -2056,7 +2056,7 @@ describe("兌換助理", () => {
     expect(fallback.offers[0].item.id).toBe("redemption-haoshi-soup");
 
     // 同一個需求被拆成兩項，或 AI 把條件改寫成品項名稱時，仍然要檢查
-    for (const wants of [["熱的", "暖胃"], ["熱拿鐵", "味噌湯", "熱的"]]) {
+    for (const wants of [["熱的", "暖胃"], ["熱拿鐵", "味噌湯", "熱的"], ["熱的飲品或湯品"]]) {
       const split = script({ action: "answer", message: "推薦拿鐵，也有味噌湯。", cards, request: { goal: "暖胃", wants } }, () => { throw new Error("timeout"); });
       const reply = (await ask("想喝碗熱的")).body;
       expect(split[1].problem).toContain("說明寫明「熱」");
@@ -2068,6 +2068,14 @@ describe("兌換助理", () => {
       { action: "answer", message: "推薦拿鐵，也有味噌湯。", cards, request: { goal: "兩樣", wants: ["熱拿鐵", "味噌湯"] } });
     expect((await ask("想要熱的燕麥拿鐵，也看看味噌湯")).body.offers[0].item.id).toBe(latte);
     expect(named[1]?.problem ?? "").not.toContain("說明寫明「熱」");
+  });
+
+  it("只推薦一家門市，文字只寫「該店」時換成店名；已經寫了店名就不改", async () => {
+    const cards = [{ itemId: latte, storeId: "store-cloudbean-xinyi" }];
+    script({ action: "answer", message: "推薦燕麥拿鐵，該店目前有營業。", cards });
+    expect((await ask("推薦一杯咖啡")).body.message).toBe("推薦燕麥拿鐵，雲豆咖啡 信義店目前有營業。");
+    script({ action: "answer", message: "推薦信義店的燕麥拿鐵，該店目前有營業。", cards });
+    expect((await ask("推薦一杯咖啡")).body.message).toBe("推薦信義店的燕麥拿鐵，該店目前有營業。");
   });
 
   it("會員在找東西，文字只提到一個品項卻沒有附卡片時，提醒一次；只是問資訊時不提醒", async () => {
