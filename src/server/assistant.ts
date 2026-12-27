@@ -5,9 +5,12 @@ import {
   ASSISTANT_MAX_CALLS,
   ASSISTANT_TIMEOUT_MS,
   collectNumbers,
+  falseOpenClaims,
   numbersIn,
+  asksFor, quantityMismatches, traitOrderProblem, useMeasureWord,
   quoteCombo,
   sharedStores,
+  spokenName,
   unsupportedNumbers,
   type AssistantCombo,
   type AssistantReply,
@@ -48,11 +51,11 @@ function assistantTools(db: Db, memberId: string, location: Location, previous: 
   const seen = new Map<string, NearbyOffer>();
   const combos = new Map<string, AssistantCombo>();
   /** 點數不夠的單一品項，最多能換幾份 */
-  const limits: { title: string; max: number }[] = [];
+  const limits: { itemId: string; title: string; max: number }[] = [];
   /** AI 自己提出、點數足夠的組合；不含系統附上的替代組合 */
   const proposed = new Set<string>();
   /** 會員要的組合差幾點：AI 列在第一個、算出不夠的，以及上一輪推薦過、在新條件下不夠的 */
-  const shortages: { title: string; short: number }[] = [];
+  const shortages: { title: string; total: number; short: number; lines: ComboLine[]; previous: boolean }[] = [];
 
   const remember = (r: SearchResult) => {
     const item = items.get(r.itemId);
@@ -145,6 +148,12 @@ function assistantTools(db: Db, memberId: string, location: Location, previous: 
               };
             });
         };
+        /** 同一種品項要太多份時，直接附上最多能換的份數 */
+        const mostOf = (lines: ComboLine[], max: number) => {
+          if (lines.length !== 1 || max < 1) return null;
+          const { comboId, title, result } = quote([{ ...lines[0], quantity: max }]);
+          return { comboId, title, maxQuantity: max, total: result.total, balanceAfter: result.balanceAfter, note: `這個品項最多只能換 ${max} 份。會員的重點是這個品項時，用它的 comboId 推薦。` };
+        };
         const shortNote = (short: number) =>
           `超過可用點數，不能推薦這個組合。這是會員要的組合時，message 要寫出差 ${short} 點，再從 alternatives 挑符合需求的推薦；都不適合時，自己找其他換法或說明沒有。`;
 
@@ -155,22 +164,24 @@ function assistantTools(db: Db, memberId: string, location: Location, previous: 
           const { comboId, title, chosen, stores, result } = quote(lines);
           if (comboId) proposed.add(comboId);
           else {
-            if (i === 0 && shortages.length === 0) shortages.push({ title, short: result.short });
-            if (chosen.length === 1) limits.push({ title: chosen[0].title, max: result.lines[0].maxQuantity });
+            const shownBefore = previous.some((p) => comboKey(p) === comboKey(lines));
+            if (shownBefore || (i === 0 && shortages.length === 0)) shortages.push({ title, total: result.total, short: result.short, lines, previous: shownBefore });
+            if (chosen.length === 1) limits.push({ itemId: chosen[0].id, title: chosen[0].title, max: result.lines[0].maxQuantity });
           }
           return {
             comboId, pointBalance: balance, total: result.total, available: result.available, short: result.short, balanceAfter: result.balanceAfter,
             sameStores: open(stores),
             lines: result.lines.map((l, n) => ({ ...l, title: chosen[n].title, ...(stores.length === 0 && { stores: open(chosen[n].stores) }) })),
             ...(stores.length === 0 && { storeNote: "沒有一家店能一次領齊，推薦時要說明要去不同門市。" }),
-            ...(comboId === null && { note: shortNote(result.short), alternatives: alternatives(lines, result.available) }),
+            ...(comboId === null && { note: shortNote(result.short), alternatives: alternatives(lines, result.available),
+              ...(lines.length === 1 && { most: mostOf(lines, result.lines[0].maxQuantity) }) }),
           };
         });
         // 條件改變時（例如多留一些點數），上一輪推薦過的組合可能不夠了，一併告訴 AI
         const previousCombos = previous.filter((lines) => !asked.has(comboKey(lines))).flatMap((lines) => {
           const { title, stores, result } = quote(lines);
           if (result.short === 0) return [];
-          shortages.push({ title, short: result.short });
+          shortages.push({ title, total: result.total, short: result.short, lines, previous: true });
           return [{
             title, total: result.total, available: result.available, short: result.short, sameStores: open(stores),
             note: `上一輪推薦的組合在這次的條件下點數不夠。會員是在修改條件時，message 要寫出它差 ${result.short} 點。`,
@@ -233,7 +244,14 @@ function assistantTools(db: Db, memberId: string, location: Location, previous: 
     const here = [...items.values()].filter((i) => i.stores.some((x) => x.id === s.id));
     return here.length > 1 ? [`${s.name}（${here.map((i) => `${i.title} ${i.pointCost} 點`).join("、")}）`] : [];
   }).join("；");
-  return { run, oneStop, nearby, items, balance, now, categories, combos, offerAt, offerFor, limits, proposed, shortages };
+  return { run, oneStop, nearby, items, balance, now, categories, combos, offerAt, offerFor, limits, proposed, shortages, storeOpenAt, hoursOn };
+}
+
+/** 把和平台資料矛盾的句子拿掉；有附上組合時，用平台算好的組合代替 */
+function rewriteSentences(message: string, wrong: (sentence: string) => boolean, combos: AssistantCombo[]): string {
+  const kept = message.split(/(?<=[。！？；\n])/).filter((sentence) => !wrong(sentence)).join("").trim();
+  const facts = combos.map((c) => `${c.lines.map((l) => `${l.title}×${l.quantity}`).join("＋")}，共 ${c.total} 點，兌換後剩 ${c.balanceAfter} 點。`);
+  return kept + (facts.length ? `可以換：${facts.join("或")}` : "") || "請參考下方的品項卡片。";
 }
 
 /** 一次提問：AI 逐步決定查什麼，平台執行唯讀工具並檢查回答。失敗時丟出 503，畫面退回關鍵字搜尋。 */
@@ -262,6 +280,8 @@ export async function askAssistant(
   const asked = [question, ...history.map((t) => t.question)].flatMap(numbersIn);
 
   let reminded = false;
+  /** 文字和平台資料矛盾而退回的次數；退回後仍然矛盾，就由平台改寫那一句 */
+  let contradicted = false;
   /** 已符合規則、只是被提醒補充的回答；之後的步驟沒有更好的結果時就用它 */
   let acceptable: AssistantReply | null = null;
   /** 這一步的輸出哪裡不能接受；沒有問題就回傳回答，用了工具則回傳 null */
@@ -302,35 +322,95 @@ export async function askAssistant(
         if (offer) offers.set(itemId, offer);
       }
     }
+    // 份數、總點數與營業狀態都有平台資料可以對照：矛盾時先退回一次，還是矛盾就用平台的資料改寫
+    const visit = input.understood?.at ?? tools.now;
+    // 卡片的門市那時沒有營業，而文字建議了同一品項另一家有營業的門市時，卡片跟著文字
+    for (const [itemId, { item, store }] of offers) {
+      if (tools.storeOpenAt(store.id, visit)) continue;
+      const better = item.stores.find((x) => step.message.includes(x.name.replace(item.brand.name, "").trim()) && tools.storeOpenAt(x.id, visit));
+      if (better) offers.set(itemId, tools.offerAt(itemId, better.id)!);
+    }
+    const recommended = [...offers.values()].map(({ store }) => ({ name: store.name, id: store.id, openNow: tools.storeOpenAt(store.id, tools.now), openThen: tools.storeOpenAt(store.id, visit) }));
+    const shown = combos.length ? combos.map((c) => c.lines) : [...tools.combos.values()].map((c) => c.lines);
+    const wrongQuantities = (text: string) =>
+      quantityMismatches(text, [...tools.items.values()], [...shown, ...tools.shortages.map((x) => x.lines), ...(history.at(-1)?.combos ?? [])]);
+    const mismatches = answer ? wrongQuantities(step.message) : [];
+    const falseOpen = answer ? falseOpenClaims(step.message, recommended) : [];
+    if ((mismatches.length || falseOpen.length) && !contradicted && input.callsLeft > 1) {
+      contradicted = true;
+      input.problem = [
+        ...(mismatches.length ? [`message 寫的份數或點數和平台的計算不同：${mismatches.join("；")}。只寫 comboIds 裡那個組合的品項、份數與總點數，推薦的品項不必更換。`] : []),
+        ...(falseOpen.length ? [`message 說門市現在可以前往或營業中，但 ${recommended.filter((x) => !x.openNow).map((x) => x.name).join("、")} 現在沒有營業。改寫這一句，推薦的品項與順序不必更換。`] : []),
+      ].join("");
+      return refuse("message：份數、點數或營業狀態和平台資料不同");
+    }
+    const corrected = mismatches.length || falseOpen.length
+      ? rewriteSentences(step.message, (text) => wrongQuantities(text).length > 0 || falseOpenClaims(text, recommended).length > 0, combos)
+      : step.message;
+    // 推薦的門市那時沒有營業、文字又沒寫營業時間時，由平台補上。品項很多時（例如列出全部可換的）只在全部都沒營業時補
+    const closed = recommended.filter((x) => !x.openThen);
+    const when = visit === tools.now ? "目前" : `在 ${Number(visit.slice(5, 7))}/${Number(visit.slice(8, 10))} ${visit.slice(11)} `;
+    const unmentioned = closed.length && (recommended.length <= 3 || closed.length === recommended.length)
+      ? [...new Map(closed.map((x) => [x.id, x])).values()].filter((x) => {
+          const hours = tools.hoursOn(x.id, visit);
+          return hours === "公休" ? !/公休|沒有營業|未營業|不營業|休息|沒開/.test(corrected) : !corrected.includes(hours.slice(0, 5));
+        }) : [];
+    // 會員要的組合差幾點、最多能換幾份，AI 沒寫時由平台補上；AI 自己試算的組合不補
+    const asks = (itemId: string) => asksFor(question, tools.items.get(itemId)!);
+    // 營業時間不是點數或份數，「20:00」不能當成已經說了差 20 點
+    const numbers = numbersIn(corrected.replace(/\d{1,2}[:：]\d{2}/g, ""));
+    // 問「最多幾杯」時，答案是上限；AI 為了找上限多試一份差幾點，不必告訴會員
+    const asksForMost = /最多.*幾/.test(question);
+    const facts = answer ? [
+      ...[...tools.shortages].sort((a, b) => Number(b.previous) - Number(a.previous)).filter(({ previous, lines }) => previous || (!asksForMost && lines.some((l) => asks(l.itemId)))).slice(0, 1)
+        .filter(({ short }) => !numbers.includes(short)).map(({ title, total, short, previous }) => `${previous ? `上一輪的組合（${title}）` : title}需要 ${total} 點，還差 ${short} 點。`),
+      ...tools.limits.filter(({ itemId }) => asks(itemId)).slice(0, 1)
+        .filter(({ max }) => max > 0 && !(numbers.includes(max) && /最多|頂多|上限/.test(corrected))).map(({ title, max }) => `${title}最多能換 ${max} 份。`),
+    ] : [];
+    const full = corrected + facts.join("") + unmentioned.map((x) => {
+      const hours = tools.hoursOn(x.id, visit);
+      return `${x.name}${when}沒有營業（${hours === "公休" ? "當天公休" : `營業時間 ${hours}`}）。`;
+    }).join("");
+    // 只推薦一家門市，文字只寫「該店」卻沒說是哪一家時，換成店名
+    const [only, ...others] = new Set([...offers.values()].map(({ store }) => store.name));
+    const shortName = only?.slice(only.lastIndexOf(" ") + 1);
+    const located = only && others.length === 0 && !full.includes(shortName!) ? full.replace(/該店|該門市|這家店/, only) : full;
+    const message = offers.size === 1 ? useMeasureWord(located, question) : located;
     const reply: AssistantReply = {
-      kind: step.action, message: step.message, balance: tools.balance, offers: [...offers.values()], combos,
+      kind: step.action, message, balance: tools.balance, offers: [...offers.values()], combos,
       // 附近品項一開始就附給 AI，所以回答一定參考過
       used: [...new Set([...input.toolLog.map((entry) => entry.call.tool), ...(answer ? ["find-items" as const] : [])])],
     };
     // 規則都符合，但可能漏了對會員有用的資訊：提醒一次，要不要改由 AI 決定
     // 名稱去掉品牌與「兌換券」再比對，「雲豆咖啡的季節單品豆」也算提到
-    const mentioned = [...tools.items.values()].filter((i) => step.message.includes(i.title.replace(i.brand.name, "").replace("兌換券", "")));
+    const mentioned = [...tools.items.values()].filter((i) => step.message.includes(spokenName(i)));
     const wanted = input.understood;
+    // 會員明說的特性（例如「熱的」）。同一個需求常被拆成好幾項或換個說法，所以每一項都檢查；原話沒提到的特性、會員自己點名排第一的品項不管
+    const cardItems = [...offers.values()].map(({ item }) => item);
+    const [traitOrder] = wanted && cardItems.length && !asks(cardItems[0].id)
+      ? [...wanted.wants, ...wanted.others].flatMap((want) => { const found = traitOrderProblem(want, cardItems); return found && question.includes(found.trait) ? [{ ...found, want: `${found.trait}的` }] : []; })
+      : [];
     const reminders = answer && !reminded && input.callsLeft > 1 ? [
+      ...(traitOrder ? [`會員要「${traitOrder.want}」：${traitOrder.better}的說明寫明「${traitOrder.trait}」，排在第一的${traitOrder.first}沒有。較近或營業中不能取代會員明說的條件；請把最符合的排第一並先介紹，確定原本的更適合才維持。`] : []),
       ...(tools.proposed.size > 0 && step.comboIds.length === 0 ? ["算出了點數足夠的組合，但 comboIds 是空的。如果 message 推薦了組合，請填上；沒有推薦就維持空的。"] : []),
       ...(wanted?.sameStore && combos.length === 0 ? [`會員要在同一家店領齊，但沒有推薦組合。能一次領兩種以上品項的門市：${tools.oneStop()}。依會員的原話重新判斷有沒有合適的搭配，用 calculate 確認；確定沒有才維持原樣。`] : []),
       ...((wanted?.wants.length ?? 0) > 1 && combos.length === 0 && tools.proposed.size === 0 && tools.shortages.length === 0
         ? [`會員一次想要 ${wanted!.wants.length} 樣東西（${wanted!.wants.join("、")}），但沒有推薦組合。先用 calculate 比較幾種搭配，同一品牌的不同品項也可以；確定沒有合適的才維持原樣。`] : []),
       ...(wanted?.reservePoints && combos.some((c) => c.balanceAfter < wanted.reservePoints!) ? [`會員要保留 ${wanted.reservePoints} 點，但推薦的組合兌換後不到這個點數。`] : []),
       ...(wanted?.sameStore && combos.some((c) => c.sameStores.length === 0) ? ["會員要在同一家店領齊，但推薦的組合要跑不同門市。換成同一家店的組合；做不到時在 message 說明。"] : []),
-      ...(mentioned.length > 1 && step.cards.length === 0 && step.comboIds.length === 0 ? ["message 提到多個品項，但 cards 與 comboIds 都是空的，會員沒有東西可以按。推薦一起換時，先用 calculate 算出組合再填 comboIds；只是分別推薦就填 cards；沒有推薦就維持原樣。"] : []),
+      ...(mentioned.length > (wanted?.wants.length ? 0 : 1) && step.cards.length === 0 && step.comboIds.length === 0 ? ["message 提到會員可以換的品項，但 cards 與 comboIds 都是空的，會員沒有東西可以按。推薦一起換時，先用 calculate 算出組合再填 comboIds；只是分別推薦就填 cards；沒有推薦就維持原樣。"] : []),
       ...(history.at(-1)?.combos.length && step.cards.length > 1 && step.comboIds.length === 0 && tools.proposed.size === 0 ? ["上一輪推薦的是組合，這次只有個別品項。如果是要會員一起換，先用 calculate 算出組合再填 comboIds；不是就維持原樣。"] : []),
-      ...(tools.shortages.length > 0 && tools.proposed.size === 0 && step.comboIds.length === 0 ? ["會員要的組合點數不夠，但沒有推薦替代的組合。calculate 結果的 alternatives 或其他換法符合需求時，填上 comboIds；確定沒有就維持原樣。"] : []),
-      ...tools.shortages.filter(({ short }) => !numbersIn(step.message).includes(short)).map(({ title, short }) => `message 沒有寫出點數差多少（${title}差 ${short} 點）。這是會員要的、或上一輪推薦過的組合時，請補上。`),
-      ...tools.limits.filter(({ max }) => max > 0 && !numbersIn(step.message).includes(max)).map(({ title, max }) => `會員要的份數點數不夠，message 沒有寫出最多能換幾份（${title}最多 ${max} 份）。`),
-      ...(step.cards.length > 0 && step.cards.length <= 3 && !/\d:\d\d/.test(step.message) && input.toolLog.every((e) => e.call.at === null)
-        && step.cards.some((c) => !tools.offerAt(c.itemId, c.storeId)!.store.openNow)
-        ? ["推薦的門市現在沒有營業，message 沒有寫出營業時間。"] : []),
+      ...(tools.shortages.length > 0 && tools.proposed.size === 0 && step.comboIds.length === 0 ? ["會員要的組合點數不夠，但沒有推薦替代的組合。calculate 結果的 alternatives、most 或其他換法符合需求時，填上 comboIds；確定沒有就維持原樣。"] : []),
     ] : [];
     if (reminders.length) {
       reminded = true;
-      acceptable = reply;
-      input.problem = `請檢查上一步的回答，補充後重新輸出完整的 answer：${reminders.join("")}上一步的回答：${JSON.stringify({ message: step.message, cards: step.cards, comboIds: step.comboIds })}`;
+      // AI 來不及重排（逾時或額度用完）時，由平台把符合特性的品項排第一，並寫在文字裡
+      acceptable = traitOrder ? {
+        ...reply,
+        message: `${reply.message}最符合「${traitOrder.want}」的是${traitOrder.better}。`,
+        offers: [...reply.offers].sort((a, b) => Number(b.item.title === traitOrder.better) - Number(a.item.title === traitOrder.better)),
+      } : reply;
+      input.problem = `請檢查上一步的回答，只補充缺少的內容，沒有提到的部分維持原本推薦的品項與順序，重新輸出完整的 answer：${reminders.join("")}上一步的回答：${JSON.stringify({ message: step.message, cards: step.cards, comboIds: step.comboIds })}`;
       return refuse("answer：需要補充");
     }
     return reply;

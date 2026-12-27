@@ -39,7 +39,7 @@ test("贈送票券、好友領取並核銷，贈送者看到已送出，管理�
   await dialog.getByRole("button", { name: "產生贈送連結" }).click();
   await expect(giftCard(page)).toContainText("連結有效至 2026-12-23 10:00");
   await expect(page.getByText("贈送中", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "前往門市核銷（展示）" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "核銷", exact: true })).toHaveCount(0);
   await page.screenshot({ path: evidence("ticket-gift/2-waiting.png"), fullPage: true });
 
   // 自己打開連結不能領取，切換成好友才可以
@@ -58,9 +58,9 @@ test("贈送票券、好友領取並核銷，贈送者看到已送出，管理�
   await expect(page.getByRole("button", { name: "送給好友" })).toHaveCount(0);
   await page.screenshot({ path: evidence("ticket-gift/4-received.png"), fullPage: true });
 
-  await page.getByRole("link", { name: "前往門市核銷（展示）" }).click();
-  await expect(page.getByLabel("票券編號")).not.toHaveValue(id);
-  await page.getByLabel("本門市").selectOption({ label: "雲豆咖啡 信義店" });
+  await page.getByRole("button", { name: "核銷", exact: true }).click();
+  // 領取後換了新的票券編號，QR code 也跟著換
+  await expect(page.getByRole("img", { name: /的 QR code$/ })).not.toHaveAccessibleName(new RegExp(id));
   await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByText(/核銷成功/)).toBeVisible();
 
@@ -91,7 +91,7 @@ test("領取前可以複製與收回連結；收回後好友看到說明，票�
   await expect(page.getByRole("heading", { name: "贈送中的票券" })).toBeVisible();
   await page.goto(`/tickets/${id}`);
   await giftCard(page).getByRole("button", { name: "收回" }).click();
-  await expect(page.getByRole("link", { name: "前往門市核銷（展示）" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "核銷", exact: true })).toBeVisible();
 
   await page.goto(link);
   await page.getByLabel("示範會員").selectOption({ label: "小樂" });

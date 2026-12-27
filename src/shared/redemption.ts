@@ -159,6 +159,9 @@ export function ticketUseRejection(
   return null;
 }
 
+/** 模擬核銷時帶入的門市：會員不用選，取第一家適用門市；沒有適用門市時是 undefined */
+export const demoRedeemStore = <T extends NamedLink>(stores: readonly T[]): T | undefined => stores[0];
+
 /** #58：只供首版虛構品牌核銷後的加碼優惠展示。正式優惠須由企業提供，不在此規則中。 */
 export function demoMerchantBonus(itemId: string): string | null {
   return itemId === "redemption-cloudbean-latte" ? "同次消費加購甜點現折 NT$20" : null;

@@ -7,7 +7,7 @@ import { detectImageType, MAX_IMAGE_BYTES } from "./images";
 import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, radiusOptions, testLocations, type TestLocationId } from "./search";
 import { operationGroupIds } from "./operation-log";
 import { roleIds } from "./roles";
-import { opinionKinds } from "./survey-summary";
+import { opinionKinds, opinionTopics, TITLE_MAX } from "./survey-summary";
 import { MAX_SURVEY_QUESTIONS } from "./templates";
 
 export const surveySubmissionSchema = z.strictObject({
@@ -204,10 +204,25 @@ export const readNotificationsSchema = z.strictObject({
 /** AI 輸出的問卷摘要；不符合這個格式就視為 AI 失敗。引用的回覆另由 acceptSummary 檢查 */
 export const surveySummarySchema = z.strictObject({
   points: z.array(z.strictObject({
-    title: z.string().trim().min(1).max(60),
+    title: z.string().trim().min(1).max(TITLE_MAX),
     kind: z.enum(opinionKinds),
     responseIds: z.array(z.string().min(1)).max(200),
-  })).max(10),
+  })).max(opinionTopics.length * 2),
+});
+
+/** AI 從問卷回覆拆出的意見；片段是否真的在原文裡由 groupOpinions 檢查 */
+export const surveyOpinionsSchema = z.strictObject({
+  opinions: z.array(z.strictObject({
+    responseId: z.string().min(1),
+    quote: z.string().min(1),
+    topic: z.enum(opinionTopics),
+    kind: z.enum(opinionKinds),
+  })),
+});
+
+/** AI 替每組意見寫的標題；group 是組別的序號 */
+export const surveyTitlesSchema = z.strictObject({
+  titles: z.array(z.strictObject({ group: z.number().int(), title: z.string() })),
 });
 
 /** 點鑽人員給 AI 的活動需求 */

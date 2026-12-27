@@ -23,7 +23,6 @@ const sections: [prefix: string, tab: string][] = [
   ["/tickets", "/me"],
   ["/gifts", "/me"],
   ["/points", "/me"],
-  ["/store-redeem", "/me"],
   ["/me", "/me"],
   ["/rewards", "/rewards"],
   ["/surveys", "/surveys"],
@@ -76,7 +75,7 @@ export function MemberLayout() {
         </InlineField>
         <TextLink to="/admin">前往點鑽管理端</TextLink>
       </TopBar>
-      <MemberFrame tabs={tabs.map((t) => ({ ...t, current: t.to === current }))} scene={sceneOf(pathname, current)}
+      <MemberFrame tabs={tabs.map((t) => ({ ...t, current: t.to === current }))} scene={sceneOf(pathname, current)} lively={pathname === "/"}
         notifications={{ to: "/notifications", unread: notices?.unread ?? 0, current: pathname === "/notifications" }}>
         {/* 切換會員後重新載入頁面內容 */}
         <Fragment key={memberId}><Outlet context={{ setTaskKind, notices, noticesError: loaded.error, reloadNotices: reload } satisfies MemberOutletContext} /></Fragment>

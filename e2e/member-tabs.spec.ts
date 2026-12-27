@@ -56,7 +56,6 @@ test("每個子頁都標示正確的目前分頁", async ({ page, request }) => 
     [`/tickets/${ticket}`, "個人"],
     ["/points", "個人"],
     ["/tasks/completed", "個人"],
-    ["/store-redeem", "個人"],
   ];
   for (const [path, tab] of cases) {
     await page.goto(path);
@@ -108,7 +107,7 @@ test("個人：可以到票券、點數紀錄、已完成的任務，並設定�
 test("會員端畫面沒有連到折抵搜尋的連結", async ({ page, request }) => {
   const ticket = await earnTicket(request);
   for (const path of ["/", "/tasks", "/surveys", `/tasks/${survey}`, `/tasks/${purchase}`, "/tasks/completed", "/rewards", `/rewards/${latte}`,
-    "/me", "/tickets", `/tickets/${ticket}`, "/points", "/brands", "/brands/brand-haoshi", "/stores/store-haoshi-neihu", "/store-redeem"]) {
+    "/me", "/tickets", `/tickets/${ticket}`, "/points", "/brands", "/brands/brand-haoshi", "/stores/store-haoshi-neihu"]) {
     await page.goto(path);
     // 等資料載入完，連結才會全部出現
     await page.waitForLoadState("networkidle");

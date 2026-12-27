@@ -1,4 +1,4 @@
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import type { SentGift } from "../../shared/gift";
 import type { PointSummary } from "../../shared/points";
 import { merchantBonusForTicket, type MemberTicket } from "../../shared/redemption";
@@ -8,7 +8,8 @@ import { useLoad } from "../useLoad";
 import { MerchantBonus } from "./MerchantBonus";
 import { TicketGift } from "./TicketGift";
 import { PointsBalance } from "./PointsBalance";
-import { storeRedeemPath, TicketBadge, TicketCard } from "./TicketCard";
+import { TicketBadge, TicketCard } from "./TicketCard";
+import { TicketRedeem } from "./TicketRedeem";
 
 export function TicketsPage() {
   const tickets = useLoad(() => api<{ tickets: MemberTicket[] }>("/member/tickets"), []);
@@ -77,6 +78,7 @@ export function TicketsPage() {
 
 function TicketDetailView({ id }: { id: string }) {
   const result = useLoad(() => api<{ ticket: MemberTicket }>(`/member/tickets/${encodeURIComponent(id)}`), [id]);
+  const [params] = useSearchParams();
   const ticket = result.data?.ticket;
   const merchantBonus = ticket ? merchantBonusForTicket(ticket) : null;
   return (
@@ -93,11 +95,9 @@ function TicketDetailView({ id }: { id: string }) {
               {ticket.expiresOn && <Text strong>有效至 {ticket.expiresOn}（含當日）</Text>}
               {ticket.received && <Text>{ticket.received.from}送的票券{ticket.received.message && `：「${ticket.received.message}」`}</Text>}
               <Text strong>票券編號 <code>{ticket.code}</code></Text>
-              {ticket.status === "unused" && (
-                <ButtonLink variant="primary" to={storeRedeemPath(ticket.code)}>前往門市核銷（展示）</ButtonLink>
-              )}
             </Stack>
           </Card>
+          <TicketRedeem ticket={ticket} startOpen={params.get("redeem") !== null} onChanged={result.reload} />
           {merchantBonus && <Card><MerchantBonus {...merchantBonus} /></Card>}
           <TicketGift ticket={ticket} onChanged={result.reload} />
           <section aria-labelledby="ticket-stores">

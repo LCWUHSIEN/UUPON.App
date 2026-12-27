@@ -1,0 +1,80 @@
+[
+ {
+  "id": "UI-01-desktop",
+  "name": "商城對話框兌換前顯示加碼預告",
+  "result": "FAIL",
+  "note": ""
+ },
+ {
+  "id": "UI-02-desktop",
+  "name": "商品頁兌換前顯示 40 點、餘額 200 點與加碼預告，未解鎖",
+  "result": "PASS",
+  "note": ""
+ },
+ {
+  "id": "UI-03-desktop",
+  "name": "兌換成功扣 40 點、餘額 160 點",
+  "result": "PASS",
+  "note": ""
+ },
+ {
+  "id": "UI-04-desktop",
+  "name": "未使用票券只有預告，沒有解鎖",
+  "result": "PASS",
+  "note": ""
+ },
+ {
+  "id": "UI-05-desktop",
+  "name": "重新整理後仍是未使用與預告",
+  "result": "PASS",
+  "note": ""
+ },
+ {
+  "id": "UI-06-desktop",
+  "name": "錯誤門市被拒絕且沒有解鎖",
+  "result": "PASS",
+  "note": ""
+ },
+ {
+  "id": "UI-07-desktop",
+  "name": "正確門市核銷成功並顯示甜點現折 NT$20 已解鎖",
+  "result": "PASS",
+  "note": ""
+ },
+ {
+  "id": "UI-08-desktop",
+  "name": "重複核銷被拒絕，解鎖訊息消失",
+  "result": "PASS",
+  "note": ""
+ },
+ {
+  "id": "UI-09-desktop",
+  "name": "已使用票券顯示解鎖，重新整理後一致",
+  "result": "PASS",
+  "note": ""
+ },
+ {
+  "id": "UI-10-desktop",
+  "name": "未設定加碼的商品沒有加碼訊息",
+  "result": "PASS",
+  "note": ""
+ },
+ {
+  "id": "UI-11-desktop",
+  "name": "管理端兌換紀錄顯示已使用與核銷門市",
+  "result": "PASS",
+  "note": ""
+ },
+ {
+  "id": "UI-12-desktop",
+  "name": "各頁沒有水平溢出",
+  "result": "PASS",
+  "note": "[0,0,0,0]"
+ },
+ {
+  "id": "UI-13-desktop",
+  "name": "沒有非預期的瀏覽器錯誤",
+  "result": "PASS",
+  "note": ""
+ }
+]

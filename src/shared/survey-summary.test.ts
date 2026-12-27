@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptSummary, maskPersonalData, tallyChoices, uncitedResponses } from "./survey-summary";
+import { acceptSummary, groupOpinions, groupTitle, maskPersonalData, overlappingOpinions, type Opinion, tallyChoices, uncitedResponses } from "./survey-summary";
 
 describe("問卷原文的去識別化", () => {
   it.each([
@@ -55,8 +55,64 @@ describe("問卷摘要的覆核規則", () => {
     expect(uncitedResponses([{ title: "甜度偏高", kind: "complaint", responseIds: ["r1"] }], responseIds)).toEqual(["r2", "r3"]);
   });
 
+  it("價格的不滿意和希望有優惠的建議分成兩個重點，建議不會被標成不滿意", () => {
+    const groups = groupOpinions([
+      { responseId: "r1", quote: "一杯 150 元有點貴", topic: "價格", kind: "complaint" },
+      { responseId: "r1", quote: "希望會員有優惠", topic: "優惠與促銷", kind: "suggestion" },
+      { responseId: "r2", quote: "如果有買一送一的優惠會更常來", topic: "優惠與促銷", kind: "suggestion" },
+    ], [{ responseId: "r1", text: "一杯 150 元有點貴，希望會員有優惠。" }, { responseId: "r2", text: "如果有買一送一的優惠會更常來。" }]);
+    expect(groups.map((g) => [g.kind, g.responseIds])).toEqual([["complaint", ["r1"]], ["suggestion", ["r1", "r2"]]]);
+  });
+
   it("沒有回覆時接受空摘要", () => {
     expect(acceptSummary({ points: [] }, [])).toEqual([]);
+  });
+});
+
+describe("把 AI 拆出的意見分組", () => {
+  const sweet = "調味（甜度、鹹度、辣度）";
+  const answers = [
+    { responseId: "r1", text: "黑糖燕麥拿鐵太甜，燕麥奶的味道很好。" },
+    { responseId: "r2", text: "糖漿可以少一點。" },
+    { responseId: "r3", text: "店員很親切。" },
+  ];
+  const opinions: Opinion[] = [
+    { responseId: "r1", quote: "黑糖燕麥拿鐵太甜", topic: sweet, kind: "complaint" },
+    { responseId: "r1", quote: "燕麥奶的味道很好。", topic: "風味與品質", kind: "praise" },
+    { responseId: "r2", quote: "糖漿可以少一點", topic: sweet, kind: "suggestion" },
+    { responseId: "r3", quote: "店員很親切！", topic: "服務態度", kind: "praise" },
+  ];
+
+  it("同一議題合成一組；一則回覆的不滿意與稱讚分開；不同議題的稱讚不混在一起", () => {
+    expect(groupOpinions(opinions, answers)).toEqual([
+      { kind: "complaint", quotes: ["黑糖燕麥拿鐵太甜", "糖漿可以少一點"], responseIds: ["r1", "r2"] },
+      { kind: "praise", quotes: ["燕麥奶的味道很好。"], responseIds: ["r1"] },
+      { kind: "praise", quotes: ["店員很親切！"], responseIds: ["r3"] },
+    ]);
+  });
+
+  it("找出不同意見抄了同一段原文的回覆；各抄各的、或同一議題重複時不算", () => {
+    const whole = { responseId: "r1", quote: "黑糖燕麥拿鐵太甜，燕麥奶的味道很好。" };
+    expect(overlappingOpinions([{ ...whole, topic: sweet, kind: "complaint" }, { ...whole, topic: "風味與品質", kind: "praise" }, opinions[2]])).toEqual(["r1"]);
+    expect(overlappingOpinions([opinions[0], { ...whole, topic: "風味與品質", kind: "praise" }])).toEqual(["r1"]);
+    expect(overlappingOpinions(opinions)).toEqual([]);
+    expect(overlappingOpinions([opinions[0], { ...whole, topic: sweet, kind: "suggestion" }])).toEqual([]);
+  });
+
+  it("片段不在該則原文裡，或回覆不存在時不採用", () => {
+    expect(groupOpinions([
+      { responseId: "r2", quote: "店員很親切", topic: "服務態度", kind: "praise" },
+      { responseId: "r9", quote: "糖漿可以少一點", topic: sweet, kind: "suggestion" },
+      { responseId: "r3", quote: "。", topic: "其他", kind: "praise" },
+    ], answers)).toEqual([]);
+  });
+
+  it("標題太長、沒寫或有原文沒有的數字時改用原文片段；只有一句時直接用原文", () => {
+    const group = { kind: "complaint" as const, quotes: ["等了 10 分鐘。", "假日人很多"], responseIds: ["r1", "r2"] };
+    expect(groupTitle(group, "排隊約 10 分鐘，假日人多。")).toBe("排隊約 10 分鐘，假日人多");
+    for (const bad of [undefined, " ", "太長".repeat(40), "等了 30 分鐘"]) expect(groupTitle(group, bad)).toBe("等了 10 分鐘；假日人很多");
+    expect(groupTitle({ ...group, quotes: ["有新品可以通知我。"] }, "希望透過通訊軟體通知")).toBe("有新品可以通知我");
+    expect(groupTitle({ ...group, quotes: ["很".repeat(100)] })).toHaveLength(60);
   });
 });
 

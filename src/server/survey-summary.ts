@@ -100,15 +100,35 @@ export async function summarizeSurvey(db: Db, campaignId: string, provider: Surv
   };
 }
 
+/**
+ * 產生重點並由規則檢查：格式不符、引用錯誤或漏掉回覆時，把問題告訴 AI，請它重做一次。
+ * 重做後仍有回覆沒被引用就採用遺漏較少的那次，由畫面列為未歸入重點，不替 AI 補上。
+ */
 async function generatePoints(
   provider: SurveySummaryProvider,
   questions: Parameters<SurveySummaryProvider["summarize"]>[0]["questions"],
   idByAlias: Map<string, string>,
 ): Promise<SummaryPoint[]> {
-  if (questions.every((q) => q.answers.length === 0)) return [];
-  const parsed = surveySummarySchema.safeParse(await provider.summarize({ questions }));
-  if (!parsed.success) throw invalidOutput(parsed.error);
-  const points = acceptSummary(parsed.data, [...idByAlias.keys()]);
-  if (!points) throw new AiError("invalid-output", "responseIds：引用了不存在的回覆，或沒有引用");
-  return points.map((p) => ({ ...p, responseIds: p.responseIds.map((alias) => idByAlias.get(alias)!) }));
+  const answered = [...new Set(questions.flatMap((q) => q.answers.map((a) => a.responseId)))];
+  if (answered.length === 0) return [];
+  const check = (output: unknown) => {
+    const parsed = surveySummarySchema.safeParse(output);
+    if (!parsed.success) return { error: invalidOutput(parsed.error) };
+    const points = acceptSummary(parsed.data, [...idByAlias.keys()]);
+    if (!points) return { error: new AiError("invalid-output", "responseIds：引用了不存在的回覆，或沒有引用") };
+    return { points, missing: uncitedResponses(points, answered) };
+  };
+
+  const first = check(await provider.summarize({ questions }));
+  let accepted = first.points && first;
+  if (!first.points || first.missing.length > 0) {
+    const problem = first.points
+      ? `這些回覆沒有被任何重點引用：${first.missing.join("、")}。有表達意見的都要歸入重點。`
+      : `格式或引用不符合規定：${first.error.message}。responseIds 只能用提供的編號。`;
+    // 重做失敗不影響已經可用的第一次結果
+    const second = await provider.summarize({ questions, problem }).then(check, (error: unknown) => ({ error, points: undefined }));
+    if (second.points && (!accepted || second.missing.length < accepted.missing.length)) accepted = second;
+    if (!accepted) throw second.error ?? first.error;
+  }
+  return accepted!.points.map((p) => ({ ...p, responseIds: p.responseIds.map((alias) => idByAlias.get(alias)!) }));
 }

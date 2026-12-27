@@ -135,12 +135,11 @@ test("AI 品牌問卷完整主線：產生、人工核准、累點、兌券、�
   await memberTab("個人").click();
   await page.getByRole("link", { name: "我的票券" }).click();
   await page.getByRole("link", { name: voucher }).click();
-  await page.getByRole("link", { name: "前往門市核銷（展示）" }).click();
-  await page.getByLabel("本門市").selectOption({ label: "雲豆咖啡 信義店" });
+  await page.getByRole("button", { name: "核銷", exact: true }).click();
+  await expect(page.getByRole("img", { name: /的 QR code$/ })).toBeVisible();
   await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "核銷成功" })).toBeVisible();
-  await page.getByRole("button", { name: "確認核銷" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "已使用" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "確認核銷" })).toHaveCount(0);
 
   // 回到同一個 AI 產生的問卷，而不是預先準備的活動。
   await page.goto(detailUrl);
@@ -152,7 +151,7 @@ test("AI 品牌問卷完整主線：產生、人工核准、累點、兌券、�
   await page.getByRole("button", { name: /最近 10 筆任務驗證與發點紀錄/ }).click();
   await expect(page.getByTestId("recent-records").getByRole("row", { name: /demo-member.*通過.*\+50 點/ })).toBeVisible();
   await page.goto("/admin/redemptions");
-  await expect(page.getByRole("row", { name: /燕麥拿鐵兌換券.*已使用.*雲豆咖啡 信義店/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /燕麥拿鐵兌換券.*已使用.*雲豆咖啡 大安店/ })).toBeVisible();
 
   async function expectBalanceForNewMember() {
     // 初始餘額以個人頁確認，再回到同一筆問卷。
