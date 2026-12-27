@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { addMonths, layoutWeek, monthWeeks } from "../../shared/calendar";
+import { addMonths, layoutBars, monthWeeks, TIMELINE_WEEKS, timelineDays } from "../../shared/calendar";
 import { reviewPeriod } from "../../shared/campaign";
 import { weekdayLabels } from "../../shared/hours";
 import { canEdit, statusLabels } from "../../shared/lifecycle";
@@ -8,18 +8,22 @@ import { can } from "../../shared/roles";
 import { effectivePublishDate, type Schedule } from "../../shared/schedule";
 import { api, type Brand, type CampaignListItem } from "../api";
 import { statusLabel, statusTone } from "../labels";
-import { Alert, Badge, Button, ButtonLink, Card, Chips, Empty, Heading, Loading, Modal, MonthCalendar, Muted, RecordList, RecordRow, Row, Stack, Text } from "../ui";
+import { Alert, Badge, Button, ButtonLink, Card, Chips, Empty, Heading, Loading, Modal, MonthCalendar, Muted, RecordList, RecordRow, Row, Stack, Text, Timeline } from "../ui";
 import { useLoad } from "../useLoad";
+import { BackToList } from "./BackToList";
 import { CampaignPeriod } from "./CampaignPeriod";
-import { toDraft } from "./draft";
+import { toDraft } from "../../shared/campaign-draft";
 import { useOperator } from "./operator";
 
-/** 依發布日到結束日，把活動排在月曆上；點活動可以改日期 */
+type View = "timeline" | "month";
+
+/** 依發布日到結束日，把活動排在時間軸（依品牌分列）或月曆上；點活動可以改日期 */
 export function CampaignCalendar() {
   const mayEdit = can(useOperator().role, "campaign-edit");
   const [params] = useSearchParams();
   const planId = params.get("plan");
   const [scope, setScope] = useState<"plan" | "all">(planId ? "plan" : "all");
+  const [view, setView] = useState<View>("timeline");
   const [chosenMonth, setMonth] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const page = useLoad(async () => {
@@ -46,6 +50,15 @@ export function CampaignCalendar() {
   const inMonth = dated.filter((d) => d.from < `${addMonths(month, 1)}-01` && d.to >= `${month}-01`);
   const brandName = (id: string | null) => brands.find((b) => b.id === id)?.name ?? "未選擇品牌";
   const labelOf = (c: CampaignListItem) => `${c.name || "（未命名）"}・${statusLabel(c.displayStatus)}`;
+  const days = timelineDays(month);
+  const inRange = dated.filter((d) => d.from <= days.at(-1)! && d.to >= days[0]);
+  const bars = (span: string[], items: typeof dated) => layoutBars(span, items).map((bar) => {
+    const { campaign, from, to } = dated.find((d) => d.id === bar.id)!;
+    return { ...bar, label: labelOf(campaign), description: `${labelOf(campaign)}，${from} 到 ${to}`, tone: statusTone[campaign.displayStatus] };
+  });
+  const brandRows = [...new Set(inRange.map((d) => d.campaign.brandId))]
+    .map((id) => ({ name: brandName(id), bars: bars(days, inRange.filter((d) => d.campaign.brandId === id)) }));
+  const todayIndex = days.indexOf(today);
   const [year, monthNumber] = month.split("-").map(Number);
   const selected = shown.find((c) => c.id === picked);
 
@@ -66,15 +79,16 @@ export function CampaignCalendar() {
 
   return (
     <Stack gap={16}>
+      <BackToList />
       <Row align="between">
-        <Heading level={1}>活動月曆</Heading>
-        <ButtonLink to="/admin">活動清單</ButtonLink>
+        <Heading level={1}>活動時間軸</Heading>
+        <Chips<View> label="檢視方式" value={view} onChange={setView} items={[{ value: "timeline", label: "時間軸" }, { value: "month", label: "月曆" }]} />
       </Row>
       {planId && <Chips label="顯示範圍" value={scope} onChange={(v) => { setScope(v); setMonth(null); }} items={[{ value: "plan", label: "這次產生的" }, { value: "all", label: "全部活動" }]} />}
       <Card>
         <Stack>
           <Row align="between">
-            <Heading level={2}>{year} 年 {monthNumber} 月</Heading>
+            <Heading level={2}>{year} 年 {monthNumber} 月{view === "timeline" && `起 ${TIMELINE_WEEKS} 週`}</Heading>
             <Row>
               <Button onClick={() => setMonth(addMonths(month, -1))}>上個月</Button>
               <Button onClick={() => setMonth(today.slice(0, 7))}>這個月</Button>
@@ -83,17 +97,17 @@ export function CampaignCalendar() {
           </Row>
           <Row>
             {(["pending", "scheduled", "published", "draft"] as const).map((s) => <Badge key={s} tone={statusTone[s]}>{statusLabels[s]}</Badge>)}
-            <Muted>從發布日排到結束日。點活動可以查看，草稿與待審核的可以改期。</Muted>
+            <Muted>從發布日排到結束日。點活動可以查看，草稿與待審核的可以改期。{view === "timeline" && todayIndex >= 0 && "紅線是今天（展示時間）。"}</Muted>
           </Row>
-          <MonthCalendar label={`${year} 年 ${monthNumber} 月的活動`} weekdays={weekdayLabels.map(String)} onPick={setPicked}
+          {view === "timeline" ? brandRows.length === 0 ? <Empty title="這段期間沒有活動。" /> : (
+            <Timeline label={`${year} 年 ${monthNumber} 月起的活動時間軸`} days={days.length} today={todayIndex < 0 ? null : todayIndex} rows={brandRows} onPick={setPicked}
+              ticks={days.flatMap((date, day) => day % 7 === 0 ? [{ day, text: date.slice(5).replace("-", "/") }] : [])} />
+          ) : <MonthCalendar label={`${year} 年 ${monthNumber} 月的活動`} weekdays={weekdayLabels.map(String)} onPick={setPicked}
             weeks={monthWeeks(month).map((week) => ({
               days: week.map((date) => ({ date, day: Number(date.slice(8)), outside: !date.startsWith(month), today: date === today })),
-              bars: layoutWeek(week, dated).map((bar) => {
-                const { campaign } = dated.find((d) => d.id === bar.id)!;
-                return { ...bar, label: labelOf(campaign), tone: statusTone[campaign.displayStatus] };
-              }),
+              bars: bars(week, dated),
             }))}
-            list={inMonth.length > 0 ? rows(inMonth.map((d) => d.campaign)) : <Empty title="這個月沒有活動。" />} />
+            list={inMonth.length > 0 ? rows(inMonth.map((d) => d.campaign)) : <Empty title="這個月沒有活動。" />} />}
         </Stack>
       </Card>
       {undated.length > 0 && (

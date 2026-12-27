@@ -1,34 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { pickRecommendations, RECOMMENDATION_LIMIT } from "./recommendation";
 
-const task = (id: string, categoryId: string, extra: { isSurvey?: boolean } = {}) =>
-  ({ id, isSurvey: true, brand: { categoryId }, ...extra });
+const task = (id: string, categoryId: string, reward: number | null, extra: { isSurvey?: boolean } = {}) =>
+  ({ id, isSurvey: true, reward, brand: { categoryId }, ...extra });
 const ids = (list: { id: string }[]) => list.map((t) => t.id);
-const tasks = [task("bakery", "bakery"), task("coffee-1", "coffee"), task("coffee-2", "coffee"), task("dining", "dining"), task("retail", "retail")];
-/** 可重現的亂數，每個 seed 是一次不同的隨機結果 */
-const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const runs = Array.from({ length: 200 }, (_, i) => (i + 1) * 9_999_991);
+const tasks = [task("bakery", "bakery", 30), task("coffee-1", "coffee", 10), task("coffee-2", "coffee", 20), task("dining", "dining", 50), task("retail", "retail", 30)];
 
-describe("任務推薦：挑選「為你推薦」的任務", () => {
-  it("沒有偏好時從全部任務隨機挑，每個任務都有機會出現，最多 3 個且不重複", () => {
-    const results = runs.map((seed) => ids(pickRecommendations(tasks, [], seeded(seed))));
-    for (const result of results) {
-      expect(result).toHaveLength(RECOMMENDATION_LIMIT);
-      expect(new Set(result).size).toBe(RECOMMENDATION_LIMIT);
-    }
-    expect(new Set(results.flat())).toEqual(new Set(ids(tasks)));
+describe("任務推薦：挑選「為你推薦」的任務（ADR 0030）", () => {
+  it("沒有偏好時點數高的在前，同點數維持原本順序，最多 3 個；每次結果都相同", () => {
+    const result = ids(pickRecommendations(tasks, []));
+    expect(result).toEqual(["dining", "bakery", "retail"]);
+    expect(result).toHaveLength(RECOMMENDATION_LIMIT);
+    for (let i = 0; i < 20; i++) expect(ids(pickRecommendations(tasks, []))).toEqual(result);
   });
 
-  it("符合偏好的任務排在前面、順序隨機，不足 3 個時用其他任務隨機補上", () => {
-    const results = runs.map((seed) => ids(pickRecommendations(tasks, ["coffee"], seeded(seed))));
-    for (const result of results) expect(result.slice(0, 2).sort()).toEqual(["coffee-1", "coffee-2"]);
-    expect(new Set(results.map((r) => r[0]))).toEqual(new Set(["coffee-1", "coffee-2"]));
-    expect(new Set(results.map((r) => r[2]))).toEqual(new Set(["bakery", "dining", "retail"]));
+  it("符合偏好的任務排在前面，不足 3 個時用其他任務補上，兩段都是點數高的在前", () => {
+    expect(ids(pickRecommendations(tasks, ["coffee"]))).toEqual(["coffee-2", "coffee-1", "dining"]);
+  });
+
+  it("沒有設定點數的任務排在最後，也不會改動傳入的清單", () => {
+    const list = [task("none", "bakery", null), task("some", "bakery", 5)];
+    expect(ids(pickRecommendations(list, []))).toEqual(["some", "none"]);
+    expect(ids(list)).toEqual(["none", "some"]);
   });
 
   it("問卷與其他任務各自挑選，各最多 3 個", () => {
     const list = [...tasks, ...tasks.map((t) => ({ ...t, id: `buy-${t.id}`, isSurvey: false }))];
-    const result = pickRecommendations(list, [], seeded(1));
+    const result = pickRecommendations(list, []);
     expect(result.filter((t) => t.isSurvey)).toHaveLength(3);
     expect(result.filter((t) => !t.isSurvey)).toHaveLength(3);
   });

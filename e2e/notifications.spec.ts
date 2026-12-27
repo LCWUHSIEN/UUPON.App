@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { evidence } from "./evidence";
+import { switchMember } from "./facts";
 
 function resetDemoDatabase() {
   execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], {
@@ -12,17 +13,22 @@ test.beforeEach(resetDemoDatabase);
 const latte = { itemId: "redemption-cloudbean-latte", expectedPoints: 40, requestId: "00000000-0000-4000-8000-0000000000aa" };
 const friend = { "x-member": "demo-friend" };
 
-test("鈴鐺顯示未讀則數；打開通知後歸零，點通知前往對應內容", async ({ page, request }) => {
+test("鈴鐺顯示未讀則數；只打開清單不會變成已讀，點開單則才算（ADR 0031）", async ({ page, request }) => {
   const redeemed = await request.post("/api/member/redemptions", { headers: friend, data: latte });
   expect(redeemed.ok()).toBe(true);
+  // 兩張票券、兩則通知，才分得出「點開一則」和「全部標為已讀」
+  expect((await request.post("/api/member/redemptions", { headers: friend,
+    data: { ...latte, requestId: "00000000-0000-4000-8000-0000000000ab" } })).ok()).toBe(true);
   const { ticketId } = await redeemed.json();
   // 票券期限前 6 天
   await request.put("/api/settings/display-time", { data: { displayTime: "2027-01-25T10:00" } });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/me");
-  await page.getByLabel("示範會員").selectOption({ label: "小樂" });
+  await switchMember(page, "小樂");
   const bell = page.getByRole("link", { name: /通知/ }).first();
   await expect(bell).toHaveAccessibleName(/通知，\d+ 則未讀/);
+  const before = Number((await bell.getAttribute("aria-label"))!.match(/\d+/)![0]);
+  expect(before).toBeGreaterThan(1);
   await page.screenshot({ path: evidence("notifications/1-unread.png") });
 
   await bell.click();
@@ -33,14 +39,36 @@ test("鈴鐺顯示未讀則數；打開通知後歸零，點通知前往對應�
   await expect(bell).toHaveAccessibleName("關閉通知");
   await page.screenshot({ path: evidence("notifications/2-list.png"), fullPage: true });
 
-  await notice.getByRole("link").click();
-  await expect(page).toHaveURL(`/tickets/${ticketId}`);
-  // 重新整理後仍是已讀
-  await page.reload();
-  await expect(bell).toHaveAccessibleName("通知");
-  // 每位會員的已讀分開
+  // 只打開清單，離開後未讀則數不變
+  await page.goto("/me");
+  await expect(bell).toHaveAccessibleName(`通知，${before} 則未讀`);
   await page.goto("/notifications");
+  // 用鍵盤打開也算
+  await notice.getByRole("link").press("Enter");
+  await expect(page).toHaveURL(`/tickets/${ticketId}`);
+  await expect(bell).toHaveAccessibleName(`通知，${before - 1} 則未讀`);
+  // 重新整理後仍是已讀，其他則仍未讀
+  await page.reload();
+  await expect(bell).toHaveAccessibleName(`通知，${before - 1} 則未讀`);
+  await page.goto("/notifications");
+  await expect(page.getByText(`${before - 1} 則未讀，點開後才算已讀`)).toBeVisible();
   await expect(notice.getByText("新", { exact: true })).toHaveCount(0);
+
+  // 一次全部標示
+  await page.getByRole("button", { name: "全部標為已讀" }).click();
+  await expect(page.getByRole("button", { name: "全部標為已讀" })).toHaveCount(0);
+  await expect(page.getByText("新", { exact: true })).toHaveCount(0);
+  await page.goto("/me");
+  await expect(bell).toHaveAccessibleName("通知");
+  // 每位會員的已讀分開；點卡片空白處也算打開
+  await request.put("/api/settings/display-time", { data: { displayTime: "2026-12-20T10:00" } });
+  await switchMember(page, "小安");
+  await expect(bell).toHaveAccessibleName(/通知，\d+ 則未讀/);
+  const others = Number((await bell.getAttribute("aria-label"))!.match(/\d+/)![0]);
+  await page.goto("/notifications");
+  await page.getByTestId(/^notice-/).first().click({ position: { x: 300, y: 30 } });
+  await expect(page).not.toHaveURL(/notifications/);
+  await expect(bell).toHaveAccessibleName(others > 1 ? `通知，${others - 1} 則未讀` : "通知");
 });
 
 test("在通知頁再按一次鈴鐺，回到打開通知之前的頁面", async ({ page }) => {
@@ -102,6 +130,7 @@ test("「個人」頁在生日當月顯示生日禮，領取後或不是生日�
   await page.goto("/me");
   const card = page.getByTestId("birthday-card");
   await expect(card).toContainText("2026-12-31（含當日）前可以領取");
+  await expect(card.getByRole("link", { name: "領取 50 點" })).toBeVisible();
   await page.screenshot({ path: evidence("notifications/6-me-birthday.png") });
   await card.getByRole("link").click();
   await page.getByRole("button", { name: "領取 50 點" }).click();
@@ -110,7 +139,7 @@ test("「個人」頁在生日當月顯示生日禮，領取後或不是生日�
   await expect(page.getByRole("heading", { name: "興趣設定" })).toBeVisible();
   await page.waitForLoadState("networkidle");
   await expect(card).toHaveCount(0);
-  await page.getByLabel("示範會員").selectOption({ label: "小樂" });
+  await switchMember(page, "小樂");
   await page.waitForLoadState("networkidle");
   await expect(card).toHaveCount(0);
 });

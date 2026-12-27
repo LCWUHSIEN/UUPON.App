@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { fact } from "./facts";
+import { answersTo, fact } from "./facts";
 
 /* 活動、U 問卷、商城、個人與票券頁（Prompt 4）：會員第一眼要看到的內容與下一步。 */
 
@@ -17,9 +17,7 @@ const surveys = { "campaign-sunnytea-survey": 30, "campaign-dailypick-survey": 5
 async function completeSurveys(request: APIRequestContext) {
   for (const id of Object.keys(surveys)) {
     const { questions } = await (await request.get(`/api/member/tasks/${id}`)).json();
-    const answers = questions.map((q: { index: number; kind: string }) =>
-    q.kind === "text" ? { questionIndex: q.index, text: "希望口味淡一點" } : { questionIndex: q.index, optionId: "interested" });
-    expect((await request.post(`/api/member/tasks/${id}/survey`, { data: { answers } })).ok()).toBe(true);
+    expect((await request.post(`/api/member/tasks/${id}/survey`, { data: { answers: answersTo(questions) } })).ok()).toBe(true);
   }
 }
 async function redeem(request: APIRequestContext, itemId: string, expectedPoints: number) {
@@ -97,8 +95,10 @@ test("只用鍵盤：填問卷累點、兌換票券、到門市核銷", async ({
   await tabTo("品牌問卷：日日選物環保習慣");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "提交問卷" })).toBeVisible();
-  await tabTo("你平常會自備購物袋或隨行杯嗎？");
+  // Tab 走到第一個選項，用方向鍵選下一個
+  await tabTo("每次都會");
   await page.keyboard.press("ArrowDown");
+  await expect(page.getByLabel("偶爾")).toBeChecked();
   await tabTo("有什麼會讓你更願意自備購物袋或隨行杯？");
   await page.keyboard.type("bring my own cup");
   await tabTo("提交問卷");

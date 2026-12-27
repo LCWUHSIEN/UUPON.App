@@ -9,9 +9,18 @@ export const defaultDayHours = { open: "09:00", close: "18:00" };
 /** 日期或時間（YYYY-MM-DD 開頭）是星期幾，0 = 星期日 */
 export const weekdayOf = (date: string): number => new Date(`${date.slice(0, 10)}T00:00:00Z`).getUTCDay();
 
-/** 例如「每天」「週一二三四五」 */
-export const weekdaysText = (days: readonly number[]): string =>
-  days.length === 7 ? "每天" : `週${weekdayDisplayOrder.filter((d) => days.includes(d)).map((d) => weekdayLabels[d]).join("")}`;
+/** 例如「每天」「週一至週五」「週一、週三」；連續三天以上用「至」 */
+export function weekdaysText(days: readonly number[]): string {
+  if (days.length === 7) return "每天";
+  const runs: string[][] = [];
+  weekdayDisplayOrder.forEach((day, i) => {
+    if (!days.includes(day)) return;
+    const name = `週${weekdayLabels[day]}`;
+    if (i > 0 && days.includes(weekdayDisplayOrder[i - 1])) runs[runs.length - 1].push(name);
+    else runs.push([name]);
+  });
+  return runs.flatMap((run) => (run.length >= 3 ? [`${run[0]}至${run[run.length - 1]}`] : run)).join("、");
+}
 
 /** 展示時間（YYYY-MM-DDTHH:MM）是否在營業時間內；打烊時間當下視為已打烊。 */
 export function isOpenAt(hours: WeeklyHours, displayTime: string): boolean {

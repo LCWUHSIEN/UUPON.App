@@ -2,7 +2,7 @@ import { useState } from "react";
 import { posStateLabels } from "../../shared/purchase";
 import { taskDecisionLabels, type PurchaseTaskDetail, type TaskCompletion } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
-import { Alert, Button, Card, Fact, Facts, Field, Fieldset, Heading, Muted, Points, Select, Stack, Text, TextLink } from "../ui";
+import { Alert, Button, Card, Fact, Facts, Field, Fieldset, Heading, Muted, Points, Select, SceneNote, Stack, Text, TextLink } from "../ui";
 import { taskKinds, withVerb } from "./taskKind";
 import { taskPlaces } from "./TaskPlaces";
 
@@ -40,7 +40,7 @@ export function PurchaseTask({ path, data, reload }: {
     <Stack gap={16}>
       <TextLink to={taskKinds.activity.path}>{withVerb("返回", "activity")}</TextLink>
       <Heading level={1}>{data.name}</Heading>
-      <Text>{data.copy}</Text>
+      <SceneNote>{data.copy}</SceneNote>
       <Card>
         <Stack>
           <Heading level={2}>模擬 POS</Heading>

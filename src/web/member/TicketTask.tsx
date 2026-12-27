@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { taskDecisionLabels, type TaskCompletion, type TicketTaskDetail } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
-import { Alert, Button, ButtonLink, Card, Fact, Facts, Field, Fieldset, Heading, Muted, Points, Row, Select, Stack, Text, TextLink } from "../ui";
+import { Alert, Button, ButtonLink, Card, Fact, Facts, Field, Fieldset, Heading, Muted, Points, Row, Select, SceneNote, Stack, Text, TextLink } from "../ui";
 import { taskKinds, withVerb } from "./taskKind";
 import { taskPlaces } from "./TaskPlaces";
 
@@ -30,7 +30,7 @@ export function TicketTask({ path, data, reload }: { path: string; data: TicketT
     <Stack gap={16}>
       <TextLink to={taskKinds.activity.path}>{withVerb("返回", "activity")}</TextLink>
       <Heading level={1}>{data.name}</Heading>
-      <Text>{data.copy}</Text>
+      <SceneNote>{data.copy}</SceneNote>
       <Card>
         <Stack>
           <Facts>

@@ -46,6 +46,7 @@ const sceneOf = (pathname: string, tab: string | undefined) =>
 
 export function MemberLayout() {
   const { data } = useLoad(() => api<{ displayTime: string }>("/settings"), []);
+  const displayTime = data?.displayTime.replace("T", " ") ?? "…";
   const { pathname } = useLocation();
   const [taskKind, setTaskKind] = useState<TaskKind | null>(null);
   const [memberId, setMemberId] = useState(currentMemberId);
@@ -67,8 +68,8 @@ export function MemberLayout() {
   const current = currentTab(pathname, taskKind);
   return (
     <>
-      <TopBar>
-        <span>會員端（展示）· 展示時間 {data?.displayTime.replace("T", " ") ?? "…"}</span>
+      <TopBar summary={`展示模式・${demoMembers.find((m) => m.id === memberId)?.name ?? ""}・${displayTime}`}>
+        <span>會員端（展示）· 展示時間 {displayTime}</span>
         <InlineField label="示範會員">
           <Select value={memberId} onChange={(e) => switchMember(e.target.value)}
             options={demoMembers.map((m) => ({ value: m.id, label: m.name }))} />

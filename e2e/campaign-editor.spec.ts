@@ -98,7 +98,8 @@ test("不能修改時：用清單顯示內容並說明原因，不顯示停用�
   await expect(content.getByText("已發布的活動不能修改。")).toBeVisible();
   await expect(fact(page, "活動名稱")).toHaveText("好食堂午餐");
   await expect(fact(page, "最低消費金額（元）")).toHaveText(/^\d+$/);
-  await expect(content.locator("input, select, textarea, button")).toHaveCount(0);
+  await expect(content.locator("input, select, textarea").filter({ visible: true })).toHaveCount(0);
+  await expect(content.getByRole("button")).toHaveText(["會員端預覽"]);
 
   // 待審核的活動可以修改；取消後就只能查看，清單欄位逐項列出
   await submit(request);
@@ -109,7 +110,8 @@ test("不能修改時：用清單顯示內容並說明原因，不顯示停用�
   await panel(page).getByRole("button", { name: "確認取消" }).click();
   await expect(content.getByText("已取消的活動不能修改。")).toBeVisible();
   await expect(content.getByRole("listitem").filter({ hasText: "你想試喝季節新品嗎？" })).toBeVisible();
-  await expect(content.locator("input, select, textarea, button")).toHaveCount(0);
+  await expect(content.locator("input, select, textarea").filter({ visible: true })).toHaveCount(0);
+  await expect(content.getByRole("button")).toHaveText(["會員端預覽"]);
 });
 
 test("有未儲存的修改：不能操作並說明原因；儲存按鈕留在畫面上，儲存後規則檢查更新", async ({ page }) => {

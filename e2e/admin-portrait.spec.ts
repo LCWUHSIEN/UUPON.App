@@ -45,6 +45,7 @@ test("直式的活動卡片看得到全部欄位，仍可依列與欄位名稱�
   await page.setViewportSize(sizes[0]);
   await page.goto("/admin");
   const row = page.getByRole("row", { name: /雲豆咖啡秋季飲品回饋/ });
+  await row.scrollIntoViewIfNeeded();
   await expect(row.getByRole("cell", { name: "列表置頂" })).toBeInViewport();
   await expect(row.getByRole("link", { name: /查看摘要/ })).toBeInViewport();
   await expect(page.getByRole("columnheader", { name: "活動期間" })).toHaveCount(1);

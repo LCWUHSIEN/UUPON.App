@@ -72,7 +72,7 @@ export interface Campaign extends CampaignDraft {
   updatedAt: string;
 }
 /** 活動清單的一列；responseCount 是品牌問卷的回覆數，其他任務是 null */
-export interface CampaignListItem extends Campaign { responseCount: number | null; /** 從文件產生時，同一次產生的編號 */ planId: string | null }
+export interface CampaignListItem extends Campaign { responseCount: number | null; /** 通過驗證的完成人數 */ passedCount: number; /** 從文件產生時，同一次產生的編號 */ planId: string | null }
 export interface LogEntry { at: string; actor: string; action: string; detail: string }
 export interface CampaignSource { planId: string; files: string[]; fields: FieldSources }
 export interface CampaignDetail { campaign: Campaign; violations: Violation[]; log: LogEntry[]; /** 展示時間的日期 */ today: string; /** 從文件產生時，每個欄位的依據 */ source: CampaignSource | null }

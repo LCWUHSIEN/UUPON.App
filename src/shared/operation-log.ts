@@ -28,6 +28,9 @@ export interface Operation {
 
 export interface LogPage<T> { total: number; pageSize: number; items: T[] }
 
+/** actors 是紀錄裡出現過的所有操作者，供篩選使用 */
+export interface OperationPage extends LogPage<Operation> { actors: string[] }
+
 /** 一個欄位修改前後的內容；內容無法用一句話表達時（例如問卷題目、營業時間）只給名稱 */
 export interface FieldChange { label: string; before?: string; after?: string }
 

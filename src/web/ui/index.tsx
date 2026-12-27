@@ -27,6 +27,7 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Field as AstryxField } from "@astryxdesign/core/Field";
+import { FormLayoutContext } from "@astryxdesign/core/FormLayout";
 import { Grid as AstryxGrid } from "@astryxdesign/core/Grid";
 import { Heading as AstryxHeading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -78,6 +79,19 @@ function RouterLink({ href = "", ...props }: AnchorHTMLAttributes<HTMLAnchorElem
 /** 取出 children 的文字，給需要字串 label 的 Astryx 元件用（例如「確認{動作}」會拆成兩段文字）。 */
 const textOf = (children: ReactNode): string => Children.toArray(children).filter((c) => typeof c !== "object").join("");
 
+/** 分頁標題的後半；點鑽管理端寫明是管理端，和會員端同時開啟時分得出來 */
+const SiteNameContext = createContext("UUPON");
+
+/** 分頁標題跟著頁面的大標題，例如「活動｜UUPON」。沒有文字的大標題（首頁的商標）只顯示網站名稱；null 不處理。 */
+function usePageTitle(title: string | null) {
+  const site = useContext(SiteNameContext);
+  useEffect(() => {
+    if (title === null) return;
+    document.title = title ? `${title}｜${site}` : site;
+    return () => { document.title = site; };
+  }, [title, site]);
+}
+
 /* 排版 */
 
 /** 頁面用的間距（px）對應到 Astryx 的間距級距；一級是 4px。 */
@@ -104,6 +118,7 @@ export function TileGrid({ children }: { children: ReactNode }) {
 }
 
 export function Heading({ level, id, children }: { level: 1 | 2 | 3; id?: string; children: ReactNode }) {
+  usePageTitle(level === 1 ? textOf(children) : null);
   return <AstryxHeading level={level} id={id} className="ui-block-text">{children}</AstryxHeading>;
 }
 
@@ -210,15 +225,17 @@ export function Muted({ children }: { children: ReactNode }) {
 }
 
 /** 卡片。有 to 時整張可點，label 是卡片標題，也是報讀器唸出的連結名稱；卡片裡的其他連結仍可單獨點。 */
-export function Card({ children, featured, subdued, testId, ...link }: {
+export function Card({ children, featured, subdued, testId, onOpen, ...link }: {
   children: ReactNode;
   featured?: boolean;
   /** 弱化，用在已經結束、只供查閱的內容 */
   subdued?: boolean;
   testId?: string;
+  /** 打開連結時一併執行，例如把通知標示為已讀。點卡片空白處時可能執行兩次，重複執行不能有副作用 */
+  onOpen?: () => void;
 } & ({ to: string; label: string } | { to?: undefined; label?: undefined })) {
   const props = { className: featured ? "ui-card--featured" : undefined, "data-testid": testId, padding: 4, variant: subdued ? "muted" : "default", children } as const;
-  return link.to === undefined ? <AstryxCard {...props} /> : <ClickableCard href={link.to} label={link.label} {...props} />;
+  return link.to === undefined ? <AstryxCard {...props} /> : <ClickableCard href={link.to} label={link.label} onClickCapture={onOpen} {...props} />;
 }
 
 /**
@@ -241,18 +258,27 @@ function Mascot() {
   );
 }
 
-/** 點數餘額卡：左邊是餘額，右邊是點數紀錄入口（在點數紀錄頁時省略）。還沒載入時先顯示「…」，版面不跳動。 */
-export function BalanceCard({ balance, recordsTo, mascot }: { balance: number | undefined; recordsTo?: string; mascot?: boolean }) {
+/**
+ * 點數餘額卡：左邊是餘額，右邊是點數紀錄入口（在點數紀錄頁時省略）。還沒載入時先顯示「…」，版面不跳動。
+ * 0 點時點數紀錄還是空的，右邊改成「去賺點數」（earnTo），點數紀錄改為文字連結。
+ */
+export function BalanceCard({ balance, recordsTo, earnTo, mascot }: { balance: number | undefined; recordsTo?: string; earnTo?: string; mascot?: boolean }) {
+  // 按鈕會隨餘額改變時，等餘額載入後才顯示，會員不會按到剛換掉的按鈕
+  const waiting = earnTo !== undefined && balance === undefined;
+  const main = !recordsTo || waiting ? null : earnTo && balance === 0 ? { to: earnTo, text: "去賺點數" } : { to: recordsTo, text: "點數紀錄" };
   return (
     <div className="ui-balance">
       {mascot && <Mascot />}
       <div className="ui-balance-card" data-testid="points-balance">
-        <p className="ui-balance-main">
-          點數餘額{" "}
-          <span className="ui-balance-value ui-points"><img src={pointsIconUrl} alt="" className="ui-points-icon" />{balance ?? "…"}<span className="ui-balance-unit"> 點</span></span>
-        </p>
-        {recordsTo && (
-          <Link to={recordsTo} className="ui-balance-records">點數紀錄<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></Link>
+        <div className="ui-balance-main">
+          <p>
+            點數餘額{" "}
+            <span className="ui-balance-value ui-points"><img src={pointsIconUrl} alt="" className="ui-points-icon" />{balance ?? "…"}<span className="ui-balance-unit"> 點</span></span>
+          </p>
+          {recordsTo && main && main.to !== recordsTo && <Link to={recordsTo} className="ui-balance-minor">點數紀錄</Link>}
+        </div>
+        {main && (
+          <Link to={main.to} className="ui-balance-records">{main.text}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></Link>
         )}
       </div>
     </div>
@@ -270,7 +296,7 @@ export function PhotoCard({ image, badge, corner, children, compact, featured, t
   /** 卡片右上角，直版時疊在圖片上，有白底 */
   corner: ReactNode;
   children: ReactNode;
-  /** 直版縮小，一次看得到更多張：Clamp 只留兩行，WideOnly 不顯示 */
+  /** 直版縮小，一次看得到更多張：Clamp 只留兩行 */
   compact?: boolean;
   featured?: boolean;
   testId?: string;
@@ -292,9 +318,9 @@ export function Clamp({ children }: { children: ReactNode }) {
   return <div className="ui-clamp">{children}</div>;
 }
 
-/** 圖卡縮小時不顯示的內容 */
-export function WideOnly({ children }: { children: ReactNode }) {
-  return <div className="ui-wide-only">{children}</div>;
+/** 直接疊在頁首風景上的說明，加淺色底才讀得清楚；action 放在右邊 */
+export function SceneNote({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return <div className="ui-scene-bar"><div className="ui-scene-note">{children}</div>{action}</div>;
 }
 
 /** 品牌商標與名稱。沒有商標時用名稱的第一個字。商標只是裝飾，報讀器只唸名稱。 */
@@ -309,7 +335,7 @@ export function BrandMark({ logo, name }: { logo?: string; name: string }) {
 
 /**
  * 商品卡：圖片在上，依序是品牌、名稱、點數與按鈕，整張可點。
- * 名稱固定保留兩行，超過就截斷，所以名稱長短不影響卡片大小。label 是完整名稱，給報讀器用。
+ * 名稱最多兩行，超過就截斷；一行時不留空白，同一排的卡片一樣高。label 是完整名稱，給報讀器用。
  */
 export function ItemCard({ to, label, headingLevel, image, tag, brand, title, points, action }: {
   to: string;
@@ -547,12 +573,15 @@ export function TextLink({ to, children }: { to: string; children: ReactNode }) 
 const DisabledContext = createContext(false);
 
 /** Field 把標籤交給裡面的輸入元件，由輸入元件連同標籤一起畫。 */
-const FieldContext = createContext<{ label: string; inline?: boolean; hidden?: boolean }>({ label: "" });
+const FieldContext = createContext<{ label: string; inline?: boolean; hidden?: boolean; required?: boolean }>({ label: "" });
 
-/** 欄位標籤。children 是單一的輸入元件（Input、TextArea 或 Select），標籤會自動綁定。 */
-export function Field({ label, children }: { label: string; children: ReactElement }) {
-  return <FieldContext value={{ label }}>{children}</FieldContext>;
+/** 欄位標籤。children 是單一的輸入元件（Input、TextArea 或 Select），標籤會自動綁定。required 在標籤後加「＊」，不影響標籤名稱。 */
+export function Field({ label, required, children }: { label: string; required?: boolean; children: ReactElement }) {
+  const field = <FieldContext value={{ label, required }}>{children}</FieldContext>;
+  // 用 Astryx 的「預設必填」告訴報讀器這是必填，不加它的英文標記
+  return required ? <FormLayoutContext value={requiredLayout}>{field}</FormLayoutContext> : field;
 }
+const requiredLayout = { direction: "vertical", defaultOptionality: "required" } as const;
 
 /** 頂端列上的小型輸入欄，標籤在前 */
 export function InlineField({ label, children }: { label: string; children: ReactElement }) {
@@ -566,9 +595,9 @@ export function HiddenLabelField({ label, children }: { label: string; children:
 
 /** 讀取外層 Field 的標籤與 Fieldset 的停用狀態 */
 function useField(disabled = false) {
-  const { label, inline, hidden } = useContext(FieldContext);
+  const { label, inline, hidden, required } = useContext(FieldContext);
   const groupDisabled = useContext(DisabledContext);
-  return { label, isLabelHidden: hidden, isDisabled: disabled || groupDisabled, containerClassName: inline ? "ui-inline-field" : undefined };
+  return { label, isLabelHidden: hidden, isDisabled: disabled || groupDisabled, "aria-required": required || undefined, containerClassName: inline ? "ui-inline-field" : required ? "ui-required" : undefined };
 }
 
 /** 原生輸入元素外面套 Astryx 的 Field，標籤與間距和其他欄位一致。 */
@@ -608,7 +637,7 @@ export function Input({ type = "text", size, value, onChange, disabled, placehol
   return (
     <NativeField field={field} id={id}>
       <input id={id} className="ui-native" type={type} step={step} value={value} onChange={onChange}
-        disabled={field.isDisabled} placeholder={placeholder} autoFocus={autoFocus} />
+        aria-required={field["aria-required"]} disabled={field.isDisabled} placeholder={placeholder} autoFocus={autoFocus} />
     </NativeField>
   );
 }
@@ -638,11 +667,33 @@ export function Select({ options, placeholder, value, onChange, disabled }: {
   const field = useField(disabled);
   return (
     <NativeField field={field} id={id}>
-      <select id={id} className="ui-native" value={value} onChange={onChange} disabled={field.isDisabled}>
+      <select id={id} className="ui-native" value={value} onChange={onChange} aria-required={field["aria-required"]} disabled={field.isDisabled}>
         {placeholder !== undefined && <option value="">{placeholder}</option>}
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </NativeField>
+  );
+}
+
+/** 單選按鈕，選項直接列出來，整列都可以點 */
+export function RadioGroup({ legend, options, value, onChange }: {
+  legend: string;
+  options: readonly { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const name = useId();
+  const disabled = useContext(DisabledContext);
+  return (
+    <fieldset className="ui-radios" disabled={disabled}>
+      <legend>{legend}</legend>
+      {options.map((o) => (
+        <label key={o.value}>
+          <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
+          <span>{o.label}</span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -710,25 +761,29 @@ function useNarrowerThan(width: number): boolean {
   }, () => window.matchMedia(query).matches);
 }
 
+/** 欄位名稱。wideOnly 是次要欄位：直式平板（768–1023px）先不顯示，讓表格放得下；對應的 TableCell 也要加 wideOnly */
+export type Column = string | { name: string; wideOnly: true };
+
 /**
  * 表格。螢幕放不下時（例如直式的手機與平板），每一列改成一張卡片，欄位名稱寫在內容旁邊，不必左右捲動。
  * 改變 display 會讓瀏覽器丟掉表格的語意，所以明寫 role。
  */
 export function Table({ head, numbered, pinLast, children }: {
-  head: string[];
+  head: Column[];
   /** 第一欄是編號，用最小寬度 */
   numbered?: boolean;
   /** 最後一欄（操作）固定在右側，左右捲動時仍按得到 */
   pinLast?: boolean;
   children: ReactNode;
 }) {
-  const cards = useNarrowerThan(cardsBelow(head.length));
+  const columns = head.map((h) => typeof h === "string" ? { name: h, wideOnly: false } : h);
+  const cards = useNarrowerThan(cardsBelow(columns.filter((c) => !c.wideOnly).length));
   // 欄位名稱交給樣式，寫在每一格前面
-  const labels = Object.fromEntries(head.map((h, i) => [`--ui-col-${i + 1}`, JSON.stringify(h)])) as CSSProperties;
+  const labels = Object.fromEntries(columns.map((c, i) => [`--ui-col-${i + 1}`, JSON.stringify(c.name)])) as CSSProperties;
   return (
     <AstryxTable role="table" style={labels} density="compact" verticalAlign="top" className={["ui-table", cards && "ui-table--cards", numbered && "ui-table--numbered", pinLast && "ui-table--pin-last"].filter(Boolean).join(" ")}>
       <TableHeader role="rowgroup">
-        <AstryxTableRow isHeaderRow role="row">{head.map((h) => <TableHeaderCell key={h} scope="col" role="columnheader">{h}</TableHeaderCell>)}</AstryxTableRow>
+        <AstryxTableRow isHeaderRow role="row">{columns.map((c) => <TableHeaderCell key={c.name} scope="col" role="columnheader" className={c.wideOnly ? "ui-wide-only" : undefined}>{c.name}</TableHeaderCell>)}</AstryxTableRow>
       </TableHeader>
       <TableBody role="rowgroup">{children}</TableBody>
     </AstryxTable>
@@ -739,9 +794,14 @@ export function TableRow({ children, testId }: { children: ReactNode; testId?: s
   return <AstryxTableRow role="row" data-testid={testId}>{children}</AstryxTableRow>;
 }
 
-/** nowrap 用在日期、時間與編號，窄螢幕時不折行；wide 用在名稱與說明等較長的文字 */
-export function TableCell({ children, nowrap, wide }: { children?: ReactNode; nowrap?: boolean; wide?: boolean }) {
-  return <AstryxTableCell role="cell" className={nowrap ? "ui-nowrap" : wide ? "ui-cell-wide" : undefined}>{children}</AstryxTableCell>;
+/** nowrap 用在日期、時間與編號，窄螢幕時不折行；wide 用在名稱與說明等較長的文字；wideOnly 見 Column */
+export function TableCell({ children, nowrap, wide, wideOnly }: { children?: ReactNode; nowrap?: boolean; wide?: boolean; wideOnly?: boolean }) {
+  return <AstryxTableCell role="cell" className={nowrap ? "ui-nowrap" : wide ? "ui-cell-wide" : wideOnly ? "ui-wide-only" : undefined}>{children}</AstryxTableCell>;
+}
+
+/** 一排篩選，放不下時左右滑動，不換行；一個畫面看得到更多內容。children 是 Chips 或 CheckChip */
+export function ChipScroller({ children }: { children: ReactNode }) {
+  return <div className="ui-chip-scroller">{children}</div>;
 }
 
 /** 圓角標籤樣式的勾選項，外觀與 Chips 一致，可以複選。 */
@@ -755,12 +815,12 @@ export function CheckChip({ label, checked, onChange }: { label: string; checked
 }
 
 /** 一組欄位。disabled 時其中所有輸入元件都不能操作。 */
-export function Fieldset({ legend, disabled, children }: { legend?: string; disabled?: boolean; children: ReactNode }) {
+export function Fieldset({ legend, required, disabled, children }: { legend?: string; required?: boolean; disabled?: boolean; children: ReactNode }) {
   const inherited = useContext(DisabledContext);
   return (
     <DisabledContext value={Boolean(disabled) || inherited}>
       <fieldset className="ui-fieldset" disabled={disabled}>
-        {legend && <legend><Muted>{legend}</Muted></legend>}
+        {legend && <legend className={required ? "ui-required" : undefined}><Muted>{legend}</Muted></legend>}
         {children}
       </fieldset>
     </DisabledContext>
@@ -770,6 +830,30 @@ export function Fieldset({ legend, disabled, children }: { legend?: string; disa
 /** 短欄位並排；767px 以下改成一欄。children 是 Field */
 export function FieldRow({ children }: { children: ReactNode }) {
   return <div className="ui-field-row">{children}</div>;
+}
+
+/** 清單上方的搜尋與篩選欄位，並排在同一列，放不下就換行。children 是 Field */
+export function FilterRow({ children }: { children: ReactNode }) {
+  return <div className="ui-filter-row">{children}</div>;
+}
+
+/** 一排統計數字。children 是 Stat */
+export function Stats({ label, testId, children }: { label: string; testId?: string; children: ReactNode }) {
+  return <section className="ui-stats" aria-label={label} data-testid={testId}>{children}</section>;
+}
+
+/** 一個統計數字。ratio（0 到 1）畫成進度條，數字已寫在 note，所以進度條對報讀器隱藏 */
+export function Stat({ label, value, note, ratio }: { label: string; value: string; note: string; ratio?: number | null }) {
+  return (
+    <div className="ui-stat">
+      <Muted>{label}</Muted>
+      <strong>{value}</strong>
+      {ratio !== undefined && ratio !== null && (
+        <span className="ui-stat-bar" aria-hidden="true"><span style={{ width: `${Math.min(1, Math.max(0, ratio)) * 100}%` }} /></span>
+      )}
+      <Muted>{note}</Muted>
+    </div>
+  );
 }
 
 /** 表單的儲存列：表單還在畫面上時固定在底部，長表單不用捲到最後才能儲存。 */
@@ -783,23 +867,33 @@ export function BulletList({ items }: { items: string[] }) {
 
 /* 版面 */
 
-/** 會員端最上方的展示列 */
-export function TopBar({ children }: { children: ReactNode }) {
-  return <div className="ui-topbar">{children}</div>;
+/** 會員端最上方的展示列。639px 以下收成一行 summary，點開才看到全部內容。 */
+export function TopBar({ summary, children }: { summary: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <button type="button" className="ui-topbar-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <span>{summary}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <div id={id} className="ui-topbar" data-open={open}>{children}</div>
+    </>
+  );
 }
 
-/** 767px 以下的收合按鈕；較寬時由樣式隱藏，內容一直顯示。 */
-function CollapseToggle({ label, controls, isOpen, onToggle }: { label: string; controls: string; isOpen: boolean; onToggle: () => void }) {
+/** 收合按鈕。選單的按鈕只在 767px 以下出現，由樣式決定。 */
+function CollapseToggle({ label, summary, controls, isOpen, onToggle }: { label: string; summary?: string; controls: string; isOpen: boolean; onToggle: () => void }) {
   return (
     <button type="button" className="ui-collapse-toggle" aria-expanded={isOpen} aria-controls={controls} onClick={onToggle}>
-      {label}
+      <span>{label}{summary && <span className="ui-toggle-summary">：{summary}</span>}</span>
     </button>
   );
 }
 
 /**
- * 點鑽管理端外框：上方是選單，下方是獨立的「展示控制」。
- * 767px 以下兩者都收合成按鈕；選單與控制項只畫一次，收合只由樣式決定。
+ * 點鑽管理端外框：上方是選單。「展示控制」不是正式功能，平常收合成右上角的按鈕，點開才顯示。
+ * 767px 以下選單也收合成按鈕；選單與控制項只畫一次，收合只由樣式決定。
  */
 export function AdminFrame({ brand, navLabel, links, exit, controlsLabel, controlsSummary, controls, children }: {
   brand: string;
@@ -808,7 +902,7 @@ export function AdminFrame({ brand, navLabel, links, exit, controlsLabel, contro
   /** 離開管理端的連結，外觀是文字連結，不是選單項目 */
   exit: { to: string; text: string };
   controlsLabel: string;
-  /** 收合時接在標題後面，看得到目前的設定 */
+  /** 寬度夠時接在標題後面，不點開也看得到目前的設定 */
   controlsSummary: string;
   controls: ReactNode;
   children: ReactNode;
@@ -827,14 +921,13 @@ export function AdminFrame({ brand, navLabel, links, exit, controlsLabel, contro
           ))}
           <Link to={exit.to} className="ui-admin-exit">{exit.text}</Link>
         </nav>
+        <section className="ui-controls" aria-label={controlsLabel}>
+          <CollapseToggle label={controlsLabel} summary={controlsSummary} controls={controlsId} isOpen={open.controls}
+            onToggle={() => setOpen((o) => ({ ...o, controls: !o.controls }))} />
+          <div id={controlsId} className="ui-controls-items" data-open={open.controls}>{controls}</div>
+        </section>
       </header>
-      <section className="ui-controls" aria-label={controlsLabel}>
-        <strong className="ui-controls-title">{controlsLabel}</strong>
-        <CollapseToggle label={`${controlsLabel}：${controlsSummary}`} controls={controlsId} isOpen={open.controls}
-          onToggle={() => setOpen((o) => ({ ...o, controls: !o.controls }))} />
-        <div id={controlsId} className="ui-controls-items ui-collapsible" data-open={open.controls}>{controls}</div>
-      </section>
-      <main className="ui-wide">{children}</main>
+      <main className="ui-wide"><SiteNameContext value="UUPON 點鑽管理端">{children}</SiteNameContext></main>
     </div>
   );
 }
@@ -889,8 +982,47 @@ export function MonthCalendar({ label, weekdays, weeks, onPick, list }: {
   );
 }
 
+export interface TimelineRow { name: string; bars: (MonthBar & { description: string })[] }
+
 /**
- * 會員端外框。1024px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
+ * 時間軸：一列一個品牌，活動是橫跨日期的長條，看得出重疊與空檔。ticks 是日期刻度，today 是今天在第幾天（不在範圍內是 null）。
+ * 767px 以下寬度不夠，時間軸自己左右滑動，品牌名稱固定在左邊；一開始就滑到今天。
+ */
+export function Timeline({ label, days, ticks, today, rows, onPick }: {
+  label: string; days: number; ticks: { day: number; text: string }[]; today: number | null; rows: TimelineRow[]; onPick: (id: string) => void;
+}) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    const track = el?.querySelector<HTMLElement>(".ui-timeline-track");
+    if (el && track) el.scrollLeft = today === null ? 0 : Math.max(0, (today / days) * track.offsetWidth - 48);
+  }, [today, days]);
+  const column = (start: number, end: number) => ({ gridColumn: `${start + 1} / ${end + 2}` });
+  return (
+    <section className="ui-timeline" aria-label={label} ref={box} style={{ "--ui-days": days } as CSSProperties}>
+      <div className="ui-timeline-row" aria-hidden="true">
+        <strong>品牌</strong>
+        <div className="ui-timeline-track">{ticks.map((t) => <span key={t.day} style={column(t.day, Math.min(days - 1, t.day + 6))}>{t.text}</span>)}</div>
+      </div>
+      {rows.map((row) => (
+        <div className="ui-timeline-row" key={row.name}>
+          <strong>{row.name}</strong>
+          <div className="ui-timeline-track">
+            {row.bars.map((b) => (
+              <button key={b.id} type="button" className="ui-month-bar" data-tone={b.tone} title={b.description} aria-label={b.description}
+                data-before={b.continuesBefore || undefined} data-after={b.continuesAfter || undefined}
+                style={{ ...column(b.start, b.end), gridRow: b.lane + 1 }} onClick={() => onPick(b.id)}><span>{b.label}</span></button>
+            ))}
+            {today !== null && <span className="ui-timeline-today" style={{ insetInlineStart: `${((today + 0.5) / days) * 100}%` }} aria-hidden="true" />}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/**
+ * 會員端外框。639px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
  * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
  */
 export function MemberFrame({ children, tabs, scene, lively, notifications }: {

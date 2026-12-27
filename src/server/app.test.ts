@@ -1501,15 +1501,21 @@ describe("任務推薦（#8）", () => {
     expect((await call("PUT", "/api/member/interests", { categoryIds: ["mars"] })).status).toBe(422);
   });
 
-  /** 推薦每次隨機挑選，所以多讀幾次，確認規則每次都成立 */
-  const orders = async (isSurvey: boolean) => Promise.all(Array.from({ length: 20 }, async () =>
+  /** 推薦的順序固定（ADR 0030），多讀幾次確認每次都相同 */
+  const orders = async (isSurvey: boolean) => Promise.all(Array.from({ length: 5 }, async () =>
     ((await recommend()).body.tasks as { id: string; isSurvey: boolean }[]).filter((t) => t.isSurvey === isSurvey).map((t) => t.id)));
 
-  it("活動與問卷各最多 3 個，每次隨機挑選", async () => {
+  it("活動與問卷各最多 3 個，點數高的在前，重新讀取順序不變", async () => {
     await publishCoffeeTasks();
     const [surveys, others] = [await orders(true), await orders(false)];
     for (const ids of [...surveys, ...others]) expect(ids).toHaveLength(3);
-    for (const list of [surveys, others]) expect(new Set(list.map(String)).size).toBeGreaterThan(1);
+    for (const list of [surveys, others]) expect(new Set(list.map(String)).size).toBe(1);
+    const { tasks, personalized } = (await recommend()).body as { tasks: { isSurvey: boolean; reward: number }[]; personalized: boolean };
+    expect(personalized).toBe(false);
+    for (const isSurvey of [true, false]) {
+      const rewards = tasks.filter((t) => t.isSurvey === isSurvey).map((t) => t.reward);
+      expect(rewards).toEqual([...rewards].sort((a, b) => b - a));
+    }
   });
 
   it("選了咖啡興趣後，合格的咖啡任務每次都排在不相關的任務前面", async () => {
@@ -1522,9 +1528,11 @@ describe("任務推薦（#8）", () => {
   it("沒選興趣時依使用習慣優先推薦：完成任務與兌換都算，其他會員的紀錄不算", async () => {
     // 示範資料有 18 位模擬會員完成過雲豆咖啡的問卷，不影響這位會員
     await publishCoffeeTasks();
-    expect((await orders(true)).some((ids) => ids[0] !== coffeeSurvey)).toBe(true);
+    for (const ids of await orders(false)) expect(ids[0]).not.toBe(coffeePurchase);
     credit(200);
     await redeem();
+    expect((await recommend()).body.personalized).toBe(true);
+    for (const ids of await orders(false)) expect(ids[0]).toBe(coffeePurchase);
     for (const ids of await orders(true)) expect(ids[0]).toBe(coffeeSurvey);
 
     const answers = [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "少糖" }];
@@ -2255,6 +2263,17 @@ describe("參與概況與問卷回覆數", () => {
     expect((await participation("campaign-missing")).status).toBe(404);
   });
 
+  it("活動清單列出每個活動通過驗證的完成人數，和參與概況一致", async () => {
+    const id = await publishedSurvey();
+    expect((await call("POST", surveyPath(id), { answers: [{ questionIndex: 0, optionId: "nope" }] })).status).toBe(422);
+    expect((await call("POST", surveyPath(id), validAnswers)).status).toBe(201);
+    const { campaigns } = (await call("GET", "/api/admin/campaigns")).body;
+    const count = (x: string) => campaigns.find((c: { id: string }) => c.id === x).passedCount;
+    expect(count(id)).toBe(1);
+    expect(count(autumn)).toBe(18);
+    expect(count("campaign-haoshi-purchase")).toBe(0);
+  });
+
   it("活動清單標明品牌問卷的回覆數；其他任務是 null", async () => {
     const { campaigns } = (await call("GET", "/api/admin/campaigns")).body;
     const count = (id: string) => campaigns.find((c: { id: string }) => c.id === id).responseCount;
@@ -2701,10 +2720,16 @@ describe("示範商家與任務：累點與兌點", () => {
   const balance = async () => (await call("GET", "/api/member/points")).body.balance as number;
   const answerAll = async (id: string) => {
     const task = (await call("GET", taskPath(id))).body;
-    const answers = task.questions.map((q: { index: number; kind: string }) =>
-      q.kind === "choice" ? { questionIndex: q.index, optionId: "interested" } : { questionIndex: q.index, text: "很期待" });
+    const answers = task.questions.map((q: { index: number; kind: string; options: { value: string }[] }) =>
+      q.kind === "choice" ? { questionIndex: q.index, optionId: q.options[0].value } : { questionIndex: q.index, text: "很期待" });
     return call("POST", `${taskPath(id)}/survey`, { answers });
   };
+
+  it("環保習慣問卷問的是頻率，選項也是頻率，不能用其他問卷的預設選項回答", async () => {
+    const [question] = (await call("GET", taskPath(daily.survey))).body.questions;
+    expect(question.options.map((o: { label: string }) => o.label)).toEqual(["每次都會", "偶爾", "很少", "從不"]);
+    expect((await call("POST", `${taskPath(daily.survey)}/survey`, demoAnswers)).status).toBe(422);
+  });
 
   it("飲料、餐飲、生活零售各有一個品牌，活動已發布並分在不同版位", async () => {
     for (const category of ["drinks", "dining", "retail"]) {
@@ -2916,6 +2941,27 @@ describe("操作紀錄", () => {
       actor: "小美", targetKind: "setting", targetName: "展示時間", detail: "修改：展示時間（「2026-12-20 10:00」→「2026-12-21 12:00」）",
     }));
     expect((await call("GET", "/api/admin/operations?group=nope")).status).toBe(422);
+  });
+
+  it("可以依日期與操作者篩選，並和動作一起使用；列出出現過的操作者", async () => {
+    await as("小美", "POST", "/api/admin/audiences", { name: "客群甲" });
+    await as("阿明", "POST", "/api/admin/audiences", { name: "客群乙" });
+    const names = (body: { items: { targetName: string }[] }) => body.items.map((o) => o.targetName);
+    const today = (await latest()).at.slice(0, 10);
+    const mine = await operations(`?actor=${encodeURIComponent("阿明")}&group=create&from=${today}&to=${today}`);
+    expect(names(mine)).toEqual(["客群乙"]);
+    expect(mine.total).toBe(1);
+    expect(mine.actors).toEqual(expect.arrayContaining(["小美", "阿明", "系統"]));
+    expect((await operations(`?to=${today}`)).total).toBe((await operations()).total);
+    expect((await operations("?to=2000-01-01")).total).toBe(0);
+    expect((await operations("?from=2999-01-01")).total).toBe(0);
+    for (const bad of ["from=昨天", "from=2026-12-21&to=2026-12-20"]) expect((await call("GET", `/api/admin/operations?${encodeURI(bad)}`)).status).toBe(422);
+  });
+
+  it("示範資料的紀錄寫明是系統示範資料，不出現內部用語", async () => {
+    const { items } = await operations();
+    expect(items[0]).toMatchObject({ actor: "系統", detail: "系統示範資料" });
+    expect(JSON.stringify(items)).not.toContain("seed");
   });
 
   it("分頁列出，不重複也不遺漏", async () => {

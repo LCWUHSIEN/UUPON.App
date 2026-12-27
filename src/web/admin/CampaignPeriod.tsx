@@ -24,10 +24,10 @@ export function CampaignPeriod({ value, onChange, templateId, quota, today, chil
         <Field label="發布日（選填）">
           <Input type="date" value={publishDate ?? ""} onChange={(e) => onChange({ publishDate: e.target.value || null })} />
         </Field>
-        <Field label="開始日">
+        <Field label="開始日" required>
           <Input type="date" value={startDate ?? ""} onChange={(e) => onChange({ startDate: e.target.value || null })} />
         </Field>
-        <Field label="結束日">
+        <Field label="結束日" required>
           <Input type="date" value={endDate ?? ""} onChange={(e) => onChange({ endDate: e.target.value || null })} />
         </Field>
         {children}

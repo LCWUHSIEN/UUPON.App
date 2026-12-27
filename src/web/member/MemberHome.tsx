@@ -2,11 +2,12 @@ import { useState } from "react";
 import { placements } from "../../shared/campaign";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api, type Category, type MemberBrand, type MemberCampaign } from "../api";
-import { Alert, Button, ButtonLink, Card, Chips, Empty, Grid, Heading, Loading, Logo, Muted, Row, Shelf, Stack, TextLink } from "../ui";
+import { Alert, Button, ButtonLink, Card, Chips, ChipScroller, Empty, Grid, Heading, Loading, Logo, Muted, Row, Shelf, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { BrandBanners } from "./BrandBanners";
 import { CampaignCard } from "./CampaignCard";
 import { PointsBalance } from "./PointsBalance";
+import { ReadyRewards } from "./ReadyRewards";
 import { PopularItem } from "./RedemptionCard";
 
 export function MemberHome() {
@@ -23,12 +24,15 @@ export function MemberHome() {
     <Stack gap={16}>
       <Heading level={1}><Logo /></Heading>
       {!home.error && <PointsBalance balance={home.data?.balance} mascot />}
-      <Chips
-        label="品牌類別"
-        value={category}
-        onChange={setCategory}
-        items={[{ value: "", label: "全部" }, ...(categories.data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))]}
-      />
+      <ReadyRewards />
+      <ChipScroller>
+        <Chips
+          label="品牌類別"
+          value={category}
+          onChange={setCategory}
+          items={[{ value: "", label: "全部" }, ...(categories.data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))]}
+        />
+      </ChipScroller>
       {brands.data && brands.data.brands.length > 0 && <BrandBanners key={category} brands={brands.data.brands} />}
       {home.data && (
         <section aria-labelledby="popular-title">

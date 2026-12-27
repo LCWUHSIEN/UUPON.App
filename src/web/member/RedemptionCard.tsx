@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { NearbyOffer } from "../../shared/nearby";
 import { demoMerchantBonus, redemptionKindLabels, type RedemptionItem } from "../../shared/redemption";
-import { Alert, BrandMark, Button, ButtonLink, ItemCard, Modal, Points, Row, ShelfItem, Text, TextLink, Tile } from "../ui";
+import { Alert, BrandMark, Button, ButtonLink, ItemCard, Modal, Points, Row, ShelfItem, Text, Tile } from "../ui";
 import { MerchantBonus } from "./MerchantBonus";
 import { brandLogo, itemImage, itemName } from "./redemptionImage";
 import { useRedemption } from "./useRedemption";
@@ -66,14 +66,16 @@ export function RedemptionCard({ item, balance, quote, nearby }: {
             {pending
               ? <Text>原兌換請求已保存於此分頁，重試不會重複扣點。</Text>
               : shortfall > 0
-                ? <Row><strong>{short}</strong><TextLink to="/surveys">去做任務賺點數</TextLink></Row>
+                ? <Text strong>點數不足，{short}。</Text>
                 : <Text strong>確定用 {item.pointCost} 點兌換？</Text>}
             {merchantBonus && <MerchantBonus offer={merchantBonus} />}
             <Row align="end">
               <Button disabled={working} onClick={() => setOpen(false)}>取消</Button>
-              <Button variant="primary" disabled={blocked} onClick={redemption.confirm}>
-                {working ? "兌換處理中…" : pending ? "重試原兌換請求" : "確認兌換"}
-              </Button>
+              {shortfall > 0 ? <ButtonLink variant="primary" to="/surveys">去賺點數</ButtonLink> : (
+                <Button variant="primary" disabled={blocked} onClick={redemption.confirm}>
+                  {working ? "兌換處理中…" : pending ? "重試原兌換請求" : "確認兌換"}
+                </Button>
+              )}
             </Row>
           </>
         )}

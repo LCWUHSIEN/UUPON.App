@@ -38,6 +38,13 @@ const transitions: Record<CampaignAction, Partial<Record<StoredStatus, StoredSta
 /** 需要附上原因的動作 */
 export const actionsRequiringReason: CampaignAction[] = ["return", "cancel", "unschedule", "take-down"];
 
+/** 下架前要讓點鑽人員知道的影響 */
+export const takeDownEffects = [
+  "會員立刻看不到這個活動，還沒完成的人不能再參加。",
+  "已經完成的會員保留點數，不會收回。",
+  "下架後不能恢復；要再辦，請複製為新活動。",
+];
+
 export type ActionResult = { ok: true; status: StoredStatus } | { ok: false; message: string };
 
 export function applyAction(from: StoredStatus, action: CampaignAction): ActionResult {

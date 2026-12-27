@@ -39,7 +39,7 @@ function clearPending(id: string) {
 
 /**
  * 兌換一個項目：先把請求存在此分頁再送出，失敗時可以重試同一個請求，不會重複扣點。
- * 兌換確認頁與兌點商城的卡片共用。quote 是最新的報價或餘額資料，reload 重新取得它。
+ * 兌換確認頁與商城的卡片共用。quote 是最新的報價或餘額資料，reload 重新取得它。
  */
 export function useRedemption({ id, pointCost, balance, quote }: {
   id: string;

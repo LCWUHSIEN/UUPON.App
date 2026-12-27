@@ -54,7 +54,7 @@ for (const [path, id] of [["/tasks", "campaign-haoshi-purchase"], ["/surveys", "
     const nav = (await page.getByRole("navigation", { name: "會員端導覽" }).boundingBox())!;
     const third = (await cards.nth(2).boundingBox())!;
     expect(third.y + third.height).toBeLessThanOrEqual(nav.y);
-    await expect(cards.first().getByText(/適用門市/).last()).toBeHidden();
+    await expect(cards.first().getByRole("link")).toHaveCount(1);
     await page.goto(`/tasks/${id}`);
     await expect(page.getByRole("link", { name: "好食堂", exact: true })).toHaveAttribute("href", "/brands/brand-haoshi");
     await expect(page.getByRole("link", { name: /^好食堂 .*店$/ }).first()).toHaveAttribute("href", /^\/stores\//);

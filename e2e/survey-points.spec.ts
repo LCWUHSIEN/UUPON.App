@@ -22,7 +22,7 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
   await expect(fact(page, "進度")).toHaveText("尚未完成");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("alert")).toContainText("請為每題選擇有效的模擬答案");
-  await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByRole("group", { name: "你想試喝季節新品嗎？" }).getByLabel("我會想試試看").check();
   await page.getByLabel("你對季節新品有什麼建議？").fill("希望口味淡一點");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();
@@ -40,8 +40,8 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
   await expect(page.getByText("點數餘額 50 點")).toBeVisible();
 
   await page.goto(`/admin/campaigns/${id}`);
-  await expect(fact(page, "已完成")).toHaveText("1 人（名額 10 人）");
-  await expect(fact(page, "已發點數")).toContainText("50 點");
+  await expect(page.getByTestId("participation")).toContainText("名額 10 人，還剩 9 人");
+  await expect(page.getByTestId("participation")).toContainText(/已發點數50/);
   await page.getByRole("button", { name: /最近 10 筆任務驗證與發點紀錄/ }).click();
   await expect(page.getByRole("row", { name: /未通過.*請為每題選擇有效的模擬答案/ })).toBeVisible();
   await expect(page.getByRole("cell", { name: "通過", exact: true })).toBeVisible();

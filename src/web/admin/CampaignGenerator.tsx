@@ -5,11 +5,9 @@ import { api, ApiError, type Brand, type TemplateInfo } from "../api";
 import {
   Alert,
   Badge,
-  BulletList,
   Button,
   ButtonLink,
   Card,
-  Checkbox,
   Field,
   FieldRow,
   Heading,
@@ -25,6 +23,8 @@ import {
 import { AiFailureDialog, isAiFailure } from "../AiFailureDialog";
 import { can } from "../../shared/roles";
 import { useLoad } from "../useLoad";
+import { AutoPublishChoice } from "./AutoPublishChoice";
+import { BackToList } from "./BackToList";
 import { CampaignPeriod } from "./CampaignPeriod";
 import { useOperator } from "./operator";
 
@@ -87,6 +87,7 @@ export function CampaignGenerator() {
 
   return (
     <Stack gap={16}>
+      <BackToList />
       <Heading level={1}>AI 產生活動草稿</Heading>
       <Muted>已經有企劃書、海報或筆記時，可以<TextLink to="/admin/campaigns/plan">從文件產生活動</TextLink>，不必逐欄填寫。</Muted>
       {refs.data && (
@@ -138,20 +139,11 @@ export function CampaignGenerator() {
         <Stack>
           <Heading level={2}>產生後怎麼處理</Heading>
           {mayPublish ? (
-            <>
-              <Text>AI 產生的活動會進入待審核，由你核准並發布或退回。也可以選擇自動發布：</Text>
-              <Checkbox
-                label="通過審核規則後由系統自動核准並發布（不經人工核准，活動紀錄會標明系統自動發布）"
-                checked={form.autoPublish}
-                onChange={(autoPublish) => set({ autoPublish })}
-              />
-              <BulletList items={[
-                "必須通過和人工審核相同的規則，例如獎勵 × 名額不能超過預算。",
-                "未通過時不會發布，停在待審核，並列出要修正的地方。",
-                "有另外填寫發布日時，到那一天會員才看得到；開始日已過則不會自動發布。",
-                "只影響這一次產生的活動；發布後隨時可以下架。",
-              ]} />
-            </>
+            <AutoPublishChoice value={form.autoPublish} onChange={(autoPublish) => set({ autoPublish })} rules={[
+              "必須通過和人工審核相同的規則，例如獎勵 × 名額不能超過預算。",
+              "未通過時不會發布，停在待審核，並列出要修正的地方。",
+              "有另外填寫發布日時，到那一天會員才看得到；開始日已過則不會自動發布。",
+            ]} />
           ) : <Text>AI 產生的活動會進入待審核，由審核者或管理者核准並發布，或退回修改。</Text>}
         </Stack>
       </Card>

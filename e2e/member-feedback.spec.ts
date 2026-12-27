@@ -22,7 +22,7 @@ async function completeTasks(page: Page) {
   await page.getByRole("button", { name: "驗證消費" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 40 點" })).toBeVisible();
   await page.goto(`/tasks/${survey}`);
-  await page.getByLabel("你想喝到冬季限定的桂圓紅棗茶嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByRole("group", { name: "你想喝到冬季限定的桂圓紅棗茶嗎？" }).getByLabel("我會想試試看").check();
   await page.getByLabel("你對甜度、溫度或配料有什麼建議？").fill("希望口味淡一點");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 30 點" })).toBeVisible();
@@ -30,7 +30,7 @@ async function completeTasks(page: Page) {
 
 test("點任務卡片會進入任務；完成的任務移到「已完成」頁，最近完成的在前", async ({ page }) => {
   await page.goto("/tasks");
-  // 推薦是隨機的，任務可能在推薦區或下方清單，但只會出現一次
+  // 任務可能在推薦區或下方清單，但只會出現一次
   const card = page.getByTestId(new RegExp(`^(campaign|recommendation)-${purchase}$`));
   await expect(card.getByRole("heading", { name: "好食堂午餐" })).toBeVisible();
   await card.getByText("好食堂午餐").click({ force: true });
@@ -60,7 +60,7 @@ test("點任務卡片會進入任務；完成的任務移到「已完成」頁�
   await page.screenshot({ path: evidence("member-feedback/2-completed.png"), fullPage: true });
 });
 
-test("兌點商城的卡片可以直接兌換：點數不足時停用，確認後扣點並可查看票券", async ({ page }) => {
+test("商城的卡片可以直接兌換：點數不足時停用，確認後扣點並可查看票券", async ({ page }) => {
   await page.goto("/rewards");
   const card = page.getByTestId("redemption-redemption-sunnytea-milktea");
   await expect(card.getByRole("button", { name: "兌換" })).toBeDisabled();

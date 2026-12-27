@@ -75,6 +75,46 @@ describe("品牌問卷的模擬回覆", () => {
   });
 });
 
+describe("品牌問卷：每一題可以有自己的選項", () => {
+  const template = taskTemplates.survey;
+  const habit = { text: " 你平常會自備購物袋嗎？ ", options: ["每次都會", " 偶爾 ", "", "從不"] };
+
+  it("會員看到這一題自己的選項；沒有設定選項的題目用預設選項", () => {
+    const [first, second] = template.survey!.questions({ questions: [habit, "你想試喝季節新品嗎？"] });
+    expect(first).toMatchObject({ index: 0, kind: "choice", text: "你平常會自備購物袋嗎？" });
+    expect(first.options.map((o) => o.label)).toEqual(["每次都會", "偶爾", "從不"]);
+    expect(second.options.map((o) => o.label)).toEqual(["我會想試試看", "我想再了解", "目前沒有興趣"]);
+  });
+
+  it("保存會員選的選項文字；別題的選項不能通過", () => {
+    const fields = { questions: [habit, "你想試喝季節新品嗎？"] };
+    const [first] = template.survey!.questions(fields);
+    expect(template.survey!.verify(fields, [{ questionIndex: 0, optionId: first.options[1].value }, { questionIndex: 1, optionId: "unsure" }]))
+      .toEqual({ questions: ["你平常會自備購物袋嗎？", "你想試喝季節新品嗎？"], answers: ["偶爾", "我想再了解"] });
+    expect(template.survey!.verify(fields, [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, optionId: "unsure" }])).toBeNull();
+  });
+
+  it("把預設選項原樣寫出來時，選項代號和預設相同", () => {
+    const [question] = template.survey!.questions({ questions: [{ text: "你想試喝嗎？", options: ["我會想試試看", "我想再了解", "目前沒有興趣"] }] });
+    expect(question.options.map((o) => o.value)).toEqual(["interested", "unsure", "not-interested"]);
+  });
+
+  it.each([
+    [["每次都會"], "「你平常會自備購物袋嗎？」的選項要有 2 到 6 個"],
+    [[], "「你平常會自備購物袋嗎？」的選項要有 2 到 6 個"],
+    [["1", "2", "3", "4", "5", "6", "7"], "「你平常會自備購物袋嗎？」的選項要有 2 到 6 個"],
+    [["偶爾", "偶爾 "], "「你平常會自備購物袋嗎？」的選項不能重複"],
+    [["偶爾", "很".repeat(21)], "「你平常會自備購物袋嗎？」的選項每個最多 20 字"],
+  ])("選項 %j 不符合限制時說明原因", (options, message) => {
+    expect(template.checkFields({ questions: [{ ...habit, options }] })).toEqual([message]);
+  });
+
+  it("題目空白的不算一題", () => {
+    expect(template.checkFields({ questions: [{ text: "  ", options: [] }] })).toEqual(["品牌問卷至少要有 1 題"]);
+    expect(template.checkFields({ questions: [habit] })).toEqual([]);
+  });
+});
+
 describe("品牌問卷的開放式題目", () => {
   const template = taskTemplates.survey;
   const fields = { questions: ["你想試喝冬季新品嗎？"], openQuestions: ["  你對新品有什麼想法？ ", ""] };

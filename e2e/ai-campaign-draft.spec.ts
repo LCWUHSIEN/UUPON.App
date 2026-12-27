@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { aiDialog, breakAi, draftFailed, shootDialog } from "./ai-failure";
+import { chooseAutoPublish } from "./admin";
 import { evidence } from "./evidence";
 
 function resetDemoDatabase() {
@@ -43,13 +44,13 @@ test("AI 產生的活動直接進入待審核，點鑽人員核准並發布後�
 
 test("說明沒有勾選自動發布時，由點鑽人員審核", async ({ page }) => {
   await fillBrief(page);
-  await expect(page.getByLabel(/通過審核規則後由系統自動核准並發布/)).not.toBeChecked();
-  await expect(page.getByText("AI 產生的活動會進入待審核")).toBeVisible();
+  await expect(page.getByText("全部人工審核", { exact: true })).toBeVisible();
+  await expect(page.getByText("AI 產生的活動都會進入待審核")).toBeVisible();
 });
 
 test("自動發布：勾選後，通過審核規則由系統發布，活動紀錄標明系統自動發布", async ({ page }) => {
   await fillBrief(page);
-  await page.getByLabel(/通過審核規則後由系統自動核准並發布/).check();
+  await chooseAutoPublish(page);
   await page.getByRole("button", { name: "產生草稿" }).click();
   await expect(page.getByText("系統（自動發布）").first()).toBeVisible();
   await expect(page.getByText("未經人工核准")).toBeVisible();
@@ -58,7 +59,7 @@ test("自動發布：勾選後，通過審核規則由系統發布，活動紀�
 
 test("規則不符時提示修正，不會自動發布", async ({ page }) => {
   await fillBrief(page, { endDate: "2027-12-31" });
-  await page.getByLabel(/通過審核規則後由系統自動核准並發布/).check();
+  await chooseAutoPublish(page);
   await page.getByRole("button", { name: "產生草稿" }).click();
   await expect(page.getByRole("region", { name: "狀態與審核" }).getByText("品牌問卷活動最長 90 天")).toBeVisible();
   // 停在待審核，可以修正或退回
@@ -88,7 +89,7 @@ test("AI 失敗時保留輸入，可重試或手動建立活動", async ({ page 
 /** #56：同一筆 AI 產生的活動從管理端走到會員核銷，再回查管理端。 */
 test("AI 品牌問卷完整主線：產生、人工核准、累點、兌券、核銷與紀錄", async ({ page }) => {
   await fillBrief(page);
-  await expect(page.getByLabel(/通過審核規則後由系統自動核准並發布/)).not.toBeChecked();
+  await expect(page.getByText("全部人工審核", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "產生草稿" }).click();
   const nameField = page.getByLabel("活動名稱", { exact: true });
   await expect(nameField).toHaveValue(/推廣冬季新品/);
@@ -113,7 +114,7 @@ test("AI 品牌問卷完整主線：產生、人工核准、累點、兌券、�
   const balance = (points: number) => expect(page.getByText(`點數餘額 ${points} 點`).first()).toBeVisible();
   const memberTab = (label: string) => page.getByRole("navigation", { name: "會員端導覽" }).getByRole("link", { name: label, exact: true });
   await expectBalanceForNewMember();
-  await page.getByLabel("你對雲豆咖啡的「推廣冬季新品」有興趣嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByRole("group", { name: "你對雲豆咖啡的「推廣冬季新品」有興趣嗎？" }).getByLabel("我會想試試看").check();
   await page.getByLabel("你對雲豆咖啡有什麼想法或建議？").fill("新品太甜，希望可以選半糖。");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/* 點鑽管理端外框（Prompt 5）：上方選單與獨立的展示控制。 */
+/* 點鑽管理端外框：上方選單；展示控制平常收合，點開才顯示。 */
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "點鑽管理端導覽" });
 const controls = (page: Page) => page.getByRole("region", { name: "展示控制" });
@@ -42,14 +42,16 @@ for (const [width, tall] of [[320, 700], [390, 844], [640, 900], [767, 900], [76
     const catalog = nav(page).getByRole("link", { name: "品牌與門市" });
     if (collapsed) {
       await expect(catalog).toBeHidden();
-      await expect(operator).toBeHidden();
-      await expect(toggle).toContainText("小美");
-      await toggle.press("Enter");
-      await expect(toggle).toHaveAttribute("aria-expanded", "true");
     } else {
       await expect(menu).toBeHidden();
-      await expect(toggle).toBeHidden();
     }
+    // 收合時和選單在同一列，不另外佔一整排
+    await expect(operator).toBeHidden();
+    await expect(toggle).toContainText("小美");
+    const [bar, button] = [(await page.getByRole("banner").boundingBox())!, (await toggle.boundingBox())!];
+    expect(bar.height).toBeLessThanOrEqual(button.height + 24);
+    await toggle.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await operator.fill("阿明");
     await expect(controls(page).getByLabel("展示時間", { exact: true })).toBeVisible();
     await expect(controls(page).getByLabel("角色", { exact: true })).toBeVisible();

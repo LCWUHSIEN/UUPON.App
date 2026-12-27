@@ -5,12 +5,15 @@ import {
 import { addDays, periodDays } from "./schedule";
 import type { TicketActivity } from "./ticket-task";
 
-/** 模板專屬欄位的描述，點鑽管理端依此畫出表單。lines：一行一筆的文字清單；weekdays：星期（0 = 星期日）的陣列；time：HH:MM。 */
+/** 模板專屬欄位的描述，點鑽管理端依此畫出表單。lines：一行一筆的文字清單；choices：選擇題的清單，每題有題目與選項（ChoiceQuestion）；weekdays：星期（0 = 星期日）的陣列；time：HH:MM。 */
 export interface TemplateField {
   key: string;
   label: string;
-  kind: "lines" | "number" | "weekdays" | "time";
+  kind: "lines" | "choices" | "number" | "weekdays" | "time";
 }
+
+/** 選擇題。只寫題目（字串）時使用預設選項，舊資料與 AI 產生的題目都是這種 */
+export type ChoiceQuestion = string | { text: string; options: string[] };
 
 /** 選擇題填 optionId，開放式題目填 text */
 export interface SurveyAnswer {
@@ -86,10 +89,36 @@ function lines(value: unknown): string[] {
     .filter(Boolean);
 }
 
+/** 沒有自訂選項的選擇題使用的選項，適合問「想不想嘗試」 */
+export const defaultSurveyOptions: readonly string[] = surveyOptions.map((o) => o.label);
+export const MIN_SURVEY_OPTIONS = 2;
+export const MAX_SURVEY_OPTIONS = 6;
+export const SURVEY_OPTION_MAX = 20;
+
+/** 整理成題目與選項：去掉前後空白與空白行，題目空白的不算一題 */
+export function choiceQuestions(value: unknown): { text: string; options: string[] }[] {
+  const raw: unknown[] = Array.isArray(value) ? value : [];
+  return raw.flatMap((item) => {
+    const { text, options } = typeof item === "string" ? { text: item, options: defaultSurveyOptions }
+      : item && typeof item === "object" ? item as { text?: unknown; options?: unknown } : {};
+    return typeof text === "string" && text.trim() ? [{ text: text.trim(), options: lines(options) }] : [];
+  });
+}
+
+function checkOptions({ text, options }: { text: string; options: string[] }): string[] {
+  if (options.length < MIN_SURVEY_OPTIONS || options.length > MAX_SURVEY_OPTIONS) return [`「${text}」的選項要有 ${MIN_SURVEY_OPTIONS} 到 ${MAX_SURVEY_OPTIONS} 個`];
+  if (new Set(options).size !== options.length) return [`「${text}」的選項不能重複`];
+  if (options.some((o) => o.length > SURVEY_OPTION_MAX)) return [`「${text}」的選項每個最多 ${SURVEY_OPTION_MAX} 字`];
+  return [];
+}
+
 /** 選擇題在前、開放式題目在後，題號依這個順序 */
 function surveyQuestions(fields: Record<string, unknown>): SurveyQuestion[] {
   return [
-    ...lines(fields.questions).map((text) => ({ kind: "choice" as const, text, options: surveyOptions })),
+    ...choiceQuestions(fields.questions).map(({ text, options }) => ({
+      kind: "choice" as const, text,
+      options: options.map((label, i) => ({ value: surveyOptions.find((o) => o.label === label)?.value ?? `option-${i + 1}`, label })),
+    })),
     ...lines(fields.openQuestions).map((text) => ({ kind: "text" as const, text, options: [] })),
   ].map((question, index) => ({ index, ...question }));
 }
@@ -99,7 +128,7 @@ function answerText(question: SurveyQuestion, answer: SurveyAnswer | undefined):
   if (!answer) return null;
   if (question.kind === "choice") {
     if (answer.text !== undefined) return null;
-    return surveyOptions.find(({ value }) => value === answer.optionId)?.label ?? null;
+    return question.options.find(({ value }) => value === answer.optionId)?.label ?? null;
   }
   if (answer.optionId !== undefined) return null;
   const text = answer.text?.trim() ?? "";
@@ -113,14 +142,14 @@ const survey: TaskTemplate = {
   minReward: 1,
   maxReward: 200,
   fields: [
-    { key: "questions", label: `選擇題（一行一題；選擇題與開放式題目合計最多 ${MAX_SURVEY_QUESTIONS} 題）`, kind: "lines" },
+    { key: "questions", label: `選擇題（與開放式題目合計最多 ${MAX_SURVEY_QUESTIONS} 題）`, kind: "choices" },
     { key: "openQuestions", label: `開放式題目（一行一題，會員自由填寫，每題最多 ${SURVEY_TEXT_MAX} 字，可留空）`, kind: "lines" },
   ],
   checkFields(fields) {
     const questions = surveyQuestions(fields);
     if (questions.length === 0) return ["品牌問卷至少要有 1 題"];
     if (questions.length > MAX_SURVEY_QUESTIONS) return [`品牌問卷最多 ${MAX_SURVEY_QUESTIONS} 題`];
-    return [];
+    return choiceQuestions(fields.questions).flatMap(checkOptions);
   },
   suggestedReward: 50,
   draftFields: ({ brandName, goal }) => ({

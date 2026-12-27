@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { setOperator } from "./admin";
 import { evidence } from "./evidence";
 
 // #12 咖啡品牌主線：企業評估者用同一個虛構品牌（雲豆咖啡）走完會員端與點鑽管理端。
@@ -22,10 +23,6 @@ function resetDemoDatabase() {
 
 test.beforeEach(resetDemoDatabase);
 test.afterAll(resetDemoDatabase);
-
-async function setOperator(page: Page, name: string) {
-  await page.getByLabel("操作者", { exact: true }).fill(name);
-}
 
 async function publish(page: Page, id: string) {
   await page.goto(`/admin/campaigns/${id}`);
@@ -80,17 +77,16 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await expect(page.getByRole("button", { name: "感興趣的類別：咖啡" })).toBeVisible();
   await memberTab(page, "U 問卷").click();
   await expect(page.getByTestId(/^recommendation-/).first()).toHaveAttribute("data-testid", `recommendation-${survey}`);
-  // 推薦是隨機的，烘焙問卷在推薦或下方清單，不會漏掉
+  // 烘焙問卷在推薦或下方清單，不會漏掉
   await expect(page.getByTestId(new RegExp(`^(campaign|recommendation)-${bakery}$`))).toBeVisible();
   const surveyCard = page.getByTestId(`recommendation-${survey}`);
-  await expect(surveyCard).toContainText("資格：可參與");
   await expect(surveyCard).toContainText("條件：");
   await expect(surveyCard).toContainText("+50 點");
   await page.screenshot({ path: evidence("mvp-12/04-recommendations.png"), fullPage: true });
 
   // 4. 問卷累點：完成問卷取得 50 點
   await surveyCard.getByRole("link", { name: "品牌問卷：雲豆咖啡新品" }).click();
-  await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByRole("group", { name: "你想試喝季節新品嗎？" }).getByLabel("我會想試試看").check();
   await page.getByLabel(openQuestion).fill("楓糖口味有點太甜，希望可以選半糖。");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();

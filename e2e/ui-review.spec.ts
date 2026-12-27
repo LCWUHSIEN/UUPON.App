@@ -33,12 +33,12 @@ async function expectInsideViewport(page: Page, locator: ReturnType<Page["locato
   }
 }
 
-test("點數不夠時不能按確認兌換，並顯示還差幾點與賺點數的入口", async ({ page }) => {
+test("點數不夠時，主按鈕寫還差幾點並帶會員去賺點數；現成的獎勵夠換時一起說明", async ({ page }) => {
   await page.goto(`/rewards/${latte}`);
   await expect(page.getByText("點數餘額 0 點")).toBeVisible();
-  await expect(page.getByRole("button", { name: "確認兌換" })).toBeDisabled();
-  await expect(page.getByText("還差 40 點")).toBeVisible();
-  await page.getByRole("link", { name: "去做任務賺點數" }).click();
+  await expect(page.getByRole("button", { name: "確認兌換" })).toHaveCount(0);
+  await expect(page.getByText("先領生日禮、完成簽到可得 70 點，就能換這項商品。")).toBeVisible();
+  await page.getByRole("link", { name: "還差 40 點，去賺點數" }).click();
   await expect(page.getByRole("heading", { name: "U 問卷", exact: true })).toBeVisible();
 });
 
@@ -58,7 +58,7 @@ test("首頁可以找到品牌目錄與點數紀錄，票券頁也看得到點�
 test("未使用的票券在我的票券清單按核銷，直接展開 QR code", async ({ page, request }) => {
   await act(request, coffeeSurvey, ["submit", "approve-and-publish"]);
   await page.goto(`/tasks/${coffeeSurvey}`);
-  await page.getByLabel("你想試喝季節新品嗎？").selectOption({ label: "我會想試試看" });
+  await page.getByRole("group", { name: "你想試喝季節新品嗎？" }).getByLabel("我會想試試看").check();
   await page.getByLabel("你對季節新品有什麼建議？").fill("希望口味淡一點");
   await page.getByRole("button", { name: "提交問卷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 50 點" })).toBeVisible();
@@ -88,35 +88,39 @@ test("首頁沒有精選活動時說明原因並指向點鑽管理端；篩選�
   await expect(page.getByRole("main").getByText("這個類別目前沒有精選活動。")).toBeVisible();
 });
 
-test("推薦區已出現的任務，不在列表置頂與其他任務重複列出，也不會漏掉任務", async ({ page, request }) => {
+test("推薦區已出現的任務，不在精選與更多任務重複列出，也不會漏掉任務", async ({ page, request }) => {
   await act(request, coffeeSurvey, ["submit", "approve-and-publish"]);
   await act(request, coffeePurchase, ["submit", "approve-and-publish"]);
-  // 推薦是隨機的，選咖啡興趣讓咖啡任務一定出現
+  // 選咖啡興趣，讓咖啡任務一定被推薦
   expect((await request.put("/api/member/interests", { data: { categoryIds: ["coffee"] } })).ok()).toBe(true);
   await page.goto("/surveys");
   await expect(page.getByTestId(`recommendation-${coffeeSurvey}`)).toBeVisible();
-  // 每個任務在頁面上剛好出現一次。推薦是隨機的，多看幾次
+  // 每個任務在頁面上剛好出現一次
   const brands = ["sunnytea", "haoshi", "dailypick"];
   for (const [path, ids] of [
     ["/surveys", [coffeeSurvey, bakery, ...brands.map((b) => `campaign-${b}-survey`)]],
     ["/tasks", [coffeePurchase, "campaign-wheatfield-purchase", ...brands.map((b) => `campaign-${b}-purchase`)]],
   ] as const) {
-    for (let i = 0; i < 4; i++) {
-      await page.goto(path);
-      await expect(page.getByTestId(/^recommendation-/)).toHaveCount(3);
-      for (const id of ids) await expect(page.getByTestId(new RegExp(`^(campaign|recommendation)-${id}$`)), id).toHaveCount(1);
-    }
+    await page.goto(path);
+    await expect(page.getByTestId(/^recommendation-/)).toHaveCount(3);
+    for (const id of ids) await expect(page.getByTestId(new RegExp(`^(campaign|recommendation)-${id}$`)), id).toHaveCount(1);
   }
-  // 咖啡指定消費的版位是列表置頂：已經推薦就不在置頂重複
+  // 咖啡指定消費的版位是列表置頂：已經推薦就不在精選重複
   await expect(page.getByTestId(`recommendation-${coffeePurchase}`)).toBeVisible();
   await expect(page.getByTestId(`campaign-${coffeePurchase}`)).toHaveCount(0);
 });
 
-test("手機寬度下，首頁類別標籤與興趣選項都完整顯示", async ({ page }) => {
+test("手機寬度下，首頁類別排成一列、可以滑到最後一個；興趣選項都完整顯示", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "生活零售" })).toBeVisible();
-  await expectInsideViewport(page, page.getByRole("group", { name: "品牌類別" }).getByRole("button"));
+  const chips = page.getByRole("group", { name: "品牌類別" }).getByRole("button");
+  const boxes = await Promise.all((await chips.all()).map(async (c) => (await c.boundingBox())!));
+  expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(1);
+  for (const b of boxes) expect(b.height).toBeGreaterThanOrEqual(44);
+  await page.getByRole("button", { name: "生活零售" }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole("button", { name: "生活零售" })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.goto("/me");
   await page.getByRole("button", { name: /感興趣的類別/ }).click();
   await expect(page.getByLabel("生活零售", { exact: true })).toBeVisible();
@@ -126,11 +130,13 @@ test("手機寬度下，首頁類別標籤與興趣選項都完整顯示", async
 test("草稿頁不顯示問卷與發點紀錄，發布後才出現", async ({ page, request }) => {
   await page.goto(`/admin/campaigns/${coffeeSurvey}`);
   await expect(page.getByRole("heading", { name: "活動紀錄" })).toBeVisible();
-  for (const name of ["問卷摘要", "參與概況"]) await expect(page.getByRole("heading", { name })).toHaveCount(0);
+  for (const name of ["問卷摘要", "任務驗證紀錄"]) await expect(page.getByRole("heading", { name })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "參與概況" })).toHaveCount(0);
   await expect(page.getByText(/最近 10 筆/)).toHaveCount(0);
   await act(request, coffeeSurvey, ["submit", "approve-and-publish"]);
   await page.reload();
-  for (const name of ["問卷摘要", "參與概況"]) await expect(page.getByRole("heading", { name })).toBeVisible();
+  for (const name of ["問卷摘要", "任務驗證紀錄"]) await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(page.getByRole("region", { name: "參與概況" })).toBeVisible();
   await expect(page.getByRole("button", { name: /最近 10 筆任務驗證與發點紀錄/ })).toBeVisible();
 });
 

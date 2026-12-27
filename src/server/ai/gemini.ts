@@ -160,7 +160,7 @@ const campaignPlanInstruction = `${baseInstruction}
 
 每個活動：
 - brandId、storeIds 只能從 brands 選；認不出品牌時 brandId 填 null、storeIds 填空陣列。沒有指定門市時，選該品牌的所有門市。
-- templateId 選最符合活動內容的模板。templateFields 用該模板 fields 的 key，values 是文字陣列：lines 一題一個元素、number 只寫數字、weekdays 用 0（星期日）到 6、time 用 HH:MM。問卷的 questions 是選擇題，選項固定是「我會想試試看、我想再了解、目前沒有興趣」，所以只能問想不想嘗試，例如「你想試喝熱燕麥拿鐵嗎？」；依活動主題寫 2 到 3 題。問看法、頻率、滿意度的題目放 openQuestions，寫 1 題。
+- templateId 選最符合活動內容的模板。templateFields 用該模板 fields 的 key，values 是文字陣列：lines 與 choices 一題一個元素、number 只寫數字、weekdays 用 0（星期日）到 6、time 用 HH:MM。問卷的 questions 是選擇題，選項固定是「我會想試試看、我想再了解、目前沒有興趣」，所以只能問想不想嘗試，例如「你想試喝熱燕麥拿鐵嗎？」；依活動主題寫 2 到 3 題。問看法、頻率、滿意度的題目放 openQuestions，寫 1 題。
 - 日期用 YYYY-MM-DD。沒寫年份時，選 today 之後最近的一次；民國年要換算。只有大概的時間（例如一月中、過年前）時換算成合理日期，origin 填 ai 並說明理由。完全沒有提到日期時 startDate 與 endDate 填 null，系統會安排。publishDate 是會員開始看得到的日期，沒有另外提到就填 null。
 - reward 是每人獎勵點數、quota 是名額、budget 是總預算點數。沒有提到就填 null，不要自己猜。
 - placement：要求放首頁填 home-featured，要求置頂填 task-center-top，沒有提到填 null。

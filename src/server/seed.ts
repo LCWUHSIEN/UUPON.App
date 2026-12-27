@@ -119,8 +119,8 @@ export function seedDemo(db: Db): void {
     linkStore.run("campaign-wheatfield-demo", "store-wheatfield-zhongshan");
     linkStore.run("campaign-cloudbean-survey", "store-cloudbean-xinyi");
     const log = db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, ?, ?, ?)");
-    log.run("campaign-wheatfield-demo", now, "示範資料", "approve-and-publish", "由 seed 建立");
-    log.run("campaign-cloudbean-survey", now, "示範資料", "create", "由 seed 建立");
+    log.run("campaign-wheatfield-demo", now, "系統", "approve-and-publish", "系統示範資料");
+    log.run("campaign-cloudbean-survey", now, "系統", "create", "系統示範資料");
 
     const purchaseId = "campaign-cloudbean-purchase";
     campaign.run(
@@ -129,7 +129,7 @@ export function seedDemo(db: Db): void {
       "2026-12-20", "2027-01-01", 30, 10, 300, "task-center-top", now, now,
     );
     linkStore.run(purchaseId, "store-cloudbean-xinyi");
-    log.run(purchaseId, now, "示範資料", "create", "由 seed 建立");
+    log.run(purchaseId, now, "系統", "create", "系統示範資料");
 
     seedAutumnSurvey(db, now);
     seedMoreMerchants(db, now);
@@ -189,7 +189,7 @@ function seedStickinessTasks(db: Db, now: string) {
   ]) {
     campaign.run({ publishDate: null, startDate: "2026-12-10", ...c, fields: JSON.stringify(c.fields), now });
     db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, ?)").run(c.id, storeId);
-    db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, '示範資料', 'approve-and-publish', '由 seed 建立')").run(c.id, now);
+    db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, '系統', 'approve-and-publish', '系統示範資料')").run(c.id, now);
   }
 }
 
@@ -233,7 +233,7 @@ function seedAutumnSurvey(db: Db, now: string) {
     JSON.stringify({ questions: [questions[0]], openQuestions: [questions[1]] }),
     "分享你對秋季飲品的想法", reward, now, now);
   db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, 'store-cloudbean-xinyi')").run(id);
-  db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, '示範資料', 'approve-and-publish', '由 seed 建立')")
+  db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, '系統', 'approve-and-publish', '系統示範資料')")
     .run(id, now);
 
   const member = db.prepare("INSERT INTO members (id) VALUES (?)");
@@ -279,7 +279,7 @@ function seedMoreMerchants(db: Db, now: string) {
      VALUES (?, 'published', ?, ?, ?, ?, ?, '2026-12-15', '2027-01-31', ?, ?, ?, ?, ?, ?)`,
   );
   const linkStore = db.prepare("INSERT INTO campaign_stores (campaign_id, store_id) VALUES (?, ?)");
-  const log = db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, '示範資料', 'approve-and-publish', '由 seed 建立')");
+  const log = db.prepare("INSERT INTO campaign_log (campaign_id, at, actor, action, detail) VALUES (?, ?, '系統', 'approve-and-publish', '系統示範資料')");
 
   brand.run("brand-sunnytea", "晴茶飲", "drinks", "以台灣茶為基底的虛構手搖飲品牌，僅供展示。");
   product.run("product-sunnytea-milktea", "brand-sunnytea", "珍珠奶茶", "阿薩姆紅茶搭配黑糖珍珠");
@@ -323,7 +323,7 @@ function seedMoreMerchants(db: Db, now: string) {
   offer.run("redemption-dailypick-cup", "product-dailypick-cup", "product", "日日選物環保隨行杯", 80);
   offerStore.run("redemption-dailypick-cup", "store-dailypick-nangang");
   campaign.run("campaign-dailypick-survey", "日日選物環保習慣", "brand-dailypick", "survey",
-    JSON.stringify({ questions: ["你平常會自備購物袋或隨行杯嗎？"], openQuestions: ["有什麼會讓你更願意自備購物袋或隨行杯？"] }), "分享你的環保習慣",
+    JSON.stringify({ questions: [{ text: "你平常會自備購物袋或隨行杯嗎？", options: ["每次都會", "偶爾", "很少", "從不"] }], openQuestions: ["有什麼會讓你更願意自備購物袋或隨行杯？"] }), "分享你的環保習慣",
     50, 150, 7500, "home-featured", now, now);
   linkStore.run("campaign-dailypick-survey", "store-dailypick-nangang");
   log.run("campaign-dailypick-survey", now);

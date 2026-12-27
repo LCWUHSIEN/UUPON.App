@@ -1,15 +1,17 @@
 import { useParams } from "react-router-dom";
 import { demoMerchantBonus, type RedemptionItem } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Button, ButtonLink, Card, Heading, Loading, Muted, Points, Row, Stack, Text, TextLink } from "../ui";
+import { Alert, Button, ButtonLink, Card, Heading, Loading, Muted, Points, Stack, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { MerchantBonus } from "./MerchantBonus";
+import { readyRewardText, useReadyRewards } from "./ReadyRewards";
 import { RedemptionLocations } from "./RedemptionCatalog";
 import { useRedemption } from "./useRedemption";
 
 function ConfirmItem({ id }: { id: string }) {
   const quote = useLoad(() => api<{ item: RedemptionItem; balance: number }>(`/member/redemption-items/${encodeURIComponent(id)}`), [id]);
   const item = quote.data?.item;
+  const ready = useReadyRewards();
   const merchantBonus = item ? demoMerchantBonus(item.id) : null;
   const { pending, receipt, error, working, shortfall, blocked, confirm, storageAvailable } = useRedemption({
     id, pointCost: item?.pointCost, balance: quote.data?.balance, quote,
@@ -17,7 +19,7 @@ function ConfirmItem({ id }: { id: string }) {
 
   return (
     <Stack gap={16}>
-      <TextLink to="/rewards">返回兌點商城</TextLink>
+      <TextLink to="/rewards">返回商城</TextLink>
       <Heading level={1}>{item?.title ?? "兌換確認"}</Heading>
       {quote.error && !pending && !receipt && <Alert tone="danger">{quote.error}</Alert>}
       {!quote.data && !quote.error && !pending && <Loading />}
@@ -40,15 +42,20 @@ function ConfirmItem({ id }: { id: string }) {
             {item?.expiresOn && <Text>票券有效至 {item.expiresOn}（含當日）</Text>}
             {merchantBonus && <MerchantBonus offer={merchantBonus} />}
             {pending && <Muted>原兌換請求已保存於此分頁。</Muted>}
-            {shortfall > 0 && (
-              <Row>
-                <strong>還差 {shortfall} 點</strong>
-                <TextLink to="/surveys">去做任務賺點數</TextLink>
-              </Row>
+            {shortfall > 0 ? (
+              <>
+                <ButtonLink variant="primary" to="/surveys">還差 {shortfall} 點，去賺點數</ButtonLink>
+                {ready.total >= shortfall && (
+                  <Muted>
+                    先<TextLink to={ready.rewards.length === 1 ? readyRewardText[ready.rewards[0].kind].to : "/me"}>{ready.rewards.map((r) => readyRewardText[r.kind].verb).join("、")}</TextLink>可得 {ready.total} 點，就能換這項商品。
+                  </Muted>
+                )}
+              </>
+            ) : (
+              <Button variant="primary" disabled={blocked} onClick={confirm}>
+                {working ? "兌換處理中…" : pending ? "重試原兌換請求" : "確認兌換"}
+              </Button>
             )}
-            <Button variant="primary" disabled={blocked} onClick={confirm}>
-              {working ? "兌換處理中…" : pending ? "重試原兌換請求" : "確認兌換"}
-            </Button>
           </Stack>
         </Card>
       )}

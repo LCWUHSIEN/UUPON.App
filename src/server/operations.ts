@@ -1,4 +1,4 @@
-import { operationGroups, type LogPage, type Operation, type OperationGroup, type TargetKind } from "../shared/operation-log";
+import { operationGroups, type LogPage, type Operation, type OperationGroup, type OperationPage, type TargetKind } from "../shared/operation-log";
 import type { IssueReason, IssueSource, SystemIssue } from "../shared/system-issues";
 import type { Db } from "./db";
 import { wallClock } from "./settings";
@@ -15,21 +15,32 @@ export function logOperation(
 }
 
 /** 操作紀錄：合併活動紀錄與其他操作，最近的在前。 */
-export function listOperations(db: Db, { page, group }: { page: number; group?: OperationGroup }): LogPage<Operation> {
+export function listOperations(db: Db, { page, group, actor, from, to }: {
+  page: number; group?: OperationGroup; actor?: string; from?: string; to?: string;
+}): OperationPage {
   const actions: readonly string[] = group ? operationGroups[group].actions : [];
+  // at 是 YYYY-MM-DDTHH:MM:SS，取前 10 個字就是日期
+  const filters = [
+    group && { sql: `action IN (${actions.map(() => "?").join(", ")})`, values: actions },
+    actor !== undefined && { sql: "actor = ?", values: [actor] },
+    from !== undefined && { sql: "substr(at, 1, 10) >= ?", values: [from] },
+    to !== undefined && { sql: "substr(at, 1, 10) <= ?", values: [to] },
+  ].filter((f) => typeof f === "object");
+  const values = filters.flatMap((f) => f.values);
   const source = `(
     SELECT l.at, l.actor, l.action, 'campaign' AS targetKind, l.campaign_id AS targetId, c.name AS targetName, l.detail, l.id
       FROM campaign_log l JOIN campaigns c ON c.id = l.campaign_id
     UNION ALL
     SELECT at, actor, action, target_kind, target_id, target_name, detail, id FROM operation_log
-  ) s ${group ? `WHERE action IN (${actions.map(() => "?").join(", ")})` : ""}`;
+  ) s ${filters.length > 0 ? `WHERE ${filters.map((f) => f.sql).join(" AND ")}` : ""}`;
   return db.transaction(() => ({
-    total: db.prepare(`SELECT COUNT(*) FROM ${source}`).pluck().get(...actions) as number,
+    total: db.prepare(`SELECT COUNT(*) FROM ${source}`).pluck().get(...values) as number,
     pageSize: PAGE_SIZE,
     items: db.prepare(
       `SELECT CASE targetKind WHEN 'campaign' THEN 'c' ELSE 'o' END || id AS id, at, actor, action, targetKind, targetId, targetName, detail FROM ${source}
        ORDER BY at DESC, targetKind = 'campaign', s.id DESC LIMIT ? OFFSET ?`,
-    ).all(...actions, PAGE_SIZE, (page - 1) * PAGE_SIZE) as Operation[],
+    ).all(...values, PAGE_SIZE, (page - 1) * PAGE_SIZE) as Operation[],
+    actors: db.prepare("SELECT actor FROM campaign_log UNION SELECT actor FROM operation_log ORDER BY actor").pluck().all() as string[],
   }))();
 }
 

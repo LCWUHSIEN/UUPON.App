@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { aiDialog, breakAi, shootDialog } from "./ai-failure";
 import { evidence } from "./evidence";
-import { demoAnswers } from "./facts";
+import { habitAnswers, switchMember } from "./facts";
 
 /* 商城的「附近可兌換」：依位置與點數餘額列出商品。 */
 
@@ -15,7 +15,7 @@ test.beforeEach(resetDemoDatabase);
 test.afterAll(resetDemoDatabase);
 
 const earn50 = async (request: APIRequestContext) =>
-  expect((await request.post("/api/member/tasks/campaign-dailypick-survey/survey", { data: { answers: demoAnswers } })).ok()).toBe(true);
+  expect((await request.post("/api/member/tasks/campaign-dailypick-survey/survey", { data: { answers: habitAnswers } })).ok()).toBe(true);
 const cards = (page: Page) => page.getByTestId(/^redemption-/);
 const place = (page: Page, name: string) => page.getByRole("group", { name: "從哪裡開始算距離" }).getByRole("button", { name });
 const names = (page: Page) => cards(page).getByRole("heading").allTextContents();
@@ -92,7 +92,7 @@ test("不允許定位時保留原本的清單，仍可選擇地區", async ({ pa
 const assistantFailed = "兌換助理暫時無法使用，請改用關鍵字搜尋。";
 const openAssistant = async (page: Page, member?: string) => {
   await page.goto("/rewards?view=nearby");
-  if (member) await page.getByLabel("示範會員").selectOption({ label: member });
+  if (member) await switchMember(page, member);
   await page.getByRole("button", { name: "問兌換助理（AI）" }).click();
 };
 
@@ -162,9 +162,9 @@ test("各寬度都沒有左右捲動", async ({ page }) => {
 test("管理端活動清單：有回覆的問卷可以直接查看摘要", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/admin");
-  await expect(page.getByRole("row", { name: /日日選物環保習慣/ })).toContainText("尚無回覆");
+  await expect(page.getByRole("row", { name: /日日選物環保習慣/ })).toContainText("0／150");
   await page.screenshot({ path: evidence("nearby/2-admin-list.png"), fullPage: true });
-  await page.getByRole("link", { name: "查看摘要（18 則）" }).click();
+  await page.getByRole("link", { name: "查看摘要" }).click();
   await expect(page.getByRole("heading", { name: "問卷摘要" })).toBeInViewport();
   await expect(page.getByTestId("survey-summary").getByTestId("summary-point-1")).toBeAttached();
 });

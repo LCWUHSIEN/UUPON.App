@@ -175,7 +175,7 @@ ADR 是「架構決定紀錄」，放在 `docs/adr/`，記下**為什麼**這樣
 | 功能 | 交接文件 |
 | --- | --- |
 | #2 品牌問卷累點、點數台帳 | [mvp02-points-handoff.md](mvp02-points-handoff.md) |
-| #3 兌點商城與票券 | [mvp03-redemption-handoff.md](mvp03-redemption-handoff.md) |
+| #3 商城與票券 | [mvp03-redemption-handoff.md](mvp03-redemption-handoff.md) |
 | #5 折抵搜尋（關鍵字） | [mvp05-search-handoff.md](mvp05-search-handoff.md) |
 | #6 AI 搜尋 | [mvp06-ai-search-handoff.md](mvp06-ai-search-handoff.md) |
 | #7 搜尋比較 | [mvp07-search-comparison-handoff.md](mvp07-search-comparison-handoff.md) |
