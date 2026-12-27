@@ -108,6 +108,7 @@ test("兌換助理：提問、追問、兌換組合裡的品項；AI 不會自�
   await expect(page.getByTestId("assistant-reply")).toContainText("查了：附近品項、點數組合");
   await expect(page.getByTestId("combo-1")).toContainText("好食堂 內湖店，可一次領齊");
   await expect(page.getByTestId("combo-1")).toContainText("180 點");
+  await expect(page.getByText("組合的品項、份數與點數以平台計算卡片為準。")).toBeVisible();
   // 對話時只留回答推薦的品項
   await expect(cards(page)).toHaveCount(2);
   await expect(page.getByText("點數餘額 200 點")).toBeVisible();
