@@ -79,6 +79,8 @@ export interface PurchaseTaskDetail extends Omit<TaskDetail, "questions"> {
   minSpend: number | null;
   balance: number;
   transactions: PosTransactionOption[];
+  /** 這個任務現在可以核銷的交易；多筆符合時取最近的一筆，沒有就是 null */
+  redeemable: PosTransactionOption | null;
 }
 
 export interface TicketTaskDetail extends Omit<TaskDetail, "questions"> {

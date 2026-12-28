@@ -1193,6 +1193,21 @@ describe("指定消費 API（正式 Migration 005）", () => {
     expect(records.body.grants).toEqual([expect.objectContaining({ id: grant.body.transaction.id, delta: 30 })]);
   });
 
+  it("任務頁由系統帶入符合條件的交易；用掉或沒有符合的就不帶入", async () => {
+    const redeemable = async (id: string) => (await call("GET", taskPath(id))).body.redeemable;
+    const id = await publish();
+    // 較新的兩筆分別是未達門檻與不適用門市，不會被帶入
+    expect(await redeemable(id)).toMatchObject({ id: "demo-pos-180", storeName: "雲豆咖啡 信義店", amountNtd: 180 });
+    const other = await publish();
+    const tooExpensive = await publish({ templateFields: { minSpend: 5000 } });
+    expect(await redeemable(tooExpensive)).toBeNull();
+    expect((await post(id)).status).toBe(201);
+    expect(await redeemable(id)).toBeNull();
+    expect(await redeemable(other)).toBeNull();
+    // 查看任務頁不會留下驗證紀錄
+    expect((await call("GET", `/api/admin/campaigns/${other}/task-records`)).body.verifications).toEqual([]);
+  });
+
   it.each(["demo-pos-other", "missing"])("交易 %s 不可查用且拒絕原因相同", async (transactionId) => {
     const id = await publish();
     const rejected = await post(id, transactionId);

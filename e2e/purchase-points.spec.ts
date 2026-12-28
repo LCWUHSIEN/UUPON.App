@@ -46,22 +46,26 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
 
   await page.goto("/tasks");
   await page.getByRole("link", { name: "指定消費：雲豆咖啡門市消費" }).click();
-  await expect(page.getByRole("heading", { name: "模擬 POS", exact: true })).toBeVisible();
-  const transactions = page.getByLabel("選擇交易");
-  await expect(transactions.locator("option", { hasText: "demo-pos-other" })).toHaveCount(0);
-  await transactions.selectOption("demo-pos-100");
-  await page.getByRole("button", { name: "驗證消費" }).click();
-  await expect(page.getByRole("alert")).toContainText("交易金額未達最低消費門檻");
-  await expect(page.getByText("點數餘額 10 點")).toBeVisible();
-  await page.screenshot({ path: evidence("mvp-11/1-pos-rejected.png"), fullPage: true });
-
-  await transactions.selectOption("demo-pos-180");
-  await page.getByRole("button", { name: "驗證消費" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "已取得 30 點" })).toBeVisible();
-  await expect(page.getByText("點數餘額 40 點")).toBeVisible();
-  await page.screenshot({ path: evidence("mvp-11/2-pos-granted.png"), fullPage: true });
+  // 會員不必選交易。未達門檻的交易由伺服器拒絕，不發點也不影響後面的核銷
+  const rejected = await request.post(`/api/member/tasks/${purchase}/purchase`, { data: { transactionId: "demo-pos-100" } });
+  expect(rejected.status()).toBe(409);
+  expect(await rejected.json()).toMatchObject({ violations: [{ code: "purchase-spend-insufficient" }] });
   await page.reload();
-  await expect(page.getByText("demo-pos-180：已用於發點", { exact: true })).toBeVisible();
+  await expect(page.getByText("點數餘額 10 點")).toBeVisible();
+  await expect(page.getByLabel("選擇交易")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "核銷", exact: true }).click();
+  await expect(page.getByRole("img", { name: "消費編號 demo-pos-180 的 QR code" })).toBeVisible();
+  await expect(page.getByText("點數餘額 10 點")).toBeVisible();
+  await page.screenshot({ path: evidence("purchase-redeem/1-qr.png"), fullPage: true });
+  await page.getByRole("button", { name: "確認核銷" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "核銷成功，已取得 30 點" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /核銷/ })).toHaveCount(0);
+  await expect(page.getByText("點數餘額 40 點")).toBeVisible();
+  await page.screenshot({ path: evidence("purchase-redeem/2-granted.png"), fullPage: true });
+  await page.reload();
+  await expect(fact(page, "資格")).toHaveText("已領取點數");
+  await expect(page.getByRole("button", { name: /核銷/ })).toHaveCount(0);
 
   const repeated = await request.post(`/api/member/tasks/${purchase}/purchase`, {
     data: { transactionId: "demo-pos-180" },

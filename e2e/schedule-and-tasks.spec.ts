@@ -59,7 +59,7 @@ test("AI 產生離峰消費並排程：核准後顯示已排程，發布日出�
   await expect(page.getByText("2026-12-28 發布")).toHaveCount(2);
   await page.screenshot({ path: evidence("schedule/4-list.png"), fullPage: true });
 
-  // 發布日到開始日之間：會員看得到預告，還不能驗證消費
+  // 發布日到開始日之間：會員看得到預告，還不能核銷
   await setNow(request, "2026-12-28T10:00");
   await page.setViewportSize(portrait);
   await page.goto("/tasks");
@@ -70,7 +70,7 @@ test("AI 產生離峰消費並排程：核准後顯示已排程，發布日出�
   await page.screenshot({ path: evidence("schedule/5-member-preview.png") });
   await card.getByRole("link", { name: /離峰消費：/ }).click();
   await expect(fact(page, "資格")).toHaveText("活動尚未開始");
-  await expect(page.getByRole("button", { name: "驗證消費" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "核銷", exact: true })).toBeDisabled();
 
   // 會員還看不到時才能取消排程
   await page.goto(url);
@@ -104,17 +104,17 @@ test("會員完成離峰消費與好久不見；小樂看不到好久不見", as
   await page.setViewportSize(portrait);
   await page.goto("/tasks/campaign-sunnytea-off-peak");
   await expect(fact(page, "完成條件")).toContainText("週一至週五 14:00–17:00");
-  await page.getByLabel("選擇交易").selectOption("demo-pos-sunnytea");
-  await page.getByRole("button", { name: "驗證消費" }).click();
-  await expect(page.getByText("消費時間不在指定的星期或時段")).toBeVisible();
-  await page.getByLabel("選擇交易").selectOption("demo-pos-sunnytea-offpeak");
-  await page.getByRole("button", { name: "驗證消費" }).click();
+  await page.getByRole("button", { name: "核銷", exact: true }).click();
+  // 較新的一筆不在指定時段，系統帶入時段內的那一筆
+  await expect(page.getByRole("img", { name: "消費編號 demo-pos-sunnytea-offpeak 的 QR code" })).toBeVisible();
+  await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByText("已取得 25 點。")).toBeVisible();
   await page.screenshot({ path: evidence("new-tasks/1-off-peak.png"), fullPage: true });
 
   await page.goto("/tasks/campaign-dailypick-win-back");
-  await page.getByLabel("選擇交易").selectOption("demo-pos-dailypick-return");
-  await page.getByRole("button", { name: "驗證消費" }).click();
+  await page.getByRole("button", { name: "核銷", exact: true }).click();
+  await expect(page.getByRole("img", { name: "消費編號 demo-pos-dailypick-return 的 QR code" })).toBeVisible();
+  await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByText("已取得 50 點。")).toBeVisible();
   await page.screenshot({ path: evidence("new-tasks/2-win-back.png"), fullPage: true });
 });
