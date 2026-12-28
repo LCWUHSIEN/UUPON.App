@@ -128,13 +128,13 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   // 8. 指定消費：模擬 POS 交易未達門檻不發點，合格交易發 30 點
   await memberTab(page, "活動").click();
   await page.getByTestId(`recommendation-${purchase}`).getByRole("link", { name: "指定消費：雲豆咖啡門市消費" }).click();
-  const transactions = page.getByLabel("選擇交易");
-  await transactions.selectOption(posUnderMinSpend);
-  await page.getByRole("button", { name: "驗證消費" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "交易金額未達最低消費門檻" })).toBeVisible();
+  const rejected = await page.request.post(`/api/member/tasks/${purchase}/purchase`, { data: { transactionId: posUnderMinSpend } });
+  expect(rejected.status()).toBe(409);
+  expect(await rejected.json()).toMatchObject({ violations: [{ code: "purchase-spend-insufficient" }] });
   await expectBalance(page, 10);
-  await transactions.selectOption(posQualified);
-  await page.getByRole("button", { name: "驗證消費" }).click();
+  await page.getByRole("button", { name: "核銷", exact: true }).click();
+  await expect(page.getByRole("img", { name: `消費編號 ${posQualified} 的 QR code` })).toBeVisible();
+  await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 30 點" })).toBeVisible();
   await expectBalance(page, 40);
   await page.screenshot({ path: evidence("mvp-12/10-purchase-points.png"), fullPage: true });

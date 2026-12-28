@@ -2,7 +2,7 @@
 
 ## 驗證與點數
 
-- 會員端透過 `GET /api/member/tasks/:id` 讀取指定消費資格、最低金額、餘額及當前模擬會員的 POS 清單。指定消費分支以 `kind: "purchase"` 識別。清單各筆含 `id`、`storeName`、`amountNtd`、`occurredAt`、`state` 及 `used`。`used` 由點數台帳查出。
+- 會員端透過 `GET /api/member/tasks/:id` 讀取指定消費資格、最低金額、餘額及當前模擬會員的 POS 清單。指定消費分支以 `kind: "purchase"` 識別。清單各筆含 `id`、`storeName`、`amountNtd`、`occurredAt`、`state` 及 `used`。`used` 由點數台帳查出。`redeemable` 是這個任務現在可以核銷的交易（用同一套規則檢查，取最近一筆，沒有就是 `null`）；任務頁用它展開 QR code，會員不必選交易。
 - `POST /api/member/tasks/:id/purchase` 僅接受 `{ "transactionId": "demo-pos-180" }`。會員端使用伺服器選定的模擬會員。交易缺失與歸屬不符統一回傳 404。明確的業務拒絕回傳 409，錯誤結構沿用 `violations[].code`。輸入不符合 Zod schema 時回傳 422。成功回傳 201、進度、餘額與新增的點數異動。
 - 伺服器在 SQLite immediate transaction 內使用 `taskGrantEligibility` 與 `grantUsage`，並透過 `purchase` 模板驗證資料庫內的交易證據。活動期間含首尾日期。消費時間與展示時間用台灣當地時間比較至分鐘。紀錄時間用 `wallClock`。
 - 每筆成功發點都保存通過的 `task_verifications` 紀錄及正數台帳異動，兩者由 `verification_id` 關聯。點數來源使用既有 `sourceKind: "task-grant"` 和 `sourceId: "pos-transaction:<交易編號>"`。餘額由異動加總。管理端沿用 `GET /api/admin/campaigns/:id/task-records`，查看通過、拒絕原因與發點紀錄。

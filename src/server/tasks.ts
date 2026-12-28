@@ -19,7 +19,7 @@ import { findCampaign } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { appendPointTransaction, campaignGrants, grantUsage, pointBalance } from "./points";
-import { memberPosTransactions } from "./purchases";
+import { memberPosTransactions, redeemablePurchase } from "./purchases";
 import { memberTicketRecords } from "./ticket-tasks";
 import { getDisplayTime, wallClock } from "./settings";
 
@@ -51,6 +51,7 @@ export function memberTask(db: Db, memberId: string, campaignId: string): TaskDe
         minSpend: typeof minSpend === "number" ? minSpend : null,
         balance: pointBalance(db, memberId),
         transactions: memberPosTransactions(db, memberId),
+        redeemable: redeemablePurchase(db, memberId, campaign),
       };
     }
     if (template?.ticket) {

@@ -26,8 +26,8 @@ test("首頁有其他品牌的精選活動；完成問卷與指定消費累點�
   await expect(page.getByRole("status").filter({ hasText: "已取得 30 點" })).toBeVisible();
 
   await page.goto("/tasks/campaign-haoshi-purchase");
-  await page.getByLabel("選擇交易").selectOption("demo-pos-haoshi");
-  await page.getByRole("button", { name: "驗證消費" }).click();
+  await page.getByRole("button", { name: "核銷", exact: true }).click();
+  await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByRole("status").filter({ hasText: "已取得 40 點" })).toBeVisible();
   await page.screenshot({ path: evidence("demo-merchants/2-purchase-points.png"), fullPage: true });
 

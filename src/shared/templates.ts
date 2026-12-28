@@ -191,7 +191,7 @@ const purchase: TaskTemplate = {
   },
   suggestedReward: 30,
   draftFields: ({ constraints }) => ({ minSpend: draftMinSpend(constraints) }),
-  requirement: (fields) => `在適用門市消費滿 NT$${String(fields.minSpend)}，選擇一筆符合條件的模擬 POS 交易。`,
+  requirement: (fields) => `在適用門市消費滿 NT$${String(fields.minSpend)}，出示 QR code 核銷。`,
   purchase: { verify: verifyPurchase },
 };
 
@@ -236,7 +236,7 @@ const offPeak: TaskTemplate = {
     };
   },
   requirement: (fields) =>
-    `${weekdaysText(weekdays(fields.days))} ${String(fields.from)}–${String(fields.to)} 在適用門市消費滿 NT$${String(fields.minSpend)}，選擇一筆符合條件的模擬 POS 交易。`,
+    `${weekdaysText(weekdays(fields.days))} ${String(fields.from)}–${String(fields.to)} 在適用門市消費滿 NT$${String(fields.minSpend)}，出示 QR code 核銷。`,
   purchase: { verify: verifyOffPeak },
 };
 
@@ -258,7 +258,7 @@ const winBack: TaskTemplate = {
   suggestedReward: 50,
   draftFields: ({ constraints }) => ({ minSpend: draftMinSpend(constraints), inactiveDays: Number(constraints.match(/(\d+)\s*天/)?.[1] ?? 30) }),
   requirement: (fields) =>
-    `距離上次消費滿 ${String(fields.inactiveDays)} 天後，再到適用門市消費滿 NT$${String(fields.minSpend)}，選擇那一筆模擬 POS 交易。`,
+    `距離上次消費滿 ${String(fields.inactiveDays)} 天後，再到適用門市消費滿 NT$${String(fields.minSpend)}，出示 QR code 核銷。`,
   purchase: { verify: verifyReturn, invites: isReturningMember },
 };
 

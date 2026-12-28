@@ -11,17 +11,19 @@ function resetDemoDatabase() {
 test.beforeEach(resetDemoDatabase);
 test.afterAll(resetDemoDatabase);
 
-test("停用的按鈕：點擊、鍵盤與表單送出都不會送出請求", async ({ page }) => {
+test("停用的按鈕：點擊、鍵盤與程式觸發都不會送出請求", async ({ page, request }) => {
+  // 這個時間還沒有任何符合條件的消費，核銷按鈕停用
+  expect((await request.put("/api/settings/display-time", { data: { displayTime: "2026-12-19T10:00" } })).ok()).toBe(true);
   const posts: string[] = [];
   page.on("request", (r) => { if (r.method() === "POST") posts.push(r.url()); });
   await page.goto("/tasks/campaign-haoshi-purchase");
-  const submit = page.getByRole("button", { name: "驗證消費" });
+  const submit = page.getByRole("button", { name: "核銷", exact: true });
   await expect(submit).toBeDisabled();
+  await expect(page.getByText("還沒有符合條件的消費。到適用門市消費後，再回來核銷。")).toBeVisible();
   await submit.click({ force: true });
   await submit.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Space");
-  // 等同在欄位按 Enter 送出表單：瀏覽器會觸發送出按鈕的點擊
   await submit.evaluate((el: HTMLButtonElement) => el.click());
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(posts).toEqual([]);
