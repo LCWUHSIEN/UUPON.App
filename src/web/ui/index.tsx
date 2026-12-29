@@ -406,25 +406,25 @@ export function ShelfItem({ to, label, image, brand, title, points }: {
   );
 }
 
-const BANNER_INTERVAL_MS = 5_000;
+const BANNER_INTERVAL_MS = 4_000;
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * 輪播圖卡：每 5 秒換下一張，最後一張之後回到第一張；也可以左右滑動或點圓點。
- * 游標停留、鍵盤移到圖卡上或按下暫停時不切換；系統設定減少動態效果時一開始就暫停。
+ * 輪播圖卡：每 4 秒換下一張，最後一張之後回到第一張；也可以左右滑動或點圓點。
+ * 游標停留在圖卡上、圖卡取得焦點或系統設定減少動態效果時不自動切換。
  * 目前是第幾張由捲動位置決定，所以滑動、圓點與自動切換的結果一致。
  */
 export function Banners({ label, items }: {
   label: string;
-  items: { id: string; to: string; image?: string; eyebrow: string; title: string; description: ReactNode }[];
+  items: { id: string; to: string; logo?: string; scene?: string; category: string; eyebrow: string; title: string; description: ReactNode }[];
 }) {
   const track = useRef<HTMLUListElement>(null);
   const [current, setCurrent] = useState(0);
-  const [playing, setPlaying] = useState(() => !prefersReducedMotion());
+  const [reducedMotion, setReducedMotion] = useState(prefersReducedMotion);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const count = items.length;
-  const active = playing && !hovered && !focused && count > 1;
+  const active = !reducedMotion && !hovered && !focused && count > 1;
 
   const show = (index: number) => {
     const list = track.current!;
@@ -440,23 +440,38 @@ export function Banners({ label, items }: {
     const distances = [...list.children].map((el) => Math.abs((el as HTMLElement).offsetLeft + (el as HTMLElement).offsetWidth / 2 - middle));
     setCurrent(distances.indexOf(Math.min(...distances)));
   };
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
   // 換到新的一張就重新計時，手動滑動後不會馬上又被換掉
   useEffect(() => {
     if (!active) return;
-    const timer = setInterval(() => show((current + 1) % count), BANNER_INTERVAL_MS);
-    return () => clearInterval(timer);
+    const timer = setTimeout(() => show((current + 1) % count), BANNER_INTERVAL_MS);
+    return () => clearTimeout(timer);
   }, [active, current, count]);
 
   return (
     <section aria-label={label} className="ui-banners">
       <ul ref={track} className="ui-banner-track" onScroll={syncCurrent}
-        onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}
+        onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}
+        onPointerLeave={(event) => { if (event.pointerType === "mouse") setHovered(false); }}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
         {items.map((item) => (
-          <li key={item.id} className="ui-banner">
-            {item.image && <img src={item.image} alt="" width={960} height={600} className="ui-banner-photo" />}
+          <li key={item.id} className="ui-banner" data-category={item.category}>
+            <div className={item.scene ? "ui-banner-identity ui-banner-identity--scene" : "ui-banner-identity"} aria-hidden="true">
+              {item.scene
+                ? <img className="ui-banner-scene" src={item.scene} alt="" />
+                : item.logo ? <img className="ui-banner-logo" src={item.logo} alt="" /> : <span>{Array.from(item.title.trim()).slice(0, 2).join("")}</span>}
+            </div>
             <div className="ui-banner-body">
-              <span className="ui-banner-eyebrow">{item.eyebrow}</span>
+              <div className="ui-banner-kicker">
+                {item.scene && item.logo && <img className="ui-banner-logo" src={item.logo} alt="" width={40} height={40} />}
+                <span className="ui-banner-eyebrow">{item.eyebrow}</span>
+              </div>
               <Link to={item.to} className="ui-banner-title">{item.title}</Link>
               <div className="ui-banner-description">{item.description}</div>
             </div>
@@ -469,9 +484,6 @@ export function Banners({ label, items }: {
             <button key={item.id} type="button" className="ui-banner-dot" aria-label={`第 ${i + 1} 張：${item.title}`}
               aria-current={i === current ? "true" : undefined} onClick={() => show(i)} />
           ))}
-          <button type="button" className="ui-banner-toggle" aria-label={playing ? "暫停自動切換" : "開始自動切換"} onClick={() => setPlaying(!playing)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing ? "M8 5v14M16 5v14" : "M8 5l11 7-11 7z"} /></svg>
-          </button>
         </div>
       )}
     </section>

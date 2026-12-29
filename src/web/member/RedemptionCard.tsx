@@ -3,7 +3,8 @@ import type { NearbyOffer } from "../../shared/nearby";
 import { demoMerchantBonus, redemptionKindLabels, type RedemptionItem } from "../../shared/redemption";
 import { Alert, BrandMark, Button, ButtonLink, ItemCard, Modal, Points, Row, ShelfItem, Text, Tile } from "../ui";
 import { MerchantBonus } from "./MerchantBonus";
-import { brandLogo, itemImage, itemName } from "./redemptionImage";
+import { brandLogo } from "./brandLogo";
+import { itemImage, itemName } from "./redemptionImage";
 import { useRedemption } from "./useRedemption";
 
 /** 兌換項目的卡片內容；按鈕由使用的頁面決定 */
