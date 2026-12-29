@@ -18,7 +18,7 @@ import sunnytea from "./images/logos/sunnytea.svg";
 import wheatfield from "./images/logos/wheatfield.svg";
 
 /*
- * 示範品牌的示意商標與商品圖，都是自製的，不是真實商品。
+ * 示範品牌的自製商標與寫實商品示意圖。
  * 點鑽人員上傳圖片後，優先使用上傳的圖片（ADR 0013）。
  */
 const itemImages: Record<string, string> = {
