@@ -1,6 +1,6 @@
 import type { PointSummary, PointTransaction } from "../../shared/points";
 import { api } from "../api";
-import { Alert, BalanceCard, Card, Heading, Loading, Muted, Points, RecordList, RecordRow, Stack, TextLink } from "../ui";
+import { Alert, BackLink, BalanceCard, Card, Heading, Loading, Muted, Points, RecordList, RecordRow, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 import { TaskBadge } from "./TaskBadge";
 
@@ -29,7 +29,7 @@ export function PointsPage() {
   const transactions = points.data?.transactions ?? [];
   return (
     <Stack gap={16}>
-      <TextLink to="/me">返回個人</TextLink>
+      <BackLink to="/me">返回個人</BackLink>
       <Heading level={1}>點數</Heading>
       <BalanceCard balance={points.data?.balance} />
       {!points.data ? <Loading /> : (

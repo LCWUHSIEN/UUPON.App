@@ -9,6 +9,7 @@
 2. [docs/architecture.md](docs/architecture.md)：專案分成哪幾層、哪些骨架不能動。
 3. [GLOSSARY.md](GLOSSARY.md)：用語。程式、測試、介面文字都用這裡的名稱。
 4. [docs/adr/](docs/adr/)：已做的架構決定和原因。
+   要改畫面時，再讀 [DESIGN.md](DESIGN.md)：設計規範與交出去前的檢查。
 5. 你要做的 GitHub 議題，以及 [docs/mvp-spec.md](docs/mvp-spec.md)。已交付的功能與各 AI 功能的做法見 [docs/delivery.md](docs/delivery.md)。
 
 ## 專案是什麼

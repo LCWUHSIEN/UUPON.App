@@ -3,7 +3,7 @@ import type { SentGift } from "../../shared/gift";
 import type { PointSummary } from "../../shared/points";
 import { merchantBonusForTicket, type MemberTicket } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, ButtonLink, Card, Empty, Fact, Facts, Grid, Heading, Loading, Muted, Stack, Text, TextLink } from "../ui";
+import { Alert, BackLink, ButtonLink, Card, CardList, Empty, Fact, Facts, Grid, Heading, Loading, Muted, Stack, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { MerchantBonus } from "./MerchantBonus";
 import { TicketGift } from "./TicketGift";
@@ -21,7 +21,7 @@ export function TicketsPage() {
   const past = all.filter((t) => t.status === "used" || t.status === "expired");
   return (
     <Stack gap={16}>
-      <TextLink to="/me">← 個人</TextLink>
+      <BackLink to="/me">返回個人</BackLink>
       <Heading level={1}>我的票券</Heading>
       {!points.error && <PointsBalance balance={points.data?.balance} />}
       {tickets.error && <Alert tone="danger">{tickets.error}</Alert>}
@@ -83,7 +83,7 @@ function TicketDetailView({ id }: { id: string }) {
   const merchantBonus = ticket ? merchantBonusForTicket(ticket) : null;
   return (
     <Stack gap={16}>
-      <TextLink to="/tickets">返回我的票券</TextLink>
+      <BackLink to="/tickets">返回我的票券</BackLink>
       {result.error && <Alert tone="danger">{result.error}</Alert>}
       {!ticket && !result.error && <Loading />}
       {ticket && (
@@ -104,11 +104,11 @@ function TicketDetailView({ id }: { id: string }) {
             <Stack>
               <Heading level={2} id="ticket-stores">適用門市</Heading>
               <Text>點門市可以看營業狀態、地址與 Google 地圖導航。</Text>
-              {ticket.stores.map((s) => (
+              <CardList>{ticket.stores.map((s) => (
                 <Card key={s.id} to={`/stores/${encodeURIComponent(s.id)}`} label={s.name}>
                   <strong>{s.name}</strong>
                 </Card>
-              ))}
+              ))}</CardList>
             </Stack>
           </section>
           <Card>

@@ -1,7 +1,7 @@
 import { useOutletContext } from "react-router-dom";
 import { notificationKinds, type Notification } from "../../shared/notification";
 import { api } from "../api";
-import { Alert, Badge, Button, ButtonLink, Card, Empty, Heading, Loading, Muted, Row, SceneNote, Stack } from "../ui";
+import { Alert, Badge, Button, ButtonLink, Card, CardList, Empty, Heading, Loading, Muted, Row, SceneNote, Stack } from "../ui";
 import type { MemberOutletContext } from "./taskKind";
 
 const pathOf = ({ target }: Notification) =>
@@ -28,18 +28,18 @@ export function NotificationsPage() {
         <Empty title="目前沒有通知。" description="有新活動、票券快到期，或好友領取票券時，會在這裡提醒你。"
           action={<ButtonLink to="/tasks">看看活動</ButtonLink>} />
       )}
-      {notices?.notifications.map((n) => (
+      {notices && notices.notifications.length > 0 && <CardList>{notices.notifications.map((n) => (
         <Card key={n.key} to={pathOf(n)} label={n.title} testId={`notice-${n.key}`} onOpen={() => { if (!n.read) markRead([n.key]); }}>
           <Stack gap={4}>
-            <Row>
-              <Badge tone={n.kind === "ticket-expiring" || n.kind === "campaign-ending" ? "warn" : "neutral"}>{notificationKinds[n.kind]}</Badge>
+            <Row align="between">
+              {n.kind === "ticket-expiring" || n.kind === "campaign-ending" ? <Badge tone="warn">{notificationKinds[n.kind]}</Badge> : <Muted>{notificationKinds[n.kind]}</Muted>}
               {!n.read && <Badge tone="info">新</Badge>}
             </Row>
             <Heading level={2}>{n.title}</Heading>
             <Muted>{n.body}</Muted>
           </Stack>
         </Card>
-      ))}
+      ))}</CardList>}
     </Stack>
   );
 }

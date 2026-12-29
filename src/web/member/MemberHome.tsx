@@ -2,7 +2,7 @@ import { useState } from "react";
 import { placements } from "../../shared/campaign";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api, type Category, type MemberBrand, type MemberCampaign } from "../api";
-import { Alert, Button, ButtonLink, Card, Chips, ChipScroller, Empty, Grid, Heading, Loading, Logo, Muted, Row, Shelf, Stack, TextLink } from "../ui";
+import { Alert, Button, ButtonLink, CardList, Chips, ChipScroller, Empty, Grid, Heading, LinkCard, Loading, Logo, Muted, Row, Shelf, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { BrandBanners } from "./BrandBanners";
 import { CampaignCard } from "./CampaignCard";
@@ -60,15 +60,10 @@ export function MemberHome() {
                 action={<ButtonLink to="/admin">點鑽管理端</ButtonLink>} />
             )
           )}
-          {featured.length > 0 && <Grid>{featured.map((c) => <CampaignCard key={c.id} campaign={c} featured />)}</Grid>}
+          {featured.length > 0 && <Grid>{featured.map((c) => <CampaignCard key={c.id} campaign={c} />)}</Grid>}
         </Stack>
       </section>
-      <Card to="/brands" label="品牌目錄">
-        <Stack gap={4}>
-          <Heading level={2}>品牌目錄</Heading>
-          <Muted>依類別找商家、門市與營業時間。</Muted>
-        </Stack>
-      </Card>
+      <CardList><LinkCard to="/brands" title="品牌目錄" note="依類別找商家、門市與營業時間。" /></CardList>
       <Muted>更多任務請到 <TextLink to="/tasks">活動</TextLink> 或 <TextLink to="/surveys">U 問卷</TextLink>。</Muted>
     </Stack>
   );

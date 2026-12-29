@@ -1,5 +1,5 @@
 import { api, type CompletedTask } from "../api";
-import { Alert, ButtonLink, Card, Empty, Grid, Heading, Loading, Muted, Points, Row, Stack, TextLink } from "../ui";
+import { Alert, BackLink, ButtonLink, Card, Empty, Grid, Heading, Loading, Muted, Points, Row, Stack, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { TaskBadge } from "./TaskBadge";
 
@@ -9,7 +9,7 @@ export function CompletedTasks() {
   const tasks = completed.data?.tasks ?? [];
   return (
     <Stack gap={16}>
-      <TextLink to="/me">← 個人</TextLink>
+      <BackLink to="/me">返回個人</BackLink>
       <Heading level={1}>已完成的任務</Heading>
       {completed.error && <Alert tone="danger">{completed.error}</Alert>}
       {!completed.data && !completed.error && <Loading />}

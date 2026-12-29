@@ -20,10 +20,10 @@ function RedemptionTile({ item, action, store }: {
   );
 }
 
-/** 首頁的熱門兌換商品：點商品到商品頁兌換。名稱已包含品牌，所以不另外顯示商標。 */
+/** 首頁的熱門兌換商品：點商品到商品頁兌換。品牌與名稱分開寫，和商城的卡片一致。 */
 export function PopularItem({ item }: { item: RedemptionItem }) {
   return <ShelfItem to={`/rewards/${encodeURIComponent(item.id)}`} label={item.title} image={itemImage(item)}
-    title={item.title} points={<Points>{item.pointCost} 點</Points>} />;
+    brand={item.brand.name} title={itemName(item)} points={<Points>{item.pointCost} 點</Points>} />;
 }
 
 /** 商城卡片。附近可兌換時（nearby）改顯示最近的門市與距離，已有票券就直接查看票券。
