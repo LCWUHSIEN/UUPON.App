@@ -1,7 +1,7 @@
 import type { BirthdayGift } from "../../shared/birthday";
 import type { MemberTicket } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, ButtonLink, Card, Empty, Grid, Heading, Loading, Muted, Row, Stack } from "../ui";
+import { Alert, ButtonLink, Card, CardList, Empty, Grid, Heading, LinkCard, Loading, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 import { CheckInCard } from "./CheckInCard";
 import { Interests } from "./Interests";
@@ -37,23 +37,15 @@ export function MyPage() {
           {tickets.error && <Alert tone="danger">{tickets.error}</Alert>}
           {!tickets.data && !tickets.error && <Loading />}
           {tickets.data && unused.length === 0 && (
-            <Empty title="目前沒有未使用的票券。" action={<ButtonLink to="/rewards">去商城看看</ButtonLink>} />
+            <Empty inline title="目前沒有未使用的票券。" action={<ButtonLink to="/rewards">去商城看看</ButtonLink>} />
           )}
           {unused.length > 0 && <Grid>{unused.map((t) => <TicketCard key={t.id} ticket={t} />)}</Grid>}
         </Stack>
       </section>
-      <Card to="/tickets" label="我的票券">
-        <Stack gap={4}>
-          <Heading level={2}>我的票券</Heading>
-          <Muted>查看全部票券，包含已使用與失效的。</Muted>
-        </Stack>
-      </Card>
-      <Card to="/tasks/completed" label="已完成的任務">
-        <Stack gap={4}>
-          <Heading level={2}>已完成的任務</Heading>
-          <Muted>查看完成時間與取得的點數。</Muted>
-        </Stack>
-      </Card>
+      <CardList>
+        <LinkCard to="/tickets" title="我的票券" note="包含已使用與失效的" />
+        <LinkCard to="/tasks/completed" title="已完成的任務" />
+      </CardList>
       <section aria-labelledby="interests-title">
         <Stack>
           <Heading level={2} id="interests-title">興趣設定</Heading>

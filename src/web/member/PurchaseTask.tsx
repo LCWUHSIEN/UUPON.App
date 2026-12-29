@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { taskDecisionLabels, type PurchaseTaskDetail, type TaskCompletion } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
-import { Alert, Card, Fact, Facts, Heading, Muted, Points, SceneNote, Stack, Text, TextLink } from "../ui";
+import { Alert, BackLink, Card, Fact, Facts, Heading, Muted, Points, SceneNote, Stack, Text, TextLink } from "../ui";
 import { RedeemPanel } from "./RedeemPanel";
 import { taskKinds, withVerb } from "./taskKind";
 import { taskPlaces } from "./TaskPlaces";
@@ -34,7 +34,7 @@ export function PurchaseTask({ path, data, reload }: {
 
   return (
     <Stack gap={16}>
-      <TextLink to={taskKinds.activity.path}>{withVerb("返回", "activity")}</TextLink>
+      <BackLink to={taskKinds.activity.path}>{withVerb("返回", "activity")}</BackLink>
       <Heading level={1}>{data.name}</Heading>
       <SceneNote>{data.copy}</SceneNote>
       <Card>

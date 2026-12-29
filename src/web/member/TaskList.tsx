@@ -41,7 +41,7 @@ export function TaskList({ kind }: { kind: TaskKind }) {
         <section aria-labelledby="pinned-title">
           <Stack>
             <Heading level={2} id="pinned-title">精選</Heading>
-            <Grid>{pinnedLeft.map((c) => <CampaignCard key={c.id} campaign={c} compact featured />)}</Grid>
+            <Grid>{pinnedLeft.map((c) => <CampaignCard key={c.id} campaign={c} compact />)}</Grid>
           </Stack>
         </section>
       )}

@@ -140,7 +140,7 @@ export function Logo() {
 
 /** 點數數字，全站同一種寫法，前面是點數圖示。 */
 export function Points({ children, size = "md" }: { children: ReactNode; size?: "md" | "lg" }) {
-  return <AstryxText size={size === "lg" ? "3xl" : "xl"} weight="bold" hasTabularNumbers className="ui-points"><img src={pointsIconUrl} alt="" className="ui-points-icon" />{children}</AstryxText>;
+  return <AstryxText size={size === "lg" ? "3xl" : "xl"} weight="bold" hasTabularNumbers className={size === "lg" ? "ui-points ui-points--lg" : "ui-points"}><img src={pointsIconUrl} alt="" className="ui-points-icon" />{children}</AstryxText>;
 }
 
 /** 一行放得下就顯示 children；放不下（會換行）時改顯示 fallback。寬度改變時重新判斷。 */
@@ -215,8 +215,9 @@ export function Loading() {
   );
 }
 
-/** 空清單：說明沒有內容，並給下一步 */
-export function Empty({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+/** 空清單：說明沒有內容，並給下一步。inline 用在頁面中的一個區塊：只佔一列，不顯示吉祥物 */
+export function Empty({ title, description, action, inline }: { title: string; description?: string; action?: ReactNode; inline?: boolean }) {
+  if (inline) return <AstryxCard padding={4}><div className="ui-empty ui-empty--inline"><Muted>{title}</Muted>{action}</div></AstryxCard>;
   return <div className="ui-empty"><EmptyState title={title} description={description} actions={action} isCompact /></div>;
 }
 
@@ -225,17 +226,33 @@ export function Muted({ children }: { children: ReactNode }) {
 }
 
 /** 卡片。有 to 時整張可點，label 是卡片標題，也是報讀器唸出的連結名稱；卡片裡的其他連結仍可單獨點。 */
-export function Card({ children, featured, subdued, testId, onOpen, ...link }: {
+export function Card({ children, subdued, testId, onOpen, ...link }: {
   children: ReactNode;
-  featured?: boolean;
   /** 弱化，用在已經結束、只供查閱的內容 */
   subdued?: boolean;
   testId?: string;
   /** 打開連結時一併執行，例如把通知標示為已讀。點卡片空白處時可能執行兩次，重複執行不能有副作用 */
   onOpen?: () => void;
 } & ({ to: string; label: string } | { to?: undefined; label?: undefined })) {
-  const props = { className: featured ? "ui-card--featured" : undefined, "data-testid": testId, padding: 4, variant: subdued ? "muted" : "default", children } as const;
+  const props = { "data-testid": testId, padding: 4, variant: subdued ? "muted" : "default", children } as const;
   return link.to === undefined ? <AstryxCard {...props} /> : <ClickableCard href={link.to} label={link.label} onClickCapture={onOpen} {...props} />;
+}
+
+/** 把性質相同的多張 Card 併成一張清單，中間用細線分隔 */
+export function CardList({ children }: { children: ReactNode }) {
+  return <div className="ui-card-list">{children}</div>;
+}
+
+/** 連到另一頁的入口：標題、一句說明，右邊是箭頭 */
+export function LinkCard({ to, title, note }: { to: string; title: string; note?: string }) {
+  return (
+    <Card to={to} label={title}>
+      <div className="ui-link-row">
+        <VStack gap={1}><Heading level={2}>{title}</Heading>{note && <Muted>{note}</Muted>}</VStack>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+      </div>
+    </Card>
+  );
 }
 
 /**
@@ -289,7 +306,7 @@ export function BalanceCard({ balance, recordsTo, earnTo, mascot }: { balance: n
  * 有商品圖的可點卡片。直版（639px 以下）圖片在右側往左淡出，文字留在左邊的白底上；寬版圖片在上、文字在下。
  * 圖片只是裝飾，報讀器不唸；沒有圖片時就是一般卡片。
  */
-export function PhotoCard({ image, badge, corner, children, compact, featured, testId, to, label }: {
+export function PhotoCard({ image, badge, corner, children, compact, testId, to, label }: {
   image?: string;
   /** 卡片左上角 */
   badge: ReactNode;
@@ -298,14 +315,13 @@ export function PhotoCard({ image, badge, corner, children, compact, featured, t
   children: ReactNode;
   /** 直版縮小，一次看得到更多張：Clamp 只留兩行 */
   compact?: boolean;
-  featured?: boolean;
   testId?: string;
   to: string;
   label: string;
 }) {
   return (
     <ClickableCard href={to} label={label} data-testid={testId} padding={4}
-      className={["ui-photo-card", image && "ui-photo-card--image", compact && "ui-photo-card--compact", featured && "ui-card--featured"].filter(Boolean).join(" ")}>
+      className={["ui-photo-card", image && "ui-photo-card--image", compact && "ui-photo-card--compact"].filter(Boolean).join(" ")}>
       {image && <img src={image} alt="" loading="lazy" width={960} height={600} className="ui-photo" />}
       <div className="ui-photo-head">{badge}<div className="ui-photo-corner">{corner}</div></div>
       <div className="ui-photo-body">{children}</div>
@@ -369,11 +385,12 @@ export function Shelf({ children }: { children: ReactNode }) {
   return <ul className="ui-shelf">{children}</ul>;
 }
 
-/** 商品架上的商品：名稱一行、超過截斷，整塊可點。label 是完整名稱，給報讀器用。 */
-export function ShelfItem({ to, label, image, title, points }: {
+/** 商品架上的商品：品牌、名稱與點數，整塊可點。名稱最多兩行；label 是完整名稱，給報讀器用。 */
+export function ShelfItem({ to, label, image, brand, title, points }: {
   to: string;
   label: string;
   image?: string;
+  brand: string;
   title: string;
   points: ReactNode;
 }) {
@@ -382,6 +399,7 @@ export function ShelfItem({ to, label, image, title, points }: {
       <div className="ui-shelf-media">
         {image && <img src={image} alt="" loading="lazy" width={560} height={560} />}
       </div>
+      <Muted>{brand}</Muted>
       <Link to={to} aria-label={label} className="ui-shelf-title">{title}</Link>
       {points}
     </li>
@@ -564,7 +582,12 @@ export function ExternalButtonLink({ href, children }: { href: string; children:
 
 /** 文字連結 */
 export function TextLink({ to, children }: { to: string; children: ReactNode }) {
-  return <AstryxLink href={to} type="inherit" hasUnderline>{children}</AstryxLink>;
+  return <AstryxLink href={to} type="inherit" hasUnderline className="ui-link">{children}</AstryxLink>;
+}
+
+/** 子頁最上方的返回連結。全站同一種寫法：箭頭加「返回＋去處」 */
+export function BackLink({ to, children }: { to: string; children: ReactNode }) {
+  return <Link to={to} className="ui-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg><span>{children}</span></Link>;
 }
 
 /* 表單 */

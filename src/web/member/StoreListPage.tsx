@@ -1,7 +1,7 @@
 import { useParams } from "react-router-dom";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api, type MemberCampaign, type MemberStore } from "../api";
-import { Alert, Badge, Card, Heading, Loading, Muted, Row, Stack, TextLink } from "../ui";
+import { Alert, BackLink, Badge, Card, CardList, Heading, Loading, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
 import { taskKindOf, useTaskTab } from "./taskKind";
 
@@ -19,9 +19,9 @@ async function applicableStores({ brandId, storeIds }: Subject) {
 function StoreList({ title, back, stores }: { title: string; back: string; stores: MemberStore[] }) {
   return (
     <Stack gap={16}>
-      <TextLink to={back}>← {title}</TextLink>
+      <BackLink to={back}>返回{title}</BackLink>
       <Heading level={1}>適用門市（{stores.length} 間）</Heading>
-      {stores.map((s) => (
+      <CardList>{stores.map((s) => (
         <Card key={s.id} to={`/stores/${encodeURIComponent(s.id)}`} label={s.name}>
           <Stack gap={4}>
             <Row align="between">
@@ -31,7 +31,7 @@ function StoreList({ title, back, stores }: { title: string; back: string; store
             <Muted>{s.address}</Muted>
           </Stack>
         </Card>
-      ))}
+      ))}</CardList>
     </Stack>
   );
 }

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { api, type Category, type MemberBrand } from "../api";
-import { Alert, Badge, Card, Chips, Grid, Heading, Loading, Muted, Stack } from "../ui";
+import { Alert, BrandMark, Card, Chips, Grid, Heading, Loading, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
+import { brandLogo } from "./redemptionImage";
 
 export function BrandDirectory() {
   const [category, setCategory] = useState("");
@@ -26,8 +27,10 @@ export function BrandDirectory() {
         {brands.data?.brands.map((b) => (
           <Card key={b.id} to={`/brands/${b.id}`} label={b.name}>
             <Stack gap={6}>
-              <Heading level={3}>{b.name}</Heading>
-              <div><Badge tone="primary">{b.category.name}</Badge></div>
+              <Row align="between">
+                <Heading level={3}><BrandMark logo={brandLogo(b)} name={b.name} /></Heading>
+                <Muted>{b.category.name}</Muted>
+              </Row>
               <Muted>{b.description}</Muted>
             </Stack>
           </Card>

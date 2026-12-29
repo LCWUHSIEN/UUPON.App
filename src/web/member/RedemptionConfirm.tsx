@@ -1,7 +1,7 @@
 import { useParams } from "react-router-dom";
 import { demoMerchantBonus, type RedemptionItem } from "../../shared/redemption";
 import { api } from "../api";
-import { Alert, Button, ButtonLink, Card, Heading, Loading, Muted, Points, Stack, Text, TextLink } from "../ui";
+import { Alert, BackLink, Button, ButtonLink, Card, Heading, Loading, Muted, Points, Stack, Text, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
 import { MerchantBonus } from "./MerchantBonus";
 import { readyRewardText, useReadyRewards } from "./ReadyRewards";
@@ -19,7 +19,7 @@ function ConfirmItem({ id }: { id: string }) {
 
   return (
     <Stack gap={16}>
-      <TextLink to="/rewards">返回商城</TextLink>
+      <BackLink to="/rewards">返回商城</BackLink>
       <Heading level={1}>{item?.title ?? "兌換確認"}</Heading>
       {quote.error && !pending && !receipt && <Alert tone="danger">{quote.error}</Alert>}
       {!quote.data && !quote.error && !pending && <Loading />}

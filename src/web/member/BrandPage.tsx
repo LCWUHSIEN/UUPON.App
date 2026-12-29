@@ -1,6 +1,6 @@
 import { useParams } from "react-router-dom";
 import { api, type MemberBrand, type MemberCampaign, type MemberStore } from "../api";
-import { Alert, Badge, Card, Grid, Heading, Loading, Muted, Row, Stack, Text } from "../ui";
+import { Alert, Badge, Card, CardList, Grid, Heading, Loading, Muted, Row, Stack, Text } from "../ui";
 import { useLoad } from "../useLoad";
 import { CampaignCard } from "./CampaignCard";
 
@@ -17,7 +17,7 @@ export function BrandPage() {
     <Stack gap={16}>
       <Stack gap={6}>
         <Heading level={1}>{brand.name}</Heading>
-        <div><Badge tone="primary">{brand.category.name}</Badge></div>
+        <Muted>{brand.category.name}</Muted>
         <Text>{brand.description}</Text>
       </Stack>
       <section aria-labelledby="brand-campaigns">
@@ -30,7 +30,7 @@ export function BrandPage() {
       <section aria-labelledby="brand-stores">
         <Stack>
           <Heading level={2} id="brand-stores">門市</Heading>
-          {stores.map((s) => (
+          <CardList>{stores.map((s) => (
             <Card key={s.id} to={`/stores/${s.id}`} label={s.name}>
               <Row>
                 <strong>{s.name}</strong>
@@ -38,7 +38,7 @@ export function BrandPage() {
               </Row>
               <Muted>{s.address}</Muted>
             </Card>
-          ))}
+          ))}</CardList>
         </Stack>
       </section>
     </Stack>

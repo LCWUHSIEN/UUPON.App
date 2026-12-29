@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { taskDecisionLabels, type PurchaseTaskDetail, type SurveyCompletion, type TaskDetail as TaskData, type TicketTaskDetail } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
 import { SurveyQuestions } from "../SurveyQuestions";
-import { Alert, Button, Card, Fact, Facts, Fieldset, Heading, Loading, Points, SceneNote, Stack, TextLink } from "../ui";
+import { Alert, BackLink, Button, Card, Fact, Facts, Fieldset, Heading, Loading, Points, SceneNote, Stack, TextLink } from "../ui";
 import { PurchaseTask } from "./PurchaseTask";
 import { taskKinds, useTaskTab, withVerb } from "./taskKind";
 import { TicketTask } from "./TicketTask";
@@ -47,7 +47,7 @@ function MemberTask({ id }: { id: string }) {
 
   return (
     <Stack gap={16}>
-      <TextLink to={taskKinds.survey.path}>{withVerb("返回", "survey")}</TextLink>
+      <BackLink to={taskKinds.survey.path}>{withVerb("返回", "survey")}</BackLink>
       <Heading level={1}>{data.name}</Heading>
       <SceneNote>{data.copy}</SceneNote>
       <Card>

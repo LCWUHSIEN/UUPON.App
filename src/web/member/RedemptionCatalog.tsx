@@ -2,7 +2,7 @@ import { useSearchParams } from "react-router-dom";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api, type MemberBrand } from "../api";
 import {
-  Alert, ButtonLink, CheckChip, Chips, ChipScroller, Empty, Heading, HiddenLabelField, Loading, Muted, Row, Select, Stack, TextLink, TileGrid,
+  Alert, ButtonLink, CheckChip, Chips, ChipScroller, Empty, Fact, Facts, Heading, HiddenLabelField, Loading, Muted, Row, Select, Stack, TextLink, TileGrid,
 } from "../ui";
 import { useLoad } from "../useLoad";
 import { NearbyOffers } from "./NearbyOffers";
@@ -16,13 +16,12 @@ type LocationLinks = Pick<RedemptionItem, "brand" | "stores">;
 
 export function RedemptionLocations({ brand, stores }: LocationLinks) {
   return (
-    <Stack gap={6}>
-      <TextLink to={`/brands/${encodeURIComponent(brand.id)}`}>{brand.name}</TextLink>
-      <Row>
-        <span>適用門市</span>
-        {stores.map((store) => <TextLink key={store.id} to={`/stores/${encodeURIComponent(store.id)}`}>{store.name}</TextLink>)}
-      </Row>
-    </Stack>
+    <Facts>
+      <Fact label="品牌"><TextLink to={`/brands/${encodeURIComponent(brand.id)}`}>{brand.name}</TextLink></Fact>
+      <Fact label="適用門市">
+        <Row>{stores.map((store) => <TextLink key={store.id} to={`/stores/${encodeURIComponent(store.id)}`}>{store.name}</TextLink>)}</Row>
+      </Fact>
+    </Facts>
   );
 }
 
