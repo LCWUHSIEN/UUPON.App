@@ -118,12 +118,12 @@ test("分頁標題寫出頁名，管理端和會員端分得出來", async ({ pa
   await expect(page).toHaveTitle("UUPON");
 });
 
-test("首頁輪播的圓點與暫停按鈕，觸控範圍 44px", async ({ page }) => {
+test("首頁輪播的圓點觸控範圍 44px", async ({ page }) => {
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
     const dots = page.locator(".ui-banner-controls button");
-    await expect(dots).toHaveCount(6);
+    await expect(dots).toHaveCount(5);
     for (const dot of await dots.all()) {
       const box = (await dot.boundingBox())!;
       expect(box.width).toBeGreaterThanOrEqual(44);

@@ -14,7 +14,7 @@ test("品牌類別依字數由少到多排列", async ({ page }) => {
   for (const [i, name] of ["全部", "咖啡", "餐飲", "飲料", "烘焙甜點", "生活零售"].entries()) await expect(chips.nth(i)).toHaveAccessibleName(name);
 });
 
-test("品牌圖卡定時切換，最後一張之後回到第一張；可以暫停", async ({ page }) => {
+test("品牌圖卡每四秒切換，最後一張之後回到第一張", async ({ page }) => {
   await page.clock.install();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -22,15 +22,10 @@ test("品牌圖卡定時切換，最後一張之後回到第一張；可以暫�
   const total = await carousel(page).getByRole("listitem").count();
   expect(total).toBeGreaterThan(1);
   for (let n = 2; n <= total + 1; n++) {
-    await page.clock.runFor(5_000);
+    await page.clock.runFor(4_000);
     await expect(dot(page, n > total ? 1 : n)).toHaveAttribute("aria-current", "true");
   }
-  await carousel(page).getByRole("button", { name: "暫停自動切換" }).click();
-  await page.clock.runFor(20_000);
-  await expect(dot(page, 1)).toHaveAttribute("aria-current", "true");
-  await carousel(page).getByRole("button", { name: "開始自動切換" }).click();
-  await page.clock.runFor(5_000);
-  await expect(dot(page, 2)).toHaveAttribute("aria-current", "true");
+  await expect(carousel(page).getByRole("button")).toHaveCount(total);
 });
 
 test("點圓點切換到那一張；點品牌圖卡進入品牌頁", async ({ page }) => {
@@ -47,9 +42,19 @@ test("系統設定減少動態效果時不自動切換", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install();
   await page.goto("/");
-  await expect(carousel(page).getByRole("button", { name: "開始自動切換" })).toBeVisible();
+  await expect(dot(page, 1)).toHaveAttribute("aria-current", "true");
   await page.clock.runFor(20_000);
   await expect(dot(page, 1)).toHaveAttribute("aria-current", "true");
+});
+
+test("手動滑動品牌圖卡時，圓點跟著選中", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(dot(page, 1)).toHaveAttribute("aria-current", "true");
+  const track = carousel(page).getByRole("list");
+  await track.evaluate((list) => { list.scrollLeft = list.clientWidth; });
+  await expect(dot(page, 2)).toHaveAttribute("aria-current", "true");
 });
 
 test("品牌圖卡不會讓頁面左右捲動", async ({ page }) => {
@@ -65,6 +70,18 @@ test("品牌圖卡介紹品牌，不放任務或問卷；跟著品牌類別篩�
   await page.goto("/");
   const links = carousel(page).getByRole("link");
   await expect(links).toHaveCount(5);
+  const logos = carousel(page).locator(".ui-banner-logo");
+  await expect(logos).toHaveCount(5);
+  for (const logo of await logos.all()) {
+    await expect(logo).toHaveAttribute("src", /^data:image\/webp[;,]|\/images\/logos\/[^/]+\.webp$/);
+    await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  }
+  const scenes = carousel(page).locator(".ui-banner-scene");
+  await expect(scenes).toHaveCount(5);
+  for (const scene of await scenes.all()) {
+    await expect(scene).toHaveAttribute("src", /\/brand-scenes\/[^/]+\.webp$/);
+    await expect.poll(() => scene.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  }
   for (const link of await links.all()) expect(await link.getAttribute("href")).toMatch(/^\/brands\/brand-/);
   await expect(carousel(page)).toContainText("以台灣茶為基底的虛構手搖飲品牌");
   await expect(carousel(page)).not.toContainText(/問卷|指定消費|\d+ 點/);

@@ -114,7 +114,7 @@ h1 + .ui-balance:has(.ui-mascot) { margin-top: var(--spacing-4); }
 .ui-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 56%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center; }
 /* 圖文各半：文字到卡片的 47%，淡白在正中間收掉，56% 起圖片完全清楚。
    文字最多蓋到圖片左邊 6%。這一段圖片最多 7% 不透明，所以不管上傳什麼圖片，文字對比都至少 4.5:1 */
-.ui-photo, .ui-banner-photo, .ui-crop--card-narrow { mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.07) 6%, #000 22%); }
+.ui-photo, .ui-crop--card-narrow { mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.07) 6%, #000 22%); }
 .ui-photo-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-2); margin-block-end: var(--spacing-1); }
 .ui-photo-card--image .ui-photo-corner { padding: var(--spacing-0-5) var(--spacing-2); border-radius: var(--radius-full); background: var(--color-background-surface); }
 .ui-photo-card--image .ui-photo-body { max-width: 47%; text-wrap: pretty; }
@@ -182,11 +182,44 @@ h3 > .ui-brand-mark { gap: var(--spacing-2); color: inherit; font-size: inherit;
   box-sizing: border-box; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-surface); }
 .ui-banner:only-child { flex-basis: 100%; }
 .ui-banner:has(:focus-visible) { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: calc(-1 * var(--focus-outline-width)); }
-/* 圖文各半，淡出方式和直版任務圖卡相同 */
-.ui-banner-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 56%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center; }
-.ui-banner-body { box-sizing: border-box; display: grid; justify-items: start; gap: var(--spacing-2); max-width: 50%; padding: var(--spacing-4); }
+/* 品牌色區塊保留標誌原色，沒有商標時用品牌名稱作為識別。 */
+.ui-banner { --brand-panel: #e5eee1; --brand-ink: #294935; }
+.ui-banner[data-category="coffee"] { --brand-panel: #ecdcc9; --brand-ink: #4e3124; }
+.ui-banner[data-category="dining"] { --brand-panel: #f5ddd0; --brand-ink: #753927; }
+.ui-banner[data-category="drinks"] { --brand-panel: #e0edd7; --brand-ink: #335541; }
+.ui-banner[data-category="bakery"] { --brand-panel: #f4e6cb; --brand-ink: #76572c; }
+.ui-banner[data-category="retail"] { --brand-panel: #eae9dc; --brand-ink: #4c5036; }
+.ui-banner-identity { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 42%;
+  display: grid; place-items: center; overflow: hidden; color: var(--brand-ink); background: var(--brand-panel);
+  border-start-start-radius: var(--radius-container); border-end-start-radius: var(--radius-container); }
+.ui-banner-identity::before { content: ""; position: absolute; z-index: -1; width: 11rem; aspect-ratio: 1; border-radius: 50%;
+  border: 1px solid currentColor; box-shadow: 0 0 0 1.25rem var(--brand-panel), 0 0 0 calc(1.25rem + 1px) currentColor; opacity: .18; }
+.ui-banner-identity :is(.ui-banner-logo, span) { width: clamp(3.5rem, 16vw, 6rem); aspect-ratio: 1; }
+.ui-banner-logo { height: auto; object-fit: contain; }
+.ui-banner-identity--scene::before { display: none; }
+.ui-banner-identity .ui-banner-scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ui-banner-identity span { display: grid; place-items: center; border-radius: 50%; background: var(--color-background-surface);
+  font-size: var(--font-size-xl); font-weight: 700; }
+.ui-banner-body { box-sizing: border-box; display: grid; justify-items: start; gap: var(--spacing-2); width: 58%; padding: var(--spacing-4); }
+.ui-banner-kicker { display: flex; align-items: center; gap: var(--spacing-2); }
+.ui-banner-kicker .ui-banner-logo { flex: none; width: 2.5rem; height: 2.5rem; border-radius: var(--radius-element); }
 .ui-banner-eyebrow { font-size: var(--font-size-sm); }
 .ui-banner-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; color: inherit; font-size: var(--font-size-xl); font-weight: 700; line-height: 1.3; text-decoration: none; }
+.ui-banner-identity--scene + .ui-banner-body .ui-banner-title {
+  color: var(--brand-ink);
+  font-family: "Noto Serif CJK TC", "Songti TC", "PMingLiU", serif;
+  letter-spacing: .035em;
+}
+.ui-banner[data-category="dining"] .ui-banner-identity--scene + .ui-banner-body .ui-banner-title {
+  font-family: inherit;
+  font-weight: 800;
+  letter-spacing: .05em;
+}
+.ui-banner[data-category="drinks"] .ui-banner-identity--scene + .ui-banner-body .ui-banner-title { letter-spacing: .09em; }
+.ui-banner[data-category="retail"] .ui-banner-identity--scene + .ui-banner-body .ui-banner-title {
+  font-family: inherit;
+  letter-spacing: .075em;
+}
 .ui-banner-description > * { margin: 0; text-wrap: balance; font-size: var(--font-size-sm); }
 @media (width >= 640px) { .ui-banner { min-height: 13rem; } .ui-banner-body { padding: var(--spacing-6); } .ui-banner-title { font-size: var(--font-size-2xl); } }
 /* 圓點看起來小，可以點的範圍是 44px；品牌很多、放不下時才縮窄 */
@@ -195,7 +228,6 @@ h3 > .ui-brand-mark { gap: var(--spacing-2); color: inherit; font-size: inherit;
 .ui-banner-controls button:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); }
 .ui-banner-dot::before { content: ""; width: 0.625rem; height: 0.625rem; border-radius: var(--radius-full); background: var(--color-border-control); }
 .ui-banner-dot[aria-current="true"]::before { background: var(--color-accent); }
-.ui-banner-toggle svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* 上傳圖片：按鈕與預覽 */
 .ui-file-button { position: relative; display: inline-flex; align-items: center; width: max-content; max-width: 100%; min-height: var(--size-element-md); padding-inline: var(--spacing-3);

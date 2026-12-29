@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api, type Category, type MemberBrand } from "../api";
 import { Alert, BrandMark, Card, Chips, Grid, Heading, Loading, Muted, Row, Stack } from "../ui";
 import { useLoad } from "../useLoad";
-import { brandLogo } from "./redemptionImage";
+import { brandLogo } from "./brandLogo";
 
 export function BrandDirectory() {
   const [category, setCategory] = useState("");
