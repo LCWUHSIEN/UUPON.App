@@ -47,7 +47,7 @@ function ConfirmItem({ id }: { id: string }) {
                 <ButtonLink variant="primary" to="/surveys">還差 {shortfall} 點，去賺點數</ButtonLink>
                 {ready.total >= shortfall && (
                   <Muted>
-                    先<TextLink to={ready.rewards.length === 1 ? readyRewardText[ready.rewards[0].kind].to : "/me"}>{ready.rewards.map((r) => readyRewardText[r.kind].verb).join("、")}</TextLink>可得 {ready.total} 點，就能換這項商品。
+                    先<TextLink to="/me">{ready.rewards.map((r) => readyRewardText[r.kind].verb).join("、")}</TextLink>可得 {ready.total} 點，就能換這項商品。
                   </Muted>
                 )}
               </>
