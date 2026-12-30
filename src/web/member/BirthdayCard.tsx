@@ -31,7 +31,7 @@ export function BirthdayCard({ onEarned }: { onEarned: () => void }) {
   if (!claimable && !message && !error) return null;
   return (
     <Card testId="birthday-card">
-      <Stack gap={4}>
+      <Stack gap={message || error ? 8 : 4}>
         <Row align="between">
           <Heading level={2}>生日禮</Heading>
           {claimable && <Button variant="primary" disabled={pending} onClick={() => void claim()}>{pending ? "領取中…" : `領取 ${gift.points} 點`}</Button>}

@@ -63,7 +63,7 @@ export function ReadyRewards({ onEarned }: { onEarned: () => void }) {
   if (rewards.length === 0 && !message && !error) return null;
   return (
     <Card testId="ready-rewards">
-      <Stack gap={4}>
+      <Stack gap={message || error ? 8 : 4}>
         <Heading level={2}>{total > 0 ? `今天就能拿 ${total} 點` : "今天的點數都拿到了"}</Heading>
         {message && <Alert tone="ok">{message}</Alert>}
         {error && <Alert tone="danger">{error}</Alert>}

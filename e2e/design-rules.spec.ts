@@ -78,7 +78,7 @@ test("會員端的字級只有規定的幾種", async ({ page }) => {
 
 test("實心綠只給會動到點數或票券的動作；換頁的入口用淡底，還換不起的商品不畫成按鈕", async ({ page }) => {
   await open(page, "/");
-  await expect(page.getByTestId("ready-rewards").getByRole("link", { name: "領取" })).toHaveCSS("background-color", "rgb(58, 119, 38)");
+  await expect(page.getByTestId("ready-rewards").getByRole("button", { name: "領取" })).toHaveCSS("background-color", "rgb(58, 119, 38)");
   await expect(page.getByTestId("points-balance").getByRole("link", { name: /去賺點數|點數紀錄/ }).last()).not.toHaveCSS("background-color", "rgb(58, 119, 38)");
   await page.route("**/api/member/points", async (route) => {
     const response = await route.fetch();
