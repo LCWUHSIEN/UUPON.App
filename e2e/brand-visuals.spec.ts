@@ -24,10 +24,11 @@ for (const width of [320, 390, 639]) {
     await page.goto("/");
     await expect(card(page)).toBeVisible();
     const [outer, image, text] = [(await card(page).boundingBox())!, await box(page, "img"), await box(page, "p")];
-    expect(image.x).toBeGreaterThan(outer.x + outer.width * 0.35);
+    expect(Math.abs(image.x - (outer.x + outer.width / 2))).toBeLessThan(2);
     expect(image.height).toBeGreaterThan(outer.height - 6);
-    expect(image.x).toBeLessThan(outer.x + outer.width * 0.5);
-    expect(text.x + text.width).toBeLessThan(outer.x + outer.width * 0.5);
+    expect(text.x + text.width).toBeLessThan(image.x);
+    const points = await box(page, ".ui-photo-corner .ui-points");
+    expect(points.x + points.width).toBeLessThanOrEqual(image.x);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 }
@@ -61,14 +62,21 @@ for (const [path, id] of [["/tasks", "campaign-haoshi-purchase"], ["/surveys", "
   });
 }
 
-test("五個品牌類別的任務圖卡都有商品圖；點圖片也能進入任務", async ({ page }) => {
-  await page.goto("/tasks");
-  const cards = page.getByRole("main").getByTestId(/^(campaign|recommendation)-/);
-  await expect(cards.first()).toBeVisible();
-  for (const item of await cards.all()) {
-    const image = item.locator("img").first();
-    await image.scrollIntoViewIfNeeded();
-    await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(100);
+test("示範活動與問卷各用不同圖片，點圖片也能進入任務", async ({ page }) => {
+  const sources = new Set<string>();
+  for (const [route, count] of [["/tasks", 8], ["/surveys", 4]] as const) {
+    await page.goto(route);
+    const cards = page.getByRole("main").getByTestId(/^(campaign|recommendation)-/);
+    await expect(cards).toHaveCount(count);
+    for (const item of await cards.all()) {
+      const image = item.locator(".ui-photo");
+      await image.scrollIntoViewIfNeeded();
+      await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(100);
+      const source = await image.getAttribute("src");
+      expect(source).toBeTruthy();
+      expect(sources.has(source!)).toBe(false);
+      sources.add(source!);
+    }
   }
   await page.goto("/");
   await expect(card(page)).toBeVisible();

@@ -310,7 +310,7 @@ export function PhotoCard({ image, badge, corner, children, compact, testId, to,
   image?: string;
   /** 卡片左上角 */
   badge: ReactNode;
-  /** 卡片右上角，直版時疊在圖片上，有白底 */
+  /** 手機版在左側類型標籤旁，寬版在同一列右側 */
   corner: ReactNode;
   children: ReactNode;
   /** 直版縮小，一次看得到更多張：Clamp 只留兩行 */

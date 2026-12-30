@@ -108,24 +108,21 @@ h1 + .ui-balance:has(.ui-mascot) { margin-top: var(--spacing-4); }
 .ui-member .ui-empty--inline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-2) var(--spacing-3); }
 .ui-member .ui-empty:not(.ui-empty--inline)::before { content: ""; display: block; height: 7rem; margin-block-end: var(--spacing-2); background: url("./brand/mascot.webp") center / contain no-repeat; }
 
-/* 有商品圖的卡片。圖片疊在最底層，連結（z-index 1）仍蓋住整張卡片。
-   直版的文字寬度與淡出位置一起決定對比：調整任一個都要用全黑的圖片重新確認文字對比至少 4.5:1 */
+/* 手機版任務圖卡的右半邊顯示圖片，文字和點數都在左側。 */
 .ui-photo-card { overflow: hidden; }
-.ui-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 56%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center; }
-/* 圖文各半：文字到卡片的 47%，淡白在正中間收掉，56% 起圖片完全清楚。
-   文字最多蓋到圖片左邊 6%。這一段圖片最多 7% 不透明，所以不管上傳什麼圖片，文字對比都至少 4.5:1 */
+.ui-photo { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 50%; height: 100%; max-width: none; object-fit: cover; object-position: 82% center; }
 .ui-photo, .ui-crop--card-narrow { mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.07) 6%, #000 22%); }
 .ui-photo-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-2); margin-block-end: var(--spacing-1); }
-.ui-photo-card--image .ui-photo-corner { padding: var(--spacing-0-5) var(--spacing-2); border-radius: var(--radius-full); background: var(--color-background-surface); }
 .ui-photo-card--image .ui-photo-body { max-width: 47%; text-wrap: pretty; }
 @media (width >= 640px) {
   .ui-photo { position: static; display: block; width: calc(100% + 2 * var(--spacing-4)); height: 9rem; margin: calc(-1 * var(--spacing-4)) calc(-1 * var(--spacing-4)) var(--spacing-3); object-position: center 62%; mask-image: none; }
-  .ui-photo-card--image .ui-photo-corner { padding: 0; background: none; }
   .ui-photo-card--image .ui-photo-body { max-width: none; }
 }
 
 /* 縮小的直版圖卡（活動與 U 問卷）：手機一個畫面放得下三張 */
 @media (width < 640px) {
+  .ui-photo-card--image .ui-photo-head { width: 50%; justify-content: flex-start; column-gap: 7px; row-gap: 2px; }
+  .ui-member .ui-photo-card--image .ui-photo-corner .ui-points { font-size: var(--font-size-base); }
   .ui-photo-card--compact { padding: var(--spacing-3) !important; }
   .ui-photo-card--compact .ui-photo-head { margin-block-end: 0; }
   .ui-photo-card--compact .ui-photo-body > * { gap: var(--spacing-1) !important; }
@@ -189,7 +186,7 @@ h3 > .ui-brand-mark { gap: var(--spacing-2); color: inherit; font-size: inherit;
 .ui-banner[data-category="drinks"] { --brand-panel: #e0edd7; --brand-ink: #335541; }
 .ui-banner[data-category="bakery"] { --brand-panel: #f4e6cb; --brand-ink: #76572c; }
 .ui-banner[data-category="retail"] { --brand-panel: #eae9dc; --brand-ink: #4c5036; }
-.ui-banner-identity { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 42%;
+.ui-banner-identity { position: absolute; z-index: -1; inset-block: 0; inset-inline-end: 0; width: 50%;
   display: grid; place-items: center; overflow: hidden; color: var(--brand-ink); background: var(--brand-panel);
   border-start-start-radius: var(--radius-container); border-end-start-radius: var(--radius-container); }
 .ui-banner-identity::before { content: ""; position: absolute; z-index: -1; width: 11rem; aspect-ratio: 1; border-radius: 50%;
@@ -200,7 +197,7 @@ h3 > .ui-brand-mark { gap: var(--spacing-2); color: inherit; font-size: inherit;
 .ui-banner-identity .ui-banner-scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ui-banner-identity span { display: grid; place-items: center; border-radius: 50%; background: var(--color-background-surface);
   font-size: var(--font-size-xl); font-weight: 700; }
-.ui-banner-body { box-sizing: border-box; display: grid; justify-items: start; gap: var(--spacing-2); width: 58%; padding: var(--spacing-4); }
+.ui-banner-body { box-sizing: border-box; display: grid; justify-items: start; gap: var(--spacing-2); width: 50%; padding: var(--spacing-4); }
 .ui-banner-kicker { display: flex; align-items: center; gap: var(--spacing-2); }
 .ui-banner-kicker .ui-banner-logo { flex: none; width: 2.5rem; height: 2.5rem; border-radius: var(--radius-element); }
 .ui-banner-eyebrow { font-size: var(--font-size-sm); }

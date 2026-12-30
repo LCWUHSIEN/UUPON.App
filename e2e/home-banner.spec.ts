@@ -84,7 +84,11 @@ test("品牌圖卡介紹品牌，不放任務或問卷；跟著品牌類別篩�
   }
   for (const link of await links.all()) expect(await link.getAttribute("href")).toMatch(/^\/brands\/brand-/);
   await expect(carousel(page)).toContainText("以台灣茶為基底的虛構手搖飲品牌");
-  await expect(carousel(page)).not.toContainText(/問卷|指定消費|\d+ 點/);
+  await expect(carousel(page)).not.toContainText(/問卷|指定消費|僅供展示|\d+ 點/);
+  const card = carousel(page).getByRole("listitem").first();
+  const cardWidth = await card.evaluate((el) => el.clientWidth);
+  const imageWidth = (await card.locator(".ui-banner-scene").boundingBox())!.width;
+  expect(imageWidth).toBeCloseTo(cardWidth / 2, 0);
   await page.getByRole("button", { name: "飲料" }).click();
   await expect(links).toHaveCount(1);
   await expect(links).toHaveText("晴茶飲");
