@@ -7,7 +7,7 @@ import {
 import { useLoad } from "../useLoad";
 import { NearbyOffers } from "./NearbyOffers";
 import { PointsBalance } from "./PointsBalance";
-import { readyRewardText, useReadyRewards } from "./ReadyRewards";
+import { useReadyRewards } from "./ReadyRewards";
 import { RedemptionCard } from "./RedemptionCard";
 
 type View = "all" | "nearby";
@@ -97,7 +97,7 @@ export function RedemptionCatalog() {
                 <Empty title={category ? "這個類別沒有換得起的商品。" : "目前的點數還換不到商品。"}
                   description={ready.total > 0 ? `今天就能拿 ${ready.total} 點，拿到後可以換 ${afterReady} 件商品。` : undefined}
                   action={ready.total > 0
-                    ? <ButtonLink variant="primary" to={ready.rewards.length === 1 ? readyRewardText[ready.rewards[0].kind].to : "/me"}>去拿 {ready.total} 點</ButtonLink>
+                    ? <ButtonLink variant="primary" to="/me">去拿 {ready.total} 點</ButtonLink>
                     : <ButtonLink variant="primary" to="/surveys">去賺點數</ButtonLink>} />
               )}
             </>

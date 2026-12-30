@@ -18,7 +18,7 @@ const habitSurvey = "campaign-dailypick-survey";
 const earn50 = async (request: APIRequestContext) =>
   expect((await request.post(`/api/member/tasks/${habitSurvey}/survey`, { data: { answers: habitAnswers } })).ok()).toBe(true);
 
-test("0 點時首頁引導去賺點數，並列出今天就能拿的 70 點；拿到後就不再列出", async ({ page }) => {
+test("0 點時首頁引導去賺點數；今天就能拿的 70 點在首頁直接領取與簽到，不換頁", async ({ page }) => {
   await page.setViewportSize(phone);
   await page.goto("/");
   const balance = page.getByTestId("points-balance");
@@ -29,20 +29,45 @@ test("0 點時首頁引導去賺點數，並列出今天就能拿的 70 點；�
   await page.waitForLoadState("networkidle");
   await page.screenshot({ path: evidence("member-guidance/1-home.png") });
 
-  await ready.getByRole("link", { name: "領取" }).click();
-  await page.getByRole("button", { name: "領取 50 點" }).click();
-  await expect(page.getByText("已領取，點數餘額 50 點。")).toBeVisible();
-  await page.goto("/");
-  // 有點數後，主按鈕回到點數紀錄；剩下簽到的 20 點
+  const bell = page.locator('main > a[href="/notifications"]');
+  const unread = async () => Number((await bell.getAttribute("aria-label"))!.match(/\d+/)![0]);
+  const before = await unread();
+  await ready.getByRole("button", { name: "領取" }).click();
+  await expect(ready.getByRole("status").filter({ hasText: "已領取生日禮，取得 50 點。" })).toBeVisible();
+  await expect(page).toHaveURL("/");
+  // 有點數後，主按鈕回到點數紀錄；剩下簽到的 20 點；生日禮的通知也消失
+  await expect(balance).toContainText("50");
   await expect(balance.getByRole("link")).toHaveText(["點數紀錄"]);
   await expect(ready.getByRole("heading", { name: "今天就能拿 20 點" })).toBeVisible();
-  await ready.getByRole("link", { name: "簽到" }).click();
-  await page.getByRole("button", { name: "今天簽到" }).click();
-  await expect(page.getByText("簽到集滿，已取得 20 點。")).toBeVisible();
-  await page.goto("/");
+  await expect(ready.getByRole("button", { name: "領取" })).toHaveCount(0);
+  await expect.poll(unread).toBe(before - 1);
+  await page.screenshot({ path: evidence("instant-claim/1-home-gift.png") });
+
+  await ready.getByRole("button", { name: "簽到" }).click();
+  await expect(ready.getByRole("status").filter({ hasText: "簽到集滿，取得 20 點。" })).toBeVisible();
+  await expect(page).toHaveURL("/");
+  await expect(balance).toContainText("70");
+  await expect(ready.getByRole("heading", { name: "今天的點數都拿到了" })).toBeVisible();
+  await expect(ready.getByRole("button")).toHaveCount(0);
+  await page.screenshot({ path: evidence("instant-claim/2-home-done.png") });
+
+  await page.reload();
   await page.waitForLoadState("networkidle");
   await expect(balance).toContainText("70");
   await expect(ready).toHaveCount(0);
+  await page.goto("/me");
+  await expect(page.getByRole("button", { name: "今天已簽到" })).toBeDisabled();
+});
+
+test("別的畫面已經領過生日禮時，首頁說明原因，不會重複發點", async ({ page, request }) => {
+  await page.goto("/");
+  const ready = page.getByTestId("ready-rewards");
+  await expect(ready.getByRole("button", { name: "領取" })).toBeVisible();
+  expect((await request.post("/api/member/birthday-gift/claim")).ok()).toBe(true);
+  await ready.getByRole("button", { name: "領取" }).click();
+  await expect(ready.getByRole("alert")).toHaveText("你已經領取今年的生日禮。");
+  await expect(ready.getByRole("heading", { name: "今天就能拿 20 點" })).toBeVisible();
+  await expect(page.getByTestId("points-balance")).toContainText("50");
 });
 
 test("商城可以篩選換得起的商品與類別，並依點數排序；從商品頁返回時保留", async ({ page, request }) => {

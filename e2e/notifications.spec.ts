@@ -125,16 +125,19 @@ test("生日當月從通知領取生日禮，點數入帳後通知消失", async
   await expect(page.getByText("你已經領取今年的生日禮。")).toBeVisible();
 });
 
-test("「個人」頁在生日當月顯示生日禮，領取後或不是生日當月就不顯示", async ({ page }) => {
+test("「個人」頁在生日當月直接領取生日禮，不換頁；領取後再進來或不是生日當月就不顯示", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/me");
   const card = page.getByTestId("birthday-card");
   await expect(card).toContainText("2026-12-31（含當日）前可以領取");
-  await expect(card.getByRole("link", { name: "領取 50 點" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "領取 50 點" })).toBeVisible();
   await page.screenshot({ path: evidence("notifications/6-me-birthday.png") });
-  await card.getByRole("link").click();
-  await page.getByRole("button", { name: "領取 50 點" }).click();
-  await expect(page.getByText("已領取，點數餘額 50 點。")).toBeVisible();
+  await card.getByRole("button", { name: "領取 50 點" }).click();
+  await expect(card.getByRole("status")).toHaveText("已領取生日禮，取得 50 點。");
+  await expect(page).toHaveURL("/me");
+  await expect(page.getByTestId("points-balance")).toContainText("50");
+  await expect(card.getByRole("button")).toHaveCount(0);
+  await page.screenshot({ path: evidence("instant-claim/3-me-gift.png") });
   await page.goto("/me");
   await expect(page.getByRole("heading", { name: "興趣設定" })).toBeVisible();
   await page.waitForLoadState("networkidle");

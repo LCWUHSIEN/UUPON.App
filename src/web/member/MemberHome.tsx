@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useOutletContext } from "react-router-dom";
 import { placements } from "../../shared/campaign";
 import type { RedemptionItem } from "../../shared/redemption";
 import { api, type Category, type MemberBrand, type MemberCampaign } from "../api";
@@ -9,8 +10,10 @@ import { CampaignCard } from "./CampaignCard";
 import { PointsBalance } from "./PointsBalance";
 import { ReadyRewards } from "./ReadyRewards";
 import { PopularItem } from "./RedemptionCard";
+import type { MemberOutletContext } from "./taskKind";
 
 export function MemberHome() {
+  const { reloadNotices } = useOutletContext<MemberOutletContext>();
   const [category, setCategory] = useState("");
   const categories = useLoad(() => api<{ categories: Category[] }>("/categories"), []);
   const home = useLoad(
@@ -24,7 +27,7 @@ export function MemberHome() {
     <Stack gap={16}>
       <Heading level={1}><Logo /></Heading>
       {!home.error && <PointsBalance balance={home.data?.balance} mascot />}
-      <ReadyRewards />
+      <ReadyRewards onEarned={() => { home.reload(); reloadNotices(); }} />
       <ChipScroller>
         <Chips
           label="品牌類別"
