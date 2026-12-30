@@ -26,7 +26,7 @@ export function BrandBanners({ brands }: { brands: MemberBrand[] }) {
       category: b.category.id,
       eyebrow: b.category.name,
       title: b.name,
-      description: <ClauseText>{b.description}</ClauseText>,
+      description: <ClauseText>{b.description.replace(/，僅供展示。?$/, "。")}</ClauseText>,
     }))} />
   );
 }
