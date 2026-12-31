@@ -3842,3 +3842,82 @@ describe("從文件產生活動（ADR 0028）", () => {
     expect(sent.contents?.[0].parts).toEqual([{ text: '{"a":1}' }, { inlineData: { mimeType: "image/png", data: "AQID" } }]);
   });
 });
+
+describe("贈品資訊與品牌語氣（#79）", () => {
+  const giveaway = { name: "雲豆隨行杯", quantity: 100, pickup: "到店出示完成畫面領取" };
+  const detail = async (id: string) => (await call("GET", `/api/admin/campaigns/${id}`)).body;
+  const put = (id: string, draft: object) => call("PUT", `/api/admin/campaigns/${id}`, { draft: { ...validDraft, ...draft } });
+
+  it("會員在活動頁看到贈品；沒有贈品的活動是 null", async () => {
+    const withGift = await createDraft({ giveaway });
+    const without = await createDraft();
+    for (const id of [withGift, without]) expect((await act(id, "approve-and-publish")).status).toBe(200);
+    expect((await call("GET", `/api/member/tasks/${withGift}`)).body.giveaway).toEqual(giveaway);
+    expect((await call("GET", `/api/member/tasks/${without}`)).body.giveaway).toBeNull();
+  });
+
+  it("每一種任務頁都帶出贈品", async () => {
+    for (const [templateId, templateFields] of [["purchase", { minSpend: 100 }], ["ticket-use", {}]] as const) {
+      const id = await createDraft({ templateId, templateFields, reward: 10, quota: 10, budget: 100, giveaway });
+      expect((await act(id, "approve-and-publish")).status).toBe(200);
+      expect((await call("GET", `/api/member/tasks/${id}`)).body.giveaway).toEqual(giveaway);
+    }
+  });
+
+  it("只填一部分可以存成草稿，但不能核准並發布；全部清空就是沒有贈品", async () => {
+    const id = await createDraft({ giveaway: { name: "雲豆隨行杯", quantity: null, pickup: "" } });
+    const res = await act(id, "approve-and-publish");
+    expect(res).toMatchObject({ status: 422, body: { violations: [{ code: "giveaway-incomplete" }] } });
+    const cleared = await put(id, { giveaway: { name: " ", quantity: null, pickup: "" } });
+    expect(cleared.body.campaign.giveaway).toBeNull();
+    expect((await act(id, "approve-and-publish")).status).toBe(200);
+  });
+
+  it("修改贈品留下前後內容的活動紀錄", async () => {
+    const id = await createDraft({ giveaway });
+    await put(id, { giveaway: { ...giveaway, quantity: 50 } });
+    const { detail: text } = (await detail(id)).log.at(-1);
+    expect(text).toContain("贈品");
+    expect(text).toContain("共 100 份");
+    expect(text).toContain("共 50 份");
+  });
+
+  it("贈品數量不影響發點：名額 1 個、贈品 100 份，第二位會員仍因名額已滿不能領點", async () => {
+    const id = await createDraft({ quota: 1, budget: 50, giveaway });
+    await act(id, "approve-and-publish");
+    const done = await call("POST", `/api/member/tasks/${id}/survey`, { answers: [{ questionIndex: 0, optionId: "interested" }] });
+    expect(done.body.transaction.delta).toBe(50);
+    const friend = await app.request(`/api/member/tasks/${id}`, { headers: { "x-member": "demo-friend" } });
+    expect((await friend.json()).eligibility).toBe("quota-exhausted");
+    expect((await detail(id)).campaign.giveaway).toEqual(giveaway);
+  });
+
+  it("文案超過 200 字可以存成草稿，但不能核准並發布", async () => {
+    const id = await createDraft({ copy: "字".repeat(201) });
+    expect(await act(id, "approve-and-publish")).toMatchObject({ status: 422, body: { violations: [{ code: "copy-too-long" }] } });
+  });
+
+  it("品牌語氣可以填寫、留空與修改，會員端不會看到，修改留有紀錄", async () => {
+    const base = { name: "測試茶飲", categoryId: "drinks", description: "" };
+    const created = await call("POST", "/api/admin/brands", base);
+    expect(created.body.item.voice).toBe("");
+    const path = `/api/admin/brands/${created.body.item.id}`;
+    expect((await call("PUT", path, { ...base, voice: "親切、口語，像朋友聊天" })).body.item.voice).toBe("親切、口語，像朋友聊天");
+    expect((await call("PUT", path, { ...base, voice: "字".repeat(201) })).status).toBe(422);
+    expect(JSON.stringify((await call("GET", "/api/member/brands")).body)).not.toContain("像朋友聊天");
+    expect(JSON.stringify((await call("GET", "/api/admin/operations")).body)).toContain("品牌語氣");
+  });
+
+  it("升級時既有的活動與品牌不受影響，沒有贈品也沒有語氣", () => {
+    const old = new Database(":memory:");
+    const run = (name: string) => old.exec(readFileSync(new URL(`./migrations/${name}`, import.meta.url), "utf8"));
+    const added = migrationFiles.find((f) => f.endsWith("_giveaway_and_brand_voice.sql"))!;
+    for (const name of migrationFiles.filter((f) => f < added)) run(name);
+    old.exec("INSERT INTO campaigns (id, status, name, created_at, updated_at) VALUES ('a', 'published', '舊活動', 'at', 'at')");
+    run(added);
+    expect(old.prepare("SELECT name, status, giveaway_name, giveaway_quantity, giveaway_pickup FROM campaigns").get())
+      .toEqual({ name: "舊活動", status: "published", giveaway_name: null, giveaway_quantity: null, giveaway_pickup: null });
+    expect(old.prepare("SELECT dflt_value FROM pragma_table_info('brands') WHERE name = 'voice'").pluck().get()).toBe("''");
+    old.close();
+  });
+});
