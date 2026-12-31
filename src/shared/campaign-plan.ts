@@ -14,8 +14,13 @@ export const planFieldLabels = {
 export type PlanField = keyof typeof planFieldLabels;
 export const planFieldIds = Object.keys(planFieldLabels) as [PlanField, ...PlanField[]];
 
-/** 欄位來源：文件或補充說明寫明、AI 建議，或找不到 */
-export const originLabels = { document: "文件寫明", note: "補充說明", ai: "AI 建議", missing: "沒有提到" } as const;
+/** 活動頁列出來源的所有欄位；後三個只有用關鍵字產生的方案才有（ADR 0037） */
+export const sourceFieldLabels = { ...planFieldLabels, copyStyle: "文案風格", placement: "版位", giveaway: "贈品資訊" } as const;
+export type SourceField = keyof typeof sourceFieldLabels;
+export const sourceFieldIds = Object.keys(sourceFieldLabels) as SourceField[];
+
+/** 欄位來源：表單填寫、文件或補充說明寫明、AI 建議，或找不到 */
+export const originLabels = { form: "表單填寫", document: "文件寫明", note: "補充說明", ai: "AI 建議", missing: "沒有提到" } as const;
 export type Origin = keyof typeof originLabels;
 export interface FieldSource {
   origin: Origin;
@@ -24,7 +29,7 @@ export interface FieldSource {
   /** AI 或規則這樣安排的理由 */
   reason: string | null;
 }
-export type FieldSources = Partial<Record<PlanField, FieldSource>>;
+export type FieldSources = Partial<Record<SourceField, FieldSource>>;
 
 export type AiPlannedCampaign = z.infer<typeof aiPlannedCampaignSchema>;
 

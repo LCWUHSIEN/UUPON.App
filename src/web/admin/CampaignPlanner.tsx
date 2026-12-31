@@ -80,7 +80,7 @@ export function CampaignPlanner() {
       <Heading level={1}>從文件產生活動</Heading>
       <Row>
         {options.data && <Badge tone="warn">{simulated ? "模擬 AI：只驗證操作流程" : "由 AI 產生，請確認內容"}</Badge>}
-        <TextLink to="/admin/campaigns/generate">改用表單填寫</TextLink>
+        <TextLink to="/admin/campaigns/generate">改用關鍵字產生方案</TextLink>
       </Row>
       <Card>
         <Stack>

@@ -11,6 +11,7 @@ import { assistantExamples } from "../shared/assistant";
 import { askAssistant } from "./assistant";
 import { requirementQuestions } from "./assistant-acceptance";
 import type { RedemptionAssistantProvider } from "./ai/redemption-assistant";
+import { ruleBasedCampaignCandidates } from "./ai/campaign-candidates";
 import { createApp } from "./app";
 import { AiError } from "./ai/failure";
 import { geminiJsonModel, geminiFailureReason, geminiProviders, jsonSchemaFor, type JsonModel } from "./ai/gemini";
@@ -56,7 +57,7 @@ const brokenAi = () => {
   const fail = async (): Promise<never> => { throw new Error("AI 壞了"); };
   const info = { name: "broken", simulated: true };
   return createApp(db, undefined, {
-    searchIntent: { ...info, parse: fail }, surveySummary: { ...info, summarize: fail }, campaignDraft: { ...info, generate: fail },
+    searchIntent: { ...info, parse: fail }, surveySummary: { ...info, summarize: fail }, campaignCandidates: { ...info, generate: fail },
   });
 };
 
@@ -2741,130 +2742,214 @@ describe("門市核銷票券（#4）", () => {
   });
 });
 
-describe("AI 產生活動草稿與自動發布（#10）", () => {
+describe("用關鍵字產生活動方案與自動發布（#10、#80）", () => {
   const brief = {
-    brandId: "brand-cloudbean", audienceId: "audience-office", goal: "推廣冬季新品",
-    startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
+    brandId: "brand-cloudbean", audienceId: "audience-office", keywords: "推廣冬季新品",
+    startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey",
   };
-  const generate = (overrides: Record<string, unknown> = {}) => call("POST", "/api/admin/campaign-draft", { ...brief, ...overrides });
+  const giveaway = { name: "雲豆隨行杯", quantity: 100, pickup: "到適用門市領取" };
+  const path = "/api/admin/campaign-candidates";
+  const generate = (overrides: Record<string, unknown> = {}) => call("POST", path, { ...brief, ...overrides });
+  const create = (overrides: Record<string, unknown>, candidates: unknown[], account?: string) =>
+    call("POST", `${path}/campaigns`, { brief: { ...brief, ...overrides }, candidates }, account);
+  /** 產生後直接用第一個方案建立 */
+  const generateAndCreate = async (overrides: Record<string, unknown> = {}) => {
+    const { body } = await generate(overrides);
+    const res = await create(overrides, [body.candidates[0]]);
+    return { status: res.status, ...res.body.items[0] };
+  };
   const campaignCount = () => (db.prepare("SELECT count(*) AS n FROM campaigns").get() as { n: number }).n;
+  const logOf = async (id: string) => (await call("GET", `/api/admin/campaigns/${id}`)).body.log as { actor: string; action: string; detail: string }[];
+  type Output = { candidates: Record<string, unknown>[] };
+  /** 改寫模擬 AI 的輸出；calls 記下每次收到的輸入 */
+  const rewriteAi = (rewrite: (output: Output, call: number) => unknown) => {
+    const calls: { problem?: string; count: number }[] = [];
+    app = createApp(db, "demo-member", { campaignCandidates: {
+      name: "test", simulated: true,
+      generate: async (input) => { calls.push(input); return rewrite(await ruleBasedCampaignCandidates.generate(input) as Output, calls.length); },
+    } });
+    return calls;
+  };
 
-  it("依需求產生結構化草稿：品牌、適用門市、文案、獎勵、名額與預算估算，直接進入待審核", async () => {
+  it("一次產生 3 個切入角度、標題與文案都不同的方案，不寫入資料庫", async () => {
     const before = campaignCount();
     const { status, body } = await generate();
-    expect(status).toBe(201);
-    expect(campaignCount()).toBe(before + 1);
-    expect(body).toMatchObject({
-      autoPublished: false, violations: [], ai: { provider: "mock", simulated: true },
-      estimate: { maxPoints: 5000, budget: 5000, overBudget: false },
-      campaign: {
-        status: "pending", brandId: "brand-cloudbean", templateId: "survey", startDate: "2026-12-20", endDate: "2027-01-31",
-        budget: 5000, reward: 50, quota: 100, storeIds: ["store-cloudbean-daan", "store-cloudbean-xinyi"],
-        placement: null,
-      },
-    });
-    expect(body.campaign.name).toContain("推廣冬季新品");
-    expect(body.campaign.copy).toContain("50 點");
-    expect(body.campaign.templateFields.questions).toHaveLength(1);
-    const log = (await call("GET", `/api/admin/campaigns/${body.campaign.id}`)).body.log;
-    expect(log.map((l: { action: string }) => l.action)).toEqual(["create", "ai-draft", "submit"]);
-    expect(log[2]).toMatchObject({ actor: "AI" });
-    expect(log[1].detail).toContain("只驗證操作流程");
+    expect(status).toBe(200);
+    expect(body.ai).toEqual({ provider: "mock", simulated: true });
+    expect(body.candidates).toHaveLength(3);
+    for (const key of ["angle", "name", "copy"]) expect(new Set(body.candidates.map((c: Record<string, string>) => c[key])).size).toBe(3);
+    for (const c of body.candidates) {
+      expect(c).toMatchObject({
+        reward: 50, quota: 100, storeNames: ["雲豆咖啡 大安店", "雲豆咖啡 信義店"], violations: [],
+        estimate: { maxPoints: 5000, budget: 5000, overBudget: false },
+        sources: { reward: { origin: "ai" }, quota: { origin: "ai" }, storeIds: { origin: "ai" }, copyStyle: { origin: "ai" }, budget: { origin: "form" } },
+      });
+      expect(c.name).toContain("推廣冬季新品");
+      expect(c.requirement).toBe("回答 2 題問卷。");
+    }
+    expect(campaignCount()).toBe(before);
   });
 
-  it("沒有自動發布時不會出現在會員端，要點鑽人員核准並發布", async () => {
-    const { campaign } = (await generate()).body;
+  it("換一個版本只回傳一個新方案，和保留的兩個與被換掉的都不同", async () => {
+    let { candidates } = (await generate()).body;
+    const seen = new Set(candidates.map((c: { angle: string }) => c.angle));
+    for (let i = 0; i < 4; i++) {
+      const [replaced, ...kept] = candidates;
+      const { status, body } = await call("POST", `${path}/replacement`, { brief, kept, replaced });
+      expect(status).toBe(200);
+      for (const key of ["angle", "name", "copy"]) {
+        expect([replaced, ...kept].map((c: Record<string, string>) => c[key])).not.toContain(body.candidate[key]);
+      }
+      candidates = [body.candidate, ...kept];
+      seen.add(body.candidate.angle);
+    }
+    expect(seen.size).toBeGreaterThan(4);
+  });
+
+  it("只建立選中的方案，可以選多個；直接進入待審核，活動頁標明 AI 建議的欄位", async () => {
+    const before = campaignCount();
+    const { candidates } = (await generate({ giveaway })).body;
+    const { status, body } = await create({ giveaway }, [candidates[0], candidates[2]]);
+    expect(status).toBe(201);
+    expect(campaignCount()).toBe(before + 2);
+    expect(body.items.map((i: { campaign: { name: string } }) => i.campaign.name)).toEqual([candidates[0].name, candidates[2].name]);
+    const [{ campaign, autoPublished, violations }] = body.items;
+    expect({ autoPublished, violations }).toEqual({ autoPublished: false, violations: [] });
+    expect(campaign).toMatchObject({
+      status: "pending", brandId: "brand-cloudbean", templateId: "survey", startDate: "2026-12-20", endDate: "2027-01-31",
+      budget: 5000, reward: 50, quota: 100, storeIds: ["store-cloudbean-daan", "store-cloudbean-xinyi"], placement: null, giveaway, copy: candidates[0].copy,
+    });
+    const detail = (await call("GET", `/api/admin/campaigns/${campaign.id}`)).body;
+    expect(detail.source).toMatchObject({ files: [], fields: { reward: { origin: "ai" }, giveaway: { origin: "form" }, brandId: { origin: "form" } } });
+    expect(detail.log.map((l: { action: string }) => l.action)).toEqual(["create", "ai-draft", "submit"]);
+    expect(detail.log[1].detail).toContain("只驗證操作流程");
+    expect(detail.log[1].detail).toContain("推廣冬季新品");
+    expect(detail.log[2].actor).toBe("AI");
     expect(await homeCampaignIds()).not.toContain(campaign.id);
     expect((await act(campaign.id, "approve-and-publish")).status).toBe(200);
     expect(await homeCampaignIds()).toContain(campaign.id);
   });
 
-  it("限制文字可指定獎勵、名額、門市與版位", async () => {
-    const { body } = await generate({ constraints: "獎勵 40 點，名額 20，只在大安店，清單置頂" });
-    expect(body.campaign).toMatchObject({ reward: 40, quota: 20, storeIds: ["store-cloudbean-daan"], placement: "task-center-top" });
-    expect(body.estimate).toMatchObject({ maxPoints: 800 });
-    expect((await generate({ constraints: "放首頁" })).body.campaign.placement).toBeNull();
-  });
-
-  it("指定消費模板由模板自己產生專屬欄位", async () => {
-    const { body } = await generate({ templateId: "purchase", constraints: "消費滿 200 元" });
-    expect(body.campaign).toMatchObject({ templateId: "purchase", templateFields: { minSpend: 200 }, reward: 30 });
-    expect(body.violations).toEqual([]);
-  });
-
-  it("規則不符時仍進入待審核並列出違規供修正，即使要求自動發布也不會發布", async () => {
-    const { status, body } = await generate({ endDate: "2027-12-31", autoPublish: true });
-    expect(status).toBe(201);
-    expect(body).toMatchObject({ autoPublished: false, campaign: { status: "pending" } });
-    expect(body.violations).toEqual(expect.arrayContaining([expect.objectContaining({ code: "period-too-long" })]));
-    expect(await homeCampaignIds()).not.toContain(body.campaign.id);
-  });
-
-  it("預算低於一份獎勵時提示修正，不自動發布", async () => {
-    const { body } = await generate({ budget: 10, autoPublish: true });
-    expect(body.campaign.status).toBe("pending");
-    expect(body.violations.length).toBeGreaterThan(0);
-  });
-
-  it("自動發布：通過審核規則才發布，活動紀錄標明為系統自動發布", async () => {
-    const { status, body } = await generate({ autoPublish: true });
-    expect(status).toBe(201);
-    expect(body).toMatchObject({ autoPublished: true, violations: [], campaign: { status: "published" } });
-    expect(await homeCampaignIds()).toContain(body.campaign.id);
-    const log = (await call("GET", `/api/admin/campaigns/${body.campaign.id}`)).body.log as { actor: string; action: string; detail: string }[];
-    expect(log.map((l) => l.action)).toEqual(["create", "ai-draft", "submit", "approve-and-publish"]);
-    expect(log.at(-1)).toMatchObject({ actor: "系統（自動發布）", detail: expect.stringContaining("自動發布") });
-    expect((await act(body.campaign.id, "take-down", "測試下架")).status).toBe(200);
-  });
-
-  it("退回 AI 的活動後，點鑽人員可以修改草稿並直接核准並發布", async () => {
-    const { campaign } = (await generate()).body;
-    expect((await act(campaign.id, "return", "文案太長")).body.campaign).toMatchObject({ status: "draft", returnReason: "文案太長" });
-    expect((await act(campaign.id, "approve-and-publish")).body.campaign).toMatchObject({ status: "published", returnReason: null });
-  });
-
-  it("自動發布的紀錄寫明是哪位點鑽人員要求的", async () => {
-    const { body } = await generate({ autoPublish: true });
-    const log = (await call("GET", `/api/admin/campaigns/${body.campaign.id}`)).body.log as { actor: string; detail: string }[];
-    expect(log.at(-1)).toMatchObject({ actor: "系統（自動發布）", detail: expect.stringContaining("點鑽人員 mb01（管理者） 要求") });
-  });
-
-  it("限制寫獎勵 0 點或名額 0 時仍建立活動，列出不符的規則，不當成 AI 失敗", async () => {
-    for (const constraints of ["獎勵 0 點", "名額 0"]) {
-      const { status, body } = await generate({ constraints, autoPublish: true });
-      expect(status).toBe(201);
-      expect(body).toMatchObject({ autoPublished: false, campaign: { status: "pending" } });
-      expect(body.violations.length).toBeGreaterThan(0);
-    }
-  });
-
-  it("需求缺漏、格式錯誤或參照不存在時回 422，不建立活動", async () => {
+  it("建立時伺服器重新檢查：有一個方案不合格，整批都不建立", async () => {
     const before = campaignCount();
-    for (const bad of [{ goal: "" }, { budget: -1 }, { startDate: "x" }, { brandId: "missing" }, { audienceId: "missing" },
-      { templateId: "missing" }]) {
-      expect((await generate(bad)).status).toBe(422);
+    const { candidates } = (await generate()).body;
+    for (const bad of [{ storeIds: ["store-wheatfield-zhongshan"] }, { copy: "字".repeat(201) }, { copy: "完成就送保溫杯" }, { name: "" }, { name: candidates[0].name }]) {
+      const { status } = await create({}, [candidates[0], { ...candidates[1], ...bad }]);
+      expect(status, JSON.stringify(bad)).toBe(422);
     }
+    expect((await create({}, [])).status).toBe(422);
+    expect((await create({ reward: 60 }, [candidates[0]])).status).toBe(422);
+    expect((await create({ brandId: "missing" }, [candidates[0]])).status).toBe(422);
     expect(campaignCount()).toBe(before);
   });
 
-  it("AI 失敗（丟錯、輸出無效、他牌門市）時回 503，不建立活動，可再試", async () => {
+  it("寫入途中出錯時整批不成立", async () => {
     const before = campaignCount();
-    const bad: unknown[] = [null, { name: "x" }, {
-      name: "活動", copy: "文案", storeIds: ["store-wheatfield-zhongshan"], templateFields: {}, reward: 50, quota: 10, placement: "task-center-top",
-    }];
-    for (const output of bad) {
-      app = createApp(db, "demo-member", { campaignDraft: { name: "bad", simulated: true, generate: async () => output } });
+    const { candidates } = (await generate()).body;
+    db.exec("CREATE TRIGGER stop_second BEFORE INSERT ON campaign_sources WHEN (SELECT count(*) FROM campaign_sources WHERE plan_id = NEW.plan_id) = 1 BEGIN SELECT RAISE(ABORT, 'x'); END");
+    const silent = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await create({}, candidates.slice(0, 2))).status).toBe(500);
+    silent.mockRestore();
+    expect(campaignCount()).toBe(before);
+  });
+
+  it("填寫的回饋點數、贈品、字數與風格照用", async () => {
+    const { candidates } = (await generate({ reward: 40, giveaway, copyLimit: 50, copyStyle: "brand" })).body;
+    for (const c of candidates) {
+      expect(c).toMatchObject({ reward: 40, quota: 125, copyStyle: "brand", sources: { reward: { origin: "form" }, copyStyle: { origin: "form" } } });
+      expect([...c.copy].length).toBeLessThanOrEqual(50);
+    }
+  });
+
+  it("品牌沒有語氣時不能選品牌專屬；贈品只填一半、關鍵字要贈品卻沒填時都說明原因，不呼叫 AI", async () => {
+    const calls = rewriteAi((o) => o);
+    const reasons = async (patch: Record<string, unknown>) => { const r = await generate(patch); expect(r.status).toBe(422); return r.body.error; };
+    expect(await reasons({ brandId: "brand-wheatfield", copyStyle: "brand" })).toContain("沒有填寫品牌語氣");
+    expect(await reasons({ giveaway: { ...giveaway, quantity: null } })).toContain("還缺少：數量");
+    expect(await reasons({ keywords: "冬季滿額贈品" })).toContain("沒有填贈品資訊");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("文案超過字數時請 AI 修正一次；修正後合格就採用", async () => {
+    const calls = rewriteAi((output, n) => (n === 1 ? { candidates: output.candidates.map((c, i) => (i === 1 ? { ...c, copy: "字".repeat(90) } : c)) } : output));
+    const { status, body } = await generate({ copyLimit: 80 });
+    expect(status).toBe(200);
+    expect(body.candidates).toHaveLength(3);
+    expect(calls).toHaveLength(2);
+    expect(calls[0].problem).toBeUndefined();
+    expect(calls[1].problem).toContain("80 字");
+  });
+
+  it("修正一次仍不合格就是 AI 失敗：不建立活動，記下原因但不記內容", async () => {
+    const before = campaignCount();
+    const calls = rewriteAi((output) => ({ candidates: output.candidates.map((c) => ({ ...c, copy: `完成就送祕密保溫杯${String(c.angle)}` })) }));
+    const { status, body } = await generate();
+    expect({ status, codes: body.violations.map((v: { code: string }) => v.code) }).toEqual({ status: 503, codes: ["ai-unavailable"] });
+    expect(body.error).toContain("你填寫的內容與已產生的方案都已保留");
+    expect(calls).toHaveLength(2);
+    expect(campaignCount()).toBe(before);
+    const [issue] = (await call("GET", "/api/admin/issues")).body.items;
+    expect(issue).toMatchObject({ source: "campaign-draft", reason: "invalid-output" });
+    expect(issue.detail).toContain("giveaway-added");
+    expect(issue.detail).not.toContain("祕密");
+  });
+
+  it("AI 丟錯、格式不符、數量不對或選了別家門市時回 503，恢復後可以再試", async () => {
+    const outputs: ((o: Output) => unknown)[] = [
+      () => null, () => ({ candidates: [{ name: "x" }] }), (o) => ({ candidates: o.candidates.slice(0, 2) }),
+      (o) => ({ candidates: o.candidates.map((c) => ({ ...c, storeIds: ["store-wheatfield-zhongshan"] })) }),
+      () => { throw new Error("x"); },
+    ];
+    for (const output of outputs) {
+      rewriteAi(output);
       expect(await generate()).toMatchObject({ status: 503, body: { violations: [{ code: "ai-unavailable" }] } });
     }
-    app = createApp(db, "demo-member", { campaignDraft: { name: "boom", simulated: true, generate: async () => { throw new Error("x"); } } });
-    expect((await generate()).status).toBe(503);
-    expect(campaignCount()).toBe(before);
     app = createApp(db);
-    expect((await generate()).status).toBe(201);
+    expect((await generate()).status).toBe(200);
+  });
+
+  it("限制文字可指定名額、門市與版位；指定消費由模板產生專屬欄位", async () => {
+    const [c] = (await generate({ constraints: "獎勵 40 點，名額 20，只在大安店，清單置頂" })).body.candidates;
+    expect(c).toMatchObject({ reward: 40, quota: 20, storeIds: ["store-cloudbean-daan"], placement: "task-center-top", estimate: { maxPoints: 800 } });
+    // 首頁精選已移除（ADR 0038），要求放首頁時不指定版位
+    expect((await generate({ constraints: "放首頁" })).body.candidates[0].placement).toBeNull();
+    const { campaign, violations } = await generateAndCreate({ templateId: "purchase", constraints: "消費滿 200 元" });
+    expect(campaign).toMatchObject({ templateId: "purchase", templateFields: { minSpend: 200 }, reward: 30 });
+    expect(violations).toEqual([]);
+  });
+
+  it("規則不符時方案列出違規，仍可建立並停在待審核，即使要求自動發布也不會發布", async () => {
+    for (const patch of [{ endDate: "2027-12-31" }, { budget: 10 }, { constraints: "名額 0" }]) {
+      const overrides = { ...patch, reward: 50, autoPublish: true };
+      expect((await generate(overrides)).body.candidates[0].violations.length).toBeGreaterThan(0);
+      const result = await generateAndCreate(overrides);
+      expect(result).toMatchObject({ status: 201, autoPublished: false, campaign: { status: "pending" } });
+      expect(result.violations.length).toBeGreaterThan(0);
+      expect(await homeCampaignIds()).not.toContain(result.campaign.id);
+    }
+  });
+
+  it("自動發布：回饋點數由人填寫且通過審核規則才發布，紀錄寫明是誰要求的", async () => {
+    const { autoPublished, violations, toConfirm, campaign } = await generateAndCreate({ reward: 50, autoPublish: true });
+    expect({ autoPublished, violations, toConfirm, status: campaign.status }).toEqual({ autoPublished: true, violations: [], toConfirm: [], status: "published" });
+    const log = await logOf(campaign.id);
+    expect(log.map((l) => l.action)).toEqual(["create", "ai-draft", "submit", "approve-and-publish"]);
+    expect(log.at(-1)).toMatchObject({ actor: "系統（自動發布）", detail: expect.stringContaining("點鑽人員 mb01（管理者） 要求") });
+    expect((await act(campaign.id, "take-down", "測試下架")).status).toBe(200);
+  });
+
+  it("回饋點數由 AI 建議時，要求自動發布也停在待審核，並說明要確認什麼", async () => {
+    expect(await generateAndCreate({ autoPublish: true })).toMatchObject({ autoPublished: false, toConfirm: ["獎勵點數"], campaign: { status: "pending" } });
+  });
+
+  it("需求缺漏、格式錯誤或參照不存在時回 422", async () => {
+    for (const bad of [{ keywords: "" }, { budget: -1 }, { startDate: "x" }, { brandId: "missing" }, { audienceId: "missing" }, { templateId: "missing" }, { copyLimit: 30 }]) {
+      expect((await generate(bad)).status, JSON.stringify(bad)).toBe(422);
+    }
   });
 
   it("選項 API 標明模擬 AI", async () => {
-    expect((await call("GET", "/api/admin/campaign-draft/options")).body).toEqual({ ai: { provider: "mock", simulated: true } });
+    expect((await call("GET", `${path}/options`)).body).toEqual({ ai: { provider: "mock", simulated: true } });
   });
 });
 
@@ -2896,20 +2981,25 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
     expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
   });
 
-  it("活動草稿交給較強的模型；模板欄位由模板決定，不由模型產生", async () => {
-    const { model, requests } = fakeModel(() => ({
-      name: "雲豆冬季新品問卷", copy: "填問卷送 50 點", storeIds: ["store-cloudbean-xinyi"], reward: 50, quota: 100, placement: "task-center-top",
-    }));
-    app = createApp(db, undefined, geminiProviders(model, models));
-    const res = await call("POST", "/api/admin/campaign-draft", {
-      brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品",
-      startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
+  it("活動方案交給較強的模型，附上品牌語氣與字數；忙碌時換備用模型；模板欄位與贈品不由模型產生", async () => {
+    const texts = [["嚐鮮", "冬季新品搶先喝", "填問卷可獲得 50 點"], ["日常", "午後的熱拿鐵", "聊聊你的口味，獲得 50 點"], ["分享", "說說你的想法", "你的意見很重要，獲得 50 點"]];
+    const reply = () => ({ candidates: texts.map(([angle, name, copy]) => ({
+      angle, name, copy, copyStyle: "brand", storeIds: ["store-cloudbean-xinyi"], reward: 50, quota: 100, placement: "task-center-top",
+    })) });
+    const brief = { brandId: "brand-cloudbean", keywords: "推廣冬季新品", startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", copyLimit: 120 };
+    const { model, requests } = fakeModel((request) => {
+      if (requests.length === 1) throw Object.assign(new Error("overloaded"), { status: 503 });
+      return request.model === "fast-model" ? reply() : null;
     });
-    expect(res.status).toBe(201);
-    expect(res.body.ai).toEqual({ provider: "gemini:smart-model", simulated: false });
-    expect(res.body.campaign).toMatchObject({ name: "雲豆冬季新品問卷", storeIds: ["store-cloudbean-xinyi"], placement: "task-center-top" });
-    expect(requests[0].model).toBe("smart-model");
-    expect(Object.keys(z.toJSONSchema(requests[0].schema).properties as object)).not.toContain("templateFields");
+    app = createApp(db, undefined, geminiProviders(model, models));
+    const res = await call("POST", "/api/admin/campaign-candidates", brief);
+    expect(res.status).toBe(200);
+    expect(res.body.ai).toMatchObject({ provider: expect.stringContaining("gemini:smart-model"), simulated: false });
+    expect(res.body.candidates[0]).toMatchObject({ name: "冬季新品搶先喝", storeIds: ["store-cloudbean-xinyi"], placement: "task-center-top" });
+    expect(requests.map((r) => r.model)).toEqual(["smart-model", "fast-model"]);
+    expect(requests[0].input).toMatchObject({ count: 3, brief: { keywords: "推廣冬季新品", copyLimit: 120, giveaway: null }, brand: { voice: expect.stringContaining("溫暖") } });
+    const sent = JSON.stringify(jsonSchemaFor(requests[0].schema));
+    for (const key of ["templateFields", "giveaway"]) expect(sent).not.toContain(key);
   });
 
   it("其他意見須有原文支持，與同議題的不滿意分列", async () => {
@@ -3365,11 +3455,10 @@ describe("系統問題", () => {
     expect(JSON.stringify(issue)).not.toContain("附近的咖啡");
   });
 
-  it("產生草稿失敗時，點鑽人員看得到原因", async () => {
+  it("產生方案失敗時，點鑽人員看得到原因", async () => {
     app = createApp(db, undefined, geminiProviders(failing(status(429)), models));
-    const res = await call("POST", "/api/admin/campaign-draft", {
-      brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品",
-      startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
+    const res = await call("POST", "/api/admin/campaign-candidates", {
+      brandId: "brand-cloudbean", keywords: "推廣冬季新品", startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey",
     });
     expect(res.body.error).toContain("原因：API 額度用完或請求太頻繁");
     expect(res.body.aiReason).toBe("quota");
@@ -3399,8 +3488,8 @@ describe("角色的權限", () => {
   const action = (role: string, id: string, name: string, reason?: string) =>
     as(role, "POST", `/api/admin/campaigns/${id}/actions`, { action: name, reason });
   const brief = {
-    brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品", startDate: "2026-12-20",
-    endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "",
+    brandId: "brand-cloudbean", keywords: "推廣冬季新品", startDate: "2026-12-20",
+    endDate: "2027-01-31", budget: 5000, templateId: "survey", reward: 50,
   };
 
   it("編輯建立並送審，審核者核准並發布；紀錄寫明角色", async () => {
@@ -3417,11 +3506,20 @@ describe("角色的權限", () => {
     expect(published.body.log.map((l: { actor: string }) => l.actor)).toEqual(["ep01（編輯）", "ep01（編輯）", "rv01（審核者）"]);
   });
 
-  it("編輯不能用自動發布繞過審核", async () => {
-    const before = (await call("GET", "/api/admin/campaigns")).body.campaigns.length;
-    expect((await as("editor", "POST", "/api/admin/campaign-draft", { ...brief, autoPublish: true })).status).toBe(403);
-    expect((await call("GET", "/api/admin/campaigns")).body.campaigns).toHaveLength(before);
-    expect((await as("editor", "POST", "/api/admin/campaign-draft", { ...brief, autoPublish: false })).body.campaign.status).toBe("pending");
+  it("編輯可以產生並建立方案，但不能用自動發布繞過審核；沒有編輯權限的角色不能產生", async () => {
+    const path = "/api/admin/campaign-candidates";
+    const count = async () => (await call("GET", "/api/admin/campaigns")).body.campaigns.length;
+    const before = await count();
+    const { candidates } = (await as("editor", "POST", path, brief)).body;
+    expect((await as("editor", "POST", path, { ...brief, autoPublish: true })).status).toBe(403);
+    expect((await as("editor", "POST", `${path}/campaigns`, { brief: { ...brief, autoPublish: true }, candidates })).status).toBe(403);
+    for (const role of ["reviewer", "engineer"]) {
+      expect((await as(role, "POST", path, brief)).status).toBe(403);
+      expect((await as(role, "POST", `${path}/replacement`, { brief, kept: [], replaced: candidates[0] })).status).toBe(403);
+      expect((await as(role, "POST", `${path}/campaigns`, { brief, candidates })).status).toBe(403);
+    }
+    expect(await count()).toBe(before);
+    expect((await as("editor", "POST", `${path}/campaigns`, { brief, candidates: candidates.slice(0, 1) })).body.items[0].campaign.status).toBe("pending");
   });
 
   it.each([
@@ -3728,12 +3826,14 @@ describe("排程發布（ADR 0023）", () => {
     expect(await urgency()).toBe("overdue");
   });
 
-  it("AI 產生活動草稿可以指定發布日；自動發布後成為已排程，開始日已過則停在待審核", async () => {
-    const brief = { brandId: "brand-cloudbean", goal: "推廣冬季新品", endDate: "2027-01-31", budget: 5000, templateId: "off-peak", autoPublish: true };
-    const planned = await call("POST", "/api/admin/campaign-draft", { ...brief, publishDate: "2026-12-28", startDate: "2026-12-31" });
-    expect(planned.body).toMatchObject({ autoPublished: true, campaign: { displayStatus: "scheduled", publishDate: "2026-12-28" } });
-    const late = await call("POST", "/api/admin/campaign-draft", { ...brief, startDate: "2026-12-19" });
-    expect(late.body).toMatchObject({ autoPublished: false, campaign: { status: "pending" } });
+  it("AI 產生活動可以指定發布日；自動發布後成為已排程，開始日已過則停在待審核", async () => {
+    const make = async (dates: object) => {
+      const brief = { brandId: "brand-cloudbean", keywords: "推廣冬季新品", endDate: "2027-01-31", budget: 5000, templateId: "off-peak", reward: 40, autoPublish: true, ...dates };
+      const { candidates } = (await call("POST", "/api/admin/campaign-candidates", brief)).body;
+      return (await call("POST", "/api/admin/campaign-candidates/campaigns", { brief, candidates: [candidates[0]] })).body.items[0];
+    };
+    expect(await make({ publishDate: "2026-12-28", startDate: "2026-12-31" })).toMatchObject({ autoPublished: true, campaign: { displayStatus: "scheduled", publishDate: "2026-12-28" } });
+    expect(await make({ startDate: "2026-12-19" })).toMatchObject({ autoPublished: false, campaign: { status: "pending" } });
   });
 });
 

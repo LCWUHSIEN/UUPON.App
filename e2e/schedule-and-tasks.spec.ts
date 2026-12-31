@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "./test";
+import { createFromCandidate, generateCandidates } from "./admin";
 import { evidence } from "./evidence";
 import { fact, switchMember } from "./facts";
 
@@ -23,8 +24,8 @@ const noSideScroll = async (page: Page) =>
 
 test("AI 產生離峰消費並排程：核准後顯示已排程，發布日出現預告，可以取消排程改期", async ({ page, request }) => {
   await page.goto("/admin/campaigns/generate");
-  await page.getByLabel("品牌", { exact: true }).selectOption({ label: "雲豆咖啡" });
-  await page.getByLabel("行銷目標").fill("午後咖啡時光");
+  await page.getByLabel("合作品牌").selectOption({ label: "雲豆咖啡" });
+  await page.getByLabel("關鍵字").fill("午後咖啡時光");
   await page.getByLabel("任務模板").selectOption({ label: "離峰消費" });
   await page.getByLabel("發布日（選填）").fill("2027-01-02");
   await page.getByLabel("開始日", { exact: true }).fill("2026-12-31");
@@ -37,7 +38,8 @@ test("AI 產生離峰消費並排程：核准後顯示已排程，發布日出�
   await page.getByLabel("預算（點）").fill("4000");
   await page.getByLabel(/^限制/).fill("消費滿 120 元，13:30-16:30");
   await page.screenshot({ path: evidence("schedule/1-brief.png"), fullPage: true });
-  await page.getByRole("button", { name: "產生草稿" }).click();
+  await generateCandidates(page);
+  await createFromCandidate(page);
 
   await expect(page.getByLabel("時段開始")).toHaveValue("13:30");
   await expect(page.getByLabel("週一")).toBeChecked();

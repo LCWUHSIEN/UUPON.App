@@ -19,6 +19,7 @@ test("上傳企劃：拆成多個活動，明確的自動排程，不明確的�
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/admin");
   await page.getByRole("link", { name: "用 AI 產生活動" }).click();
+  await page.getByRole("link", { name: "從文件產生活動" }).click();
   await expect(page.getByRole("button", { name: "產生活動" })).toBeDisabled();
   await choose(page, "一月企劃.txt", plan);
   await expect(page.getByText("一月企劃.txt")).toBeVisible();
