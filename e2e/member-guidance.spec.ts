@@ -18,55 +18,54 @@ const habitSurvey = "campaign-dailypick-survey";
 const earn50 = async (request: APIRequestContext) =>
   expect((await request.post(`/api/member/tasks/${habitSurvey}/survey`, { data: { answers: habitAnswers } })).ok()).toBe(true);
 
-test("0 點時首頁引導去賺點數；今天就能拿的 70 點在首頁直接領取與簽到，不換頁", async ({ page }) => {
+test("0 點時首頁引導去賺點數；生日禮與簽到在首頁直接領取，不換頁", async ({ page }) => {
   await page.setViewportSize(phone);
   await page.goto("/");
   const balance = page.getByTestId("points-balance");
   await expect(balance.getByRole("link", { name: "去賺點數" })).toHaveAttribute("href", "/surveys");
   await expect(balance.getByRole("link", { name: "點數紀錄" })).toBeVisible();
-  const ready = page.getByTestId("ready-rewards");
-  await expect(ready.getByRole("heading", { name: "今天就能拿 70 點" })).toBeVisible();
+  const earn = page.getByRole("region", { name: "立即累點" });
+  const gift = page.getByTestId("earn-birthday");
+  await expect(gift).toContainText("+50 點");
   await page.waitForLoadState("networkidle");
   await page.screenshot({ path: evidence("member-guidance/1-home.png") });
 
   const bell = page.locator('main > a[href="/notifications"]');
   const unread = async () => Number((await bell.getAttribute("aria-label"))!.match(/\d+/)![0]);
   const before = await unread();
-  await ready.getByRole("button", { name: "領取" }).click();
-  await expect(ready.getByRole("status").filter({ hasText: "已領取生日禮，取得 50 點。" })).toBeVisible();
+  await gift.getByRole("button", { name: "領取" }).click();
+  await expect(earn.getByRole("status").filter({ hasText: "已領取生日禮，取得 50 點。" })).toBeVisible();
   await expect(page).toHaveURL("/");
-  // 有點數後，主按鈕回到點數紀錄；剩下簽到的 20 點；生日禮的通知也消失
+  // 有點數後，主按鈕回到點數紀錄；生日禮那一列收起來，通知也消失
   await expect(balance).toContainText("50");
   await expect(balance.getByRole("link")).toHaveText(["點數紀錄"]);
-  await expect(ready.getByRole("heading", { name: "今天就能拿 20 點" })).toBeVisible();
-  await expect(ready.getByRole("button", { name: "領取" })).toHaveCount(0);
+  await expect(gift).toHaveCount(0);
   await expect.poll(unread).toBe(before - 1);
   await page.screenshot({ path: evidence("instant-claim/1-home-gift.png") });
 
-  await ready.getByRole("button", { name: "簽到" }).click();
-  await expect(ready.getByRole("status").filter({ hasText: "簽到集滿，取得 20 點。" })).toBeVisible();
+  await earn.getByRole("button", { name: "簽到" }).click();
+  await expect(earn.getByRole("status").filter({ hasText: "簽到集滿，取得 20 點。" })).toBeVisible();
   await expect(page).toHaveURL("/");
   await expect(balance).toContainText("70");
-  await expect(ready.getByRole("heading", { name: "今天的點數都拿到了" })).toBeVisible();
-  await expect(ready.getByRole("button")).toHaveCount(0);
+  await expect(earn.getByRole("button", { name: "今天已簽到" })).toBeDisabled();
   await page.screenshot({ path: evidence("instant-claim/2-home-done.png") });
 
   await page.reload();
   await page.waitForLoadState("networkidle");
   await expect(balance).toContainText("70");
-  await expect(ready).toHaveCount(0);
+  await expect(gift).toHaveCount(0);
   await page.goto("/me");
   await expect(page.getByRole("button", { name: "今天已簽到" })).toBeDisabled();
 });
 
 test("別的畫面已經領過生日禮時，首頁說明原因，不會重複發點", async ({ page, request }) => {
   await page.goto("/");
-  const ready = page.getByTestId("ready-rewards");
-  await expect(ready.getByRole("button", { name: "領取" })).toBeVisible();
+  const gift = page.getByTestId("earn-birthday");
+  await expect(gift.getByRole("button", { name: "領取" })).toBeVisible();
   expect((await request.post("/api/member/birthday-gift/claim")).ok()).toBe(true);
-  await ready.getByRole("button", { name: "領取" }).click();
-  await expect(ready.getByRole("alert")).toHaveText("你已經領取今年的生日禮。");
-  await expect(ready.getByRole("heading", { name: "今天就能拿 20 點" })).toBeVisible();
+  await gift.getByRole("button", { name: "領取" }).click();
+  await expect(page.getByRole("region", { name: "立即累點" }).getByRole("alert")).toHaveText("你已經領取今年的生日禮。");
+  await expect(gift).toHaveCount(0);
   await expect(page.getByTestId("points-balance")).toContainText("50");
 });
 
@@ -141,18 +140,4 @@ test("分頁標題寫出頁名，管理端和會員端分得出來", async ({ pa
   await page.goto("/tasks");
   await page.getByRole("navigation", { name: "會員端導覽" }).getByRole("link", { name: "首頁" }).click();
   await expect(page).toHaveTitle("UUPON");
-});
-
-test("首頁輪播的圓點觸控範圍 44px", async ({ page }) => {
-  for (const width of [320, 390]) {
-    await page.setViewportSize({ width, height: 844 });
-    await page.goto("/");
-    const dots = page.locator(".ui-banner-controls button");
-    await expect(dots).toHaveCount(5);
-    for (const dot of await dots.all()) {
-      const box = (await dot.boundingBox())!;
-      expect(box.width).toBeGreaterThanOrEqual(44);
-      expect(box.height).toBeGreaterThanOrEqual(44);
-    }
-  }
 });

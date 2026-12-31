@@ -38,7 +38,7 @@ async function withManyStores(page: Page) {
 
 test("活動卡：點空白處直接進入任務，品牌與門市從任務頁前往", async ({ page }) => {
   const card = page.getByTestId(`campaign-${survey}`);
-  await page.goto("/");
+  await page.goto("/brands/brand-dailypick");
   await expect(card).toContainText("品牌問卷");
   await expect(card).toContainText("+50 點");
   await card.getByText("分享你的環保習慣").click({ force: true });
@@ -71,12 +71,12 @@ test("兌換項目也有適用門市頁", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "雲豆咖啡 信義店" })).toBeVisible();
 });
 
-test("首頁依寬度排成一、二、三欄；640px 以上導覽在內容上方，以下固定在底部", async ({ page }) => {
+test("活動清單依寬度排成一、二、三欄；640px 以上導覽在內容上方，以下固定在底部", async ({ page }) => {
   for (const [width, columns, top] of [[390, 1, false], [639, 1, false], [640, 2, true], [1023, 2, true], [1024, 3, true], [1440, 3, true]] as const) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
-    const cards = page.getByTestId(/^campaign-/);
-    await expect(cards.nth(3)).toBeVisible();
+    await page.goto("/surveys");
+    const cards = page.getByTestId(/^recommendation-/);
+    await expect(cards.nth(2)).toBeVisible();
     const ys = await cards.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
     expect(ys.filter((y) => y === ys[0]), `${width}px`).toHaveLength(columns);
     const nav = (await page.getByRole("navigation", { name: "會員端導覽" }).boundingBox())!;
@@ -92,7 +92,7 @@ test("導覽項目至少 48px 高；捲到底時最後的內容不被導覽遮�
     await page.setViewportSize({ width, height });
     await page.goto("/");
     for (const tab of await tabs(page).all()) expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-    const last = page.getByText(/更多任務請到/);
+    const last = page.getByRole("list", { name: "品牌圖卡" }).getByRole("listitem").last();
     await expect(last).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const box = (await last.boundingBox())!;
@@ -101,12 +101,4 @@ test("導覽項目至少 48px 高；捲到底時最後的內容不被導覽遮�
     if (nav.y > 0) expect(box.y + box.height).toBeLessThanOrEqual(nav.y);
     else expect(box.y).toBeGreaterThanOrEqual(nav.y + nav.height);
   }
-});
-
-test("這個類別沒有精選活動時，可以回到全部類別", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "咖啡", exact: true }).click();
-  await expect(page.getByRole("main").getByText("這個類別目前沒有精選活動。")).toBeVisible();
-  await page.getByRole("button", { name: "看全部類別" }).click();
-  await expect(page.getByTestId(`campaign-${survey}`)).toBeVisible();
 });
