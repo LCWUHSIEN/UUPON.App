@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptSummary, groupOpinions, groupTitle, maskPersonalData, overlappingOpinions, type Opinion, tallyChoices, uncitedResponses } from "./survey-summary";
+import { tallyOpinions, distribution, acceptSummary, groupOpinions, groupTitle, maskPersonalData, overlappingOpinions, type Opinion, tallyChoices, uncitedResponses } from "./survey-summary";
 
 describe("問卷原文的去識別化", () => {
   it.each([
@@ -127,4 +127,20 @@ describe("選擇題統計", () => {
       { label: "想", count: 2 }, { label: "再看看", count: 0 }, { label: "不想", count: 1 },
     ] }]);
   });
+});
+
+it("每個重點各計一次引用，跨重點保留意見，回覆去重且不含未引用者", () => {
+  const result = tallyOpinions([
+    { title: "價格", kind: "complaint", responseIds: ["a", "a", "b"] },
+    { title: "風味", kind: "complaint", responseIds: ["a"] },
+    { title: "用餐時間", kind: "other", responseIds: ["b"] },
+  ]);
+  expect(result.responses).toBe(2);
+  expect(result.total).toBe(4);
+  expect(result.rows.map(r => r.percent)).toEqual([75, 0, 0, 25]);
+});
+
+it("比例依最大餘數分配，空資料不產生比例", () => {
+  expect(distribution(["甲", "乙", "丙"].map(label => ({ label, count: 1 }))).rows.map(r => r.percent)).toEqual([34, 33, 33]);
+  expect(tallyOpinions([])).toMatchObject({ total: 0, responses: 0, rows: [] });
 });
