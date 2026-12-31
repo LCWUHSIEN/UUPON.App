@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
+import { readSurveyFilters, surveyFilterQuery } from "../../shared/survey-list";
 import { taskDecisionLabels, type PurchaseTaskDetail, type SurveyCompletion, type TaskDetail as TaskData, type TicketTaskDetail } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
 import { SurveyQuestions } from "../SurveyQuestions";
@@ -19,6 +20,8 @@ function MemberTask({ id }: { id: string }) {
   const [completion, setCompletion] = useState<SurveyCompletion>();
   const [error, setError] = useState("");
   const data = task.data;
+  // 從篩選過的 U 問卷進來時，網址帶著條件，返回時還原
+  const [params] = useSearchParams();
   useTaskTab(data && ("kind" in data ? "activity" : "survey"));
 
   if (task.error) return <Alert tone="danger">{task.error}</Alert>;
@@ -48,7 +51,7 @@ function MemberTask({ id }: { id: string }) {
 
   return (
     <Stack gap={16}>
-      <BackLink to={taskKinds.survey.path}>{withVerb("返回", "survey")}</BackLink>
+      <BackLink to={`${taskKinds.survey.path}${surveyFilterQuery(readSurveyFilters(params))}`}>{withVerb("返回", "survey")}</BackLink>
       <Heading level={1}>{data.name}</Heading>
       <SceneNote>{data.copy}</SceneNote>
       <Card>
