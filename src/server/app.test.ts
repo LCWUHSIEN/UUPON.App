@@ -1297,6 +1297,71 @@ describe("折抵搜尋（AI 搜尋，模擬 AI：規則對照）", () => {
   });
 });
 
+describe("智慧搜尋（關鍵字，#82）", () => {
+  const search = (q: string) => call("GET", `/api/member/smart-search?q=${encodeURIComponent(q)}`);
+  const names = (items: { name?: string; title?: string }[]) => items.map((i) => i.name ?? i.title);
+
+  it("結果分任務、商品、品牌三組，不需要 AI", async () => {
+    app = brokenAi();
+    const { status, body } = await search("晴茶飲");
+    expect(status).toBe(200);
+    expect(names(body.tasks)).toContain("晴茶飲冬季新口味");
+    expect(names(body.products)).toContain("晴茶飲珍珠奶茶兌換券");
+    expect(names(body.brands)).toEqual(["晴茶飲"]);
+    expect(body.summary).toMatch(/^找到 \d+ 個任務、\d+ 件商品、1 個品牌。$/);
+    expect(body.missing).toBeNull();
+  });
+
+  it("草稿、待審核、已排程與已下架的活動不列出，也不說明它們存在", async () => {
+    const id = await createDraft({ name: "祕密企劃" });
+    const hidden = async () => {
+      const { body } = await search("祕密企劃");
+      expect(body.tasks).toEqual([]);
+      expect(body.missing.reasons).toEqual(["目前的任務、商品與品牌都沒有「祕密企劃」。"]);
+      expect(names(body.missing.alternatives.tasks)).not.toContain("祕密企劃");
+    };
+    await hidden();
+    await act(id, "submit");
+    await hidden();
+    await act(id, "approve-and-publish");
+    expect(names((await search("祕密企劃")).body.tasks)).toEqual(["祕密企劃"]);
+    await act(id, "take-down", "測試");
+    await hidden();
+    // 2026-12-28 才到發布日
+    expect((await search("新年早餐")).body.missing.reasons).toEqual(["目前的任務、商品與品牌都沒有「新年早餐」。"]);
+  });
+
+  it("只給部分會員的活動，不符合的會員搜尋不到，結束後也不透露", async () => {
+    const asFriend = async () => (await app.request(`/api/member/smart-search?q=${encodeURIComponent("好久不見")}`, { headers: { "x-member": "demo-friend" } })).json();
+    expect(names((await search("好久不見")).body.tasks)).toEqual(["日日選物好久不見"]);
+    expect((await asFriend()).tasks).toEqual([]);
+    await call("PUT", "/api/settings/display-time", { displayTime: "2027-02-10T10:00" });
+    expect(JSON.stringify(await asFriend())).not.toContain("日日選物好久不見");
+  });
+
+  it("活動已結束、商品過了兌換期限時說明原因，並列出相近項目", async () => {
+    const { body } = await search("秋季飲品");
+    expect(body.missing.reasons).toEqual(["「雲豆咖啡秋季飲品回饋」活動已在 2026-11-30 結束。"]);
+    expect(body.missing.related).toBe(true);
+    expect(names(body.missing.alternatives.brands)[0]).toBe("雲豆咖啡");
+
+    await call("PUT", "/api/settings/display-time", { displayTime: "2027-02-10T10:00" });
+    expect((await search("燕麥拿鐵")).body.missing.reasons).toEqual(["「雲豆咖啡燕麥拿鐵兌換券」已在 2027-01-31 過了兌換期限。"]);
+  });
+
+  it("已完成的任務標明原因，排在還能參加的任務後面", async () => {
+    expect((await call("POST", "/api/member/tasks/campaign-sunnytea-survey/survey", demoAnswers)).status).toBe(201);
+    const { tasks } = (await search("晴茶飲")).body;
+    expect(tasks.at(-1)).toMatchObject({ id: "campaign-sunnytea-survey", eligibility: "already-claimed" });
+    expect(tasks[0].eligibility).toBe("eligible");
+  });
+
+  it("沒有關鍵字或太長時拒絕", async () => {
+    expect((await search("  ")).status).toBe(422);
+    expect((await search("茶".repeat(101))).status).toBe(422);
+  });
+});
+
 describe("指定消費 API（正式 Migration 005）", () => {
   const purchaseDraft = { templateId: "purchase", templateFields: { minSpend: 150 }, reward: 30, budget: 3000 };
   const insertPos = (id: string, memberId = "demo-member", amountNtd = 180) =>

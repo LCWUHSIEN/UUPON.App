@@ -953,6 +953,8 @@ const tabIcons = {
 
 const bellIcon = "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4";
 
+const searchIcon = "M10.5 17.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14M15.5 15.5 21 21";
+
 /** 集點格：total 格，前 count 格打勾 */
 export function Stamps({ count, total, label }: { count: number; total: number; label: string }) {
   return (
@@ -1035,13 +1037,15 @@ export function Timeline({ label, days, ticks, today, rows, onPick }: {
  * 會員端外框。639px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
  * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
  */
-export function MemberFrame({ children, tabs, scene, motion, notifications }: {
+export function MemberFrame({ children, tabs, scene, motion, search, notifications }: {
   children: ReactNode;
   /** 頁首風景的場景 */
   scene: SceneName;
   /** 頁首風景怎麼動；子頁不傳，維持靜止 */
   motion?: SceneMotion;
   tabs: { to: string; text: string; icon: keyof typeof tabIcons; current: boolean }[];
+  /** 智慧搜尋的入口，在通知左邊 */
+  search: { to: string; current: boolean };
   /** 右上方的通知入口，和頁面的第一列（標題或返回連結）並排；unread 是未讀則數 */
   notifications: { to: string; unread: number; current: boolean };
 }) {
@@ -1060,6 +1064,9 @@ export function MemberFrame({ children, tabs, scene, motion, notifications }: {
       </nav>
       <main className="ui-member">
         <Scenery scene={scene} motion={motion} />
+        <Link className="ui-search" to={search.to} aria-current={search.current ? "page" : undefined} aria-label="智慧搜尋">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={searchIcon} /></svg>
+        </Link>
         {/* 在通知頁再按一次就關閉：回到打開通知之前的頁面；直接開啟通知網址時沒有上一頁，回首頁 */}
         <Link className="ui-bell" to={current ? "/" : to} state={current ? undefined : { bell: true }} aria-current={current ? "page" : undefined}
           onClick={(e) => { if (current && opened) { e.preventDefault(); navigate(-1); } }}

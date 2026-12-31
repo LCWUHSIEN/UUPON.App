@@ -26,6 +26,7 @@ import {
   nearbySchema,
   responsePageSchema,
   searchQuerySchema,
+  smartSearchQuerySchema,
   storeSchema,
   giftSchema,
   ticketUseSchema,
@@ -74,6 +75,7 @@ import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-su
 import { memberNotifications, readNotifications } from "./notifications";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
 import { summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
+import { memberSmartSearch } from "./smart-search";
 import { memberAiSearch, memberNearby, memberSearch } from "./search";
 import { displayDate, getDisplayTime, setDisplayTime } from "./settings";
 import { checkInToday, memberCheckIn } from "./check-ins";
@@ -348,6 +350,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.put("/member/interests", async (c) =>
     c.json(setMemberInterests(db, member(c), (await parse(c, interestsSchema)).categoryIds)));
   app.get("/member/recommendations", (c) => c.json(memberRecommendations(db, member(c))));
+  app.get("/member/smart-search", (c) => c.json(memberSmartSearch(db, member(c), validate(smartSearchQuerySchema, c.req.query()).q)));
   app.get("/member/search/options", (c) => c.json({
     locations: testLocations.map(({ id, name }) => ({ id, name })),
     radiusOptions,

@@ -3,6 +3,9 @@ import type { DisplayStatus, StoredStatus } from "../shared/lifecycle";
 import type { WeeklyHours } from "../shared/hours";
 import type { AiFailureReason } from "../shared/system-issues";
 import type { FieldSources } from "../shared/campaign-plan";
+import type { RedemptionItem } from "../shared/redemption";
+import type { SmartSearchResult } from "../shared/smart-search";
+import type { TaskEligibility } from "../shared/task-verification";
 import type { ApprovalUrgency } from "../shared/schedule";
 import type { TemplateField } from "../shared/templates";
 import { currentMemberId } from "./memberIdentity";
@@ -92,6 +95,9 @@ export interface MemberCampaign {
   stores: { id: string; name: string }[];
   brand: MemberBrand;
 }
+/** 智慧搜尋的結果；eligibility 是平台判定會員現在能不能領取點數 */
+export type SmartSearchTask = MemberCampaign & { eligibility: TaskEligibility };
+export type SmartSearchResponse = SmartSearchResult<SmartSearchTask, RedemptionItem, MemberBrand>;
 /** 已完成的任務：完成時間為實際時間 */
 export interface CompletedTask extends MemberCampaign { completedAt: string; pointsEarned: number }
 export interface MemberStore { id: string; brandId: string; name: string; address: string; hours: WeeklyHours; openNow: boolean }

@@ -31,12 +31,12 @@ const toBrand = (r: BrandRow) => ({
 });
 
 /** 會員看得到的活動，包含還沒開始的預告；只給部分會員的任務，不符合的會員看不到 */
-function visibleCampaigns(db: Db, memberId: string): Campaign[] {
+export function visibleCampaigns(db: Db, memberId: string): Campaign[] {
   const today = displayDate(db);
   return listCampaigns(db).filter((c) => isVisibleToMembers(c, today) && isInvited(db, memberId, c));
 }
 
-function memberCampaign(db: Db, c: Campaign) {
+export function memberCampaign(db: Db, c: Campaign) {
   const brand = db.prepare(`${brandQuery} WHERE b.id = ?`).get(c.brandId) as BrandRow;
   return {
     id: c.id,
