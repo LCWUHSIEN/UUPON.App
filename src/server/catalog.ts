@@ -18,7 +18,7 @@ interface Spec {
 }
 
 const specs: Record<Kind, Spec> = {
-  brand: { table: "brands", columns: { name: "name", categoryId: "category_id", description: "description" },
+  brand: { table: "brands", columns: { name: "name", categoryId: "category_id", description: "description", voice: "voice" },
     images: { logoUrl: "logo_image_id", photoUrl: "photo_image_id" }, order: "name" },
   product: { table: "products", columns: { brandId: "brand_id", name: "name", description: "description" },
     images: { photoUrl: "photo_image_id" }, order: "brand_id, name" },
@@ -32,7 +32,7 @@ const specs: Record<Kind, Spec> = {
 };
 
 const fieldLabels: Record<string, string> = {
-  name: "名稱", categoryId: "品牌類別", description: "說明", brandId: "品牌", address: "地址", lat: "緯度", lng: "經度", hours: "營業時間",
+  name: "名稱", categoryId: "品牌類別", description: "說明", voice: "品牌語氣", brandId: "品牌", address: "地址", lat: "緯度", lng: "經度", hours: "營業時間",
 };
 
 /** 點鑽管理端維護的品牌、產品或服務、目標客群與門市。 */

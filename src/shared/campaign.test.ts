@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reviewCampaign, type CampaignDraft } from "./campaign";
+import { COPY_MAX, copyLength, reviewCampaign, type CampaignDraft } from "./campaign";
 
 const brandStores = { "brand-coffee": ["store-a", "store-b"] };
 
@@ -18,6 +18,7 @@ function surveyCampaign(overrides: Partial<CampaignDraft> = {}): CampaignDraft {
     quota: 100,
     budget: 5000,
     placement: "home-featured",
+    giveaway: null,
     ...overrides,
   };
 }
@@ -36,6 +37,45 @@ describe("審核規則", () => {
 
   it("獎勵 × 名額剛好等於預算時可以通過", () => {
     expect(codes(surveyCampaign({ budget: 5000 }))).not.toContain("over-budget");
+  });
+
+  describe("活動文案字數", () => {
+    it("剛好 200 字可以通過，201 字不能通過，並說明目前字數", () => {
+      expect(codes(surveyCampaign({ copy: "字".repeat(COPY_MAX) }))).toEqual([]);
+      expect(reviewCampaign(surveyCampaign({ copy: "字".repeat(201) }), ctx)).toEqual([
+        { code: "copy-too-long", message: "活動文案最多 200 字，目前 201 字" },
+      ]);
+    });
+
+    it("前後空白不計入，一個表情符號算一個字", () => {
+      expect(copyLength("  買一送一🎁\n")).toBe(5);
+    });
+  });
+
+  describe("贈品資訊", () => {
+    const giveaway = { name: "隨行杯", quantity: 100, pickup: "到店出示完成畫面領取" };
+
+    it("整組選填：沒有贈品或三項都填齊都可以通過", () => {
+      expect(codes(surveyCampaign({ giveaway: null }))).toEqual([]);
+      expect(codes(surveyCampaign({ giveaway }))).toEqual([]);
+    });
+
+    it.each([
+      [{ quantity: null }, "贈品資訊要填齊，還缺少：數量"],
+      [{ name: " ", pickup: "" }, "贈品資訊要填齊，還缺少：贈品名稱、領取方式"],
+    ])("只填一部分時不能通過，並列出缺少的項目 %j", (patch, message) => {
+      expect(reviewCampaign(surveyCampaign({ giveaway: { ...giveaway, ...patch } }), ctx)).toEqual([{ code: "giveaway-incomplete", message }]);
+    });
+
+    it("數量必須是正整數", () => {
+      for (const quantity of [0, -1, 1.5]) {
+        expect(codes(surveyCampaign({ giveaway: { ...giveaway, quantity } }))).toEqual(["giveaway-quantity"]);
+      }
+    });
+
+    it("贈品數量不影響預算檢查", () => {
+      expect(codes(surveyCampaign({ budget: 5000, giveaway: { ...giveaway, quantity: 999999 } }))).toEqual([]);
+    });
   });
 
   describe("活動期間", () => {

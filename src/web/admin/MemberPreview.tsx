@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { CampaignDraft } from "../../shared/campaign";
 import { getTaskTemplate } from "../../shared/templates";
+import { giveawayFacts } from "../giveawayFacts";
 import { SurveyQuestions } from "../SurveyQuestions";
 import { Button, Fact, Facts, Fieldset, Modal, Muted, Points, Row, Stack, Text } from "../ui";
 
@@ -22,6 +23,7 @@ export function MemberPreview({ draft }: { draft: CampaignDraft }) {
           <Fact label="獎勵"><Points>{draft.reward ?? "—"} 點</Points></Fact>
           <Fact label="完成條件">{template.requirement(draft.templateFields)}</Fact>
           <Fact label="活動期間">{draft.startDate ?? "未填寫"} 至 {draft.endDate ?? "未填寫"}</Fact>
+          {giveawayFacts(draft.giveaway)}
         </Facts>
         {questions.length > 0 && <Fieldset><Stack><SurveyQuestions questions={questions} answers={answers} onChange={setAnswers} /></Stack></Fieldset>}
         <Row align="end"><Button onClick={close}>關閉預覽</Button></Row>

@@ -9,6 +9,7 @@ import {
   type CampaignAction,
   type StoredStatus,
 } from "../shared/lifecycle";
+import { giveawayText } from "../shared/giveaway";
 import { describeChanges, type FieldChange } from "../shared/operation-log";
 import { getTaskTemplate } from "../shared/templates";
 import { approvalUrgency, isStartPassed, publishPlan, rescheduleLateStart, type LateStart } from "../shared/schedule";
@@ -31,6 +32,9 @@ interface CampaignRow {
   quota: number | null;
   budget: number | null;
   placement: CampaignDraft["placement"];
+  giveaway_name: string | null;
+  giveaway_quantity: number | null;
+  giveaway_pickup: string | null;
   return_reason: string | null;
   created_at: string;
   updated_at: string;
@@ -48,7 +52,7 @@ export interface Campaign extends CampaignDraft {
 const fieldLabels: Record<keyof CampaignDraft, string> = {
   name: "活動名稱", brandId: "品牌", storeIds: "適用門市", templateId: "任務模板",
   templateFields: "任務內容", copy: "活動文案", publishDate: "發布日", startDate: "開始日", endDate: "結束日",
-  reward: "獎勵點數", quota: "名額", budget: "預算", placement: "版位",
+  reward: "獎勵點數", quota: "名額", budget: "預算", placement: "版位", giveaway: "贈品",
 };
 
 function toCampaign(db: Db, row: CampaignRow): Campaign {
@@ -73,6 +77,8 @@ function toCampaign(db: Db, row: CampaignRow): Campaign {
     quota: row.quota,
     budget: row.budget,
     placement: row.placement,
+    giveaway: row.giveaway_name === null ? null
+      : { name: row.giveaway_name, quantity: row.giveaway_quantity, pickup: row.giveaway_pickup ?? "" },
     returnReason: row.return_reason,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -115,10 +121,12 @@ function log(db: Db, campaignId: string, actor: string, action: string, detail =
 function writeFields(db: Db, id: string, draft: CampaignDraft) {
   db.prepare(
     `UPDATE campaigns SET name = ?, brand_id = ?, template_id = ?, template_fields = ?, copy = ?, publish_date = ?, start_date = ?,
-       end_date = ?, reward = ?, quota = ?, budget = ?, placement = ?, updated_at = ? WHERE id = ?`,
+       end_date = ?, reward = ?, quota = ?, budget = ?, placement = ?,
+       giveaway_name = ?, giveaway_quantity = ?, giveaway_pickup = ?, updated_at = ? WHERE id = ?`,
   ).run(
     draft.name, draft.brandId, draft.templateId, JSON.stringify(draft.templateFields), draft.copy,
     draft.publishDate, draft.startDate, draft.endDate, draft.reward, draft.quota, draft.budget, draft.placement,
+    draft.giveaway?.name ?? null, draft.giveaway?.quantity ?? null, draft.giveaway?.pickup ?? null,
     wallClock(), id,
   );
   db.prepare("DELETE FROM campaign_stores WHERE campaign_id = ?").run(id);
@@ -144,6 +152,7 @@ function fieldChange(db: Db, field: keyof CampaignDraft, before: CampaignDraft, 
     if (field === "storeIds") return d.storeIds.map((id) => nameOf("stores", id)).join("、");
     if (field === "templateId") return getTaskTemplate(d.templateId)?.name ?? d.templateId ?? "";
     if (field === "placement") return d.placement ? placements[d.placement] : "";
+    if (field === "giveaway") return d.giveaway ? [giveawayText(d.giveaway), d.giveaway.pickup].filter(Boolean).join("，") : "";
     return String(d[field] ?? "");
   };
   const label = fieldLabels[field];
