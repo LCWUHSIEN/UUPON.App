@@ -75,7 +75,7 @@ export interface Campaign extends CampaignDraft {
 export interface CampaignListItem extends Campaign { responseCount: number | null; /** 通過驗證的完成人數 */ passedCount: number; /** AI 產生時，同一次產生的編號 */ planId: string | null }
 export interface LogEntry { at: string; actor: string; action: string; detail: string }
 export interface CampaignSource { planId: string; files: string[]; fields: FieldSources }
-export interface CampaignDetail { campaign: Campaign; violations: Violation[]; log: LogEntry[]; /** 展示時間的日期 */ today: string; /** AI 產生時，每個欄位的依據 */ source: CampaignSource | null }
+export interface CampaignDetail { generation: import("../shared/images").ImageGeneration; campaign: Campaign; violations: Violation[]; log: LogEntry[]; /** 展示時間的日期 */ today: string; /** AI 產生時，每個欄位的依據 */ source: CampaignSource | null }
 
 export interface MemberBrand { id: string; name: string; category: Category; description: string; logoUrl: string | null; photoUrl: string | null }
 export interface MemberCampaign {

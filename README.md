@@ -64,6 +64,14 @@ UUPON_AI_MODEL_SMART=gemini-3.5-flash-lite
 
 在雲端環境，金鑰存成環境的網路密鑰（主機 `generativelanguage.googleapis.com`、標頭 `x-goog-api-key`），`GEMINI_API_KEY` 填任意假值，並加上 `NODE_USE_ENV_PROXY=1` 讓 Node 經過代理連線。測試與 CI 一律用模擬 AI。兩個模型名稱是 2026-12-22 實測選定的（見 ADR 0008），換模型只要改這兩行。
 
+### 活動圖片（Cloudflare Workers AI，選用）
+
+圖片與 Gemini 文字功能分開設定。只在伺服器環境設定，變更後重新啟動。請勿提交憑證或貼到議題與紀錄。
+
+- 設定 `UUPON_IMAGES=mock` 可用示意圖驗證操作流程。即使已設定 Cloudflare，也不會呼叫真實模型。
+- 要產生真實圖片，請移除模擬設定，並由維護者設定 `CLOUDFLARE_ACCOUNT_ID`（帳戶 ID）及 `CLOUDFLARE_API_TOKEN`（具 Workers AI 權限的 API 權杖）。
+- 缺少任一設定仍可啟動、上傳圖片及發布活動。產生失敗時，可到管理端「系統問題」查看「活動圖片」的原因與處理建議。詳見 [ADR 0039](docs/adr/0039-cloudflare-free-tier-for-images.md)。
+
 ## 測試
 
 ```bash

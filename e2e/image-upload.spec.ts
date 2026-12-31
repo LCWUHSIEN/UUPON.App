@@ -5,7 +5,7 @@ import { evidence } from "./evidence";
 
 /* 點鑽人員上傳品牌商標、活動圖與商品圖，會員端換成上傳的圖片。 */
 
-const photo = "src/web/member/images/coffee.webp"; // 960×600
+const photo = "src/shared/coffee.webp"; // 960×600
 const icon = "src/web/ui/brand/points-icon.png";
 
 function resetDemoDatabase() {
@@ -143,7 +143,7 @@ test("活動圖片可更換與移除，會員端預覽、任務卡與活動頁�
   const image = page.getByTestId("campaign-photo");
   await expect(image).toHaveAttribute("src", src!);
   await loaded(image);
-  await page.screenshot({ path: evidence("issue-85/preview.png") });
+  await page.screenshot({ animations: "disabled", path: evidence("issue-85/preview.png") });
   await page.getByRole("button", { name: "關閉預覽" }).click();
   await page.getByRole("button", { name: "核准並發布" }).click();
   await expect(page.getByRole("cell", { name: "核准並發布" })).toBeVisible();
@@ -155,4 +155,26 @@ test("活動圖片可更換與移除，會員端預覽、任務卡與活動頁�
   await expect(image).toHaveAttribute("src", src!);
   await loaded(image);
   await page.screenshot({ path: evidence("issue-85/task.png") });
+});
+
+test("模擬產生圖片，重新整理後仍能選用並發布", async ({ page }) => {
+  await page.goto("/admin/campaigns/campaign-cloudbean-survey");
+  const generate = page.getByRole("button", { name: "產生圖片", exact: true });
+  for (let i = 1; i <= 3; i++) {
+    await generate.click();
+    await expect(page.getByRole("button", { name: "選用第 " + i + " 張" })).toBeVisible();
+  }
+  await page.reload();
+  await expect(generate).toBeDisabled();
+  const choice = page.getByRole("img", { name: "第 2 張預覽" });
+  for (const img of await page.getByRole("img", { name: /^第 .*張預覽$/ }).all()) await loaded(img);
+  await loaded(choice);
+  const src = await choice.getAttribute("src");
+  await choice.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await page.screenshot({ animations: "disabled", path: evidence("issue-86/choices.png") });
+  await page.getByRole("button", { name: "選用第 2 張" }).click();
+  await expect(page.getByRole("img", { name: "手機預覽" })).toHaveAttribute("src", src!);
+  await expect(choice).toHaveCount(0);
+  await page.getByRole("button", { name: "核准並發布" }).click();
+  await expect(page.getByText("圖片來源：模擬 AI（只驗證操作流程）", { exact: true })).toBeVisible();
 });

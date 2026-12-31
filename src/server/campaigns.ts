@@ -166,17 +166,20 @@ function fieldChange(db: Db, field: keyof CampaignDraft, before: CampaignDraft, 
 
 /** 只在建立或修改活動的交易內呼叫。副本使用新的圖片編號。 */
 function savePhoto(db: Db, id: string, actor: string, photo?: Uint8Array | null, copyFrom?: string) {
+  let sourceLabel: string | null = null;
   if (photo === undefined && copyFrom) {
-    const source = db.prepare("SELECT i.data FROM campaigns c LEFT JOIN images i ON i.id = c.photo_image_id WHERE c.id = ?")
-      .get(copyFrom) as { data: Buffer | null } | undefined;
+    const source = db.prepare("SELECT i.data, i.generated_by FROM campaigns c LEFT JOIN images i ON i.id = c.photo_image_id WHERE c.id = ?")
+      .get(copyFrom) as { data: Buffer | null; generated_by: string | null } | undefined;
     if (!source) throw new HttpError(404, "找不到來源活動");
     photo = source.data;
+    sourceLabel = source.generated_by;
   }
   if (photo === undefined) return;
   const old = db.prepare("SELECT photo_image_id FROM campaigns WHERE id = ?").pluck().get(id);
   if (!old && !photo) return;
   const next = photo ? storeImage(db, photo) : null;
   db.prepare("UPDATE campaigns SET photo_image_id = ?, updated_at = ? WHERE id = ?").run(next, wallClock(), id);
+  if (next && sourceLabel) db.prepare("UPDATE images SET generated_by = ? WHERE id = ?").run(sourceLabel, next);
   if (old) db.prepare("DELETE FROM images WHERE id = ?").run(old);
   log(db, id, actor, photo ? "upload-image" : "remove-image", "活動圖片");
 }

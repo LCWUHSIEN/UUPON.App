@@ -338,3 +338,6 @@ export const candidateCampaignsSchema = z.strictObject({
   brief: campaignBriefSchema,
   candidates: z.array(z.object(aiCandidateSchema.shape)).min(1, "請至少選一個方案").max(CANDIDATE_COUNT),
 });
+
+export const generateImageSchema = z.strictObject({ count: z.number().int().nonnegative() });
+export const selectImageSchema = z.strictObject({ imageId: z.uuid() });
