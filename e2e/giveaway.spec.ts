@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { evidence } from "./evidence";
 import { fact } from "./facts";
+import { expect, test } from "./test";
 
 /* 贈品資訊、品牌語氣與活動文案字數（#79） */
 

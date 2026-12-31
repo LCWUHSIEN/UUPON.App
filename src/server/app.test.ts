@@ -3846,7 +3846,7 @@ describe("從文件產生活動（ADR 0028）", () => {
 describe("贈品資訊與品牌語氣（#79）", () => {
   const giveaway = { name: "雲豆隨行杯", quantity: 100, pickup: "到店出示完成畫面領取" };
   const detail = async (id: string) => (await call("GET", `/api/admin/campaigns/${id}`)).body;
-  const put = (id: string, draft: object) => call("PUT", `/api/admin/campaigns/${id}`, { actor: "小美", draft: { ...validDraft, ...draft } });
+  const put = (id: string, draft: object) => call("PUT", `/api/admin/campaigns/${id}`, { draft: { ...validDraft, ...draft } });
 
   it("會員在活動頁看到贈品；沒有贈品的活動是 null", async () => {
     const withGift = await createDraft({ giveaway });
