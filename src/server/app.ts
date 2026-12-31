@@ -1,3 +1,6 @@
+import { campaignImages } from "./generatedImages";
+import { mockImages, type ImageProvider } from "./ai/image";
+import { generateImageSchema, selectImageSchema } from "../shared/schemas";
 import { bodyLimit } from "hono/body-limit";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -122,6 +125,7 @@ function requirePermission(c: Context<AdminEnv>, permission: Permission): void {
 const operator = (c: Context<AdminEnv>) => signature(c.get("account"));
 
 export interface AppOptions {
+  images?: ImageProvider;
   /** 折抵搜尋的 AI；預設為規則對照的模擬 AI */
   searchIntent?: SearchIntentProvider;
   smartSearch?: SmartSearchProvider;
@@ -252,9 +256,11 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   });
 
   // 點鑽管理端：活動
+  const generation = campaignImages(db, options.images ?? mockImages);
   const detail = (id: string) => {
     const campaign = findCampaign(db, id);
     return {
+      generation: generation.state(id),
       campaign: withDisplayStatus(db, campaign),
       violations: reviewStored(db, campaign),
       today: displayDate(db),
@@ -305,6 +311,20 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     const { draft, photo } = await parse(c, campaignWriteSchema);
     updateCampaign(db, c.req.param("id"), operator(c), draft, photo);
     return c.json(detail(c.req.param("id")));
+  });
+  app.post("/admin/campaigns/:id/images", async (c) => {
+    requirePermission(c, "campaign-edit");
+    const { count } = await parse(c, generateImageSchema);
+    const id = c.req.param("id");
+    await generation.generate(id, count, operator(c));
+    return c.json(detail(id));
+  });
+  app.post("/admin/campaigns/:id/images/select", async (c) => {
+    requirePermission(c, "campaign-edit");
+    const { imageId } = await parse(c, selectImageSchema);
+    const id = c.req.param("id");
+    generation.select(id, imageId, operator(c));
+    return c.json(detail(id));
   });
   app.post("/admin/campaigns/:id/actions", async (c) => {
     const { action, reason, lateStart } = await parse(c, actionSchema);

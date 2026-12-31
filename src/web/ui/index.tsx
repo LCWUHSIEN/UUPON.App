@@ -497,7 +497,7 @@ export function ImageFileButton({ label, onPick }: { label: string; onPick: (fil
 }
 
 /** 圖片在會員端的樣子：商標（圓形）、商城商品卡、任務圖卡的直版與寬版。裁切與淡出和實際卡片相同。 */
-export function ImagePreview({ src, shape, caption }: { src: string; shape: "logo" | "tile" | "card-narrow" | "card-wide"; caption: string }) {
+export function ImagePreview({ src, shape, caption }: { src: string; shape: "logo" | "tile" | "card-narrow" | "card-wide" | "candidate"; caption: string }) {
   return (
     <figure className="ui-image-preview">
       <img src={src} alt={`${caption}預覽`} className={`ui-crop ui-crop--${shape}`} />

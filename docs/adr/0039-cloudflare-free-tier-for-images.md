@@ -1,6 +1,6 @@
 # ADR 0039｜活動圖片改用 Cloudflare Workers AI 的免費額度
 
-已決定（2026-12-31，維護者決定），**尚未實作**（#86）。取代 [ADR 0036](0036-paid-key-for-image-generation-only.md) 用 Google 付費金鑰的部分。確認後，維護者的帳號不符合領取 Google AI Pro 每月額度的條件；繼續用 Gemini API 產生圖片就要自己付費。
+已決定（2026-12-31，維護者決定），已接入模擬與 Cloudflare 供應商（#86），**真實圖片未驗收**。取代 [ADR 0036](0036-paid-key-for-image-generation-only.md) 用 Google 付費金鑰的部分。確認後，維護者的帳號不符合領取 Google AI Pro 每月額度的條件；繼續用 Gemini API 產生圖片就要自己付費。
 
 ## 決定
 
@@ -21,3 +21,9 @@
 - 維護者要申請 Cloudflare 帳號與金鑰，不需要設定 Google 帳單。
 - 圖片品質與中文提示的效果還沒有實測。
 - 免費額度與模型可能變動，以 [Cloudflare 官方說明](https://developers.cloudflare.com/workers-ai/platform/pricing/)為準。
+
+## #86 授權與驗收
+
+[原作者 Black Forest Labs 的模型表與 Licensing 段落](https://github.com/black-forest-labs/flux2#readme)明列「4B models are [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)」。第 2 條允許重製、改作及散布，第 3 條包含使用及銷售的專利授權，可商用。只選 4B，9B 的非商用授權不適用於此選擇。授權不保證輸出沒有第三方商標，選圖前須人工檢查。
+
+暫以 4B 作為待驗模型。伺服器透過 Workers AI REST 送出活動名稱、文案與構圖要求，指定 1024 × 640。模擬模式使用三張既有的 960 × 600 示意圖。維護者完成設定後，仍須在線上展示主機確認服務回應、中文主題、尺寸、品質、無文字與商標及額度使用情形，再決定是否正式採用。

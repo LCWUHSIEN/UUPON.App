@@ -209,6 +209,7 @@ h3 > .ui-brand-mark { gap: var(--spacing-2); color: inherit; font-size: inherit;
 /* 尺寸比例與任務圖卡相同：直版約 13:15、右側對齊；寬版高 9rem */
 .ui-crop--card-narrow { width: 13rem; height: 15rem; object-position: 82% center; }
 .ui-crop--card-wide { width: 20rem; height: 9rem; border-radius: var(--radius-element); object-position: center 62%; }
+.ui-crop--candidate { width: 14rem; aspect-ratio: 8 / 5; border-radius: var(--radius-element); }
 
 .ui-logo { display: block; width: auto; height: 2.75rem; max-width: 100%; }
 /* 圖示跟著點數字級縮放 */

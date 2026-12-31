@@ -1,3 +1,4 @@
+import { GeneratedImages } from "./GeneratedImages";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { COPY_MAX, copyLength, reviewCopy, type CampaignDraft, type Placement } from "../../shared/campaign";
@@ -495,6 +496,7 @@ export function CampaignEditor() {
       {detail && !editable ? (
         <>
           <Alert tone="info">{canEdit(status) ? `${roles[op.role].label}只能查看活動內容，不能修改。` : `${statusLabel(detail.campaign.displayStatus)}的活動不能修改。`}</Alert>
+          {detail.generation.source && <Muted>圖片來源：{detail.generation.source}</Muted>}
           <CampaignFacts draft={toDraft(detail.campaign)} refs={refs.data} image={image} />
         </>
       ) : (
@@ -528,6 +530,10 @@ export function CampaignEditor() {
               </Fieldset>
               <ImageFields slots={campaignSlots} item={{ photoUrl: savedPhoto }} changes={images}
                 onChange={(changes) => { setImages(changes); setDirty(true); }} />
+              {detail?.generation.source && images.photo === undefined && <Muted>圖片來源：{detail.generation.source}</Muted>}
+              {detail ? <GeneratedImages key={detail.campaign.id} detail={detail} dirty={dirty}
+                onChange={(next) => setDetail(current => current?.campaign.id === next.campaign.id ? next : current)} />
+                : <Muted>儲存活動後即可產生圖片。</Muted>}
               <Field label="活動文案" required>
                 <TextArea value={draft.copy} onChange={(e) => update({ copy: e.target.value })} />
               </Field>

@@ -1,3 +1,4 @@
+import { imagesFromEnv, mockImages } from "./ai/image";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -3295,6 +3296,91 @@ describe("品牌與產品的圖片", () => {
   const latte = async () => (await call("GET", "/api/member/redemption-items")).body.items
     .find((i: { id: string }) => i.id === "redemption-cloudbean-latte");
   const storedImages = () => (db.prepare("SELECT COUNT(*) AS n FROM images").get() as { n: number }).n;
+  it("Cloudflare 以表單要求橫式圖片，額度用完不會覆蓋原圖", async () => {
+    const env = { CLOUDFLARE_ACCOUNT_ID: crypto.randomUUID(), CLOUDFLARE_API_TOKEN: crypto.randomUUID() };
+    expect(imagesFromEnv({ CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID }).notice).toContain("權杖");
+    expect(imagesFromEnv({ CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN }).notice).toContain("帳戶 ID");
+    const bytes = await mockImages.generate("", 0);
+    const send = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ success: true, result: { image: Buffer.from(bytes).toString("base64") } }))
+      .mockResolvedValue(new Response(null, { status: 429 }));
+    try {
+      app = createApp(db, undefined, { images: imagesFromEnv(env) });
+      const base = "/api/admin/campaigns";
+      const id = (await call("POST", base, { draft: validDraft })).body.campaign.id;
+      const url = base + "/" + id + "/images";
+      const first = (await call("POST", url, { count: 0 })).body.generation.choices[0];
+      const form = send.mock.calls[0][1]?.body as FormData;
+      expect([form.get("width"), form.get("height")]).toEqual(["1024", "640"]);
+      expect(form.get("prompt")).toContain(validDraft.name);
+      await call("POST", url + "/select", { imageId: first.id });
+      expect((await call("POST", url, { count: 1 })).body.error).toContain("額度");
+      expect((await call("GET", base + "/" + id)).body.campaign.photoUrl).toBe(first.url);
+      const copy = await call("POST", base, { draft: validDraft, copyFrom: id });
+      expect(copy.body.generation.source).toContain("AI 產生");
+      expect(copy.body.generation.count).toBe(0);
+    } finally {
+      send.mockRestore();
+    }
+  });
+
+  it("圖片服務未設定或逾時仍可發布，已發布後禁止產生", async () => {
+    const base = "/api/admin/campaigns";
+    const id = (await call("POST", base, { draft: validDraft })).body.campaign.id;
+    const path = base + "/" + id + "/images";
+    for (const images of [imagesFromEnv({}), { ...mockImages, generate: async () => { throw new Error("timeout"); } }]) {
+      app = createApp(db, undefined, { images });
+      const result = await call("POST", path, { count: 0 });
+      expect(result.status).toBe(503);
+      expect(result.body.error).toContain("示意圖");
+      expect((await call("GET", base + "/" + id)).body.generation.count).toBe(0);
+    }
+    await act(id, "submit");
+    await act(id, "approve-and-publish");
+    expect((await call("POST", path, { count: 0 })).status).toBe(409);
+  });
+
+  it("產生中拒絕連按，其他活動不能選取，審核者不能產生", async () => {
+    const base = "/api/admin/campaigns";
+    const create = async () => base + "/" + (await call("POST", base, { draft: validDraft })).body.campaign.id + "/images";
+    const url = await create();
+    const other = await create();
+    createAccount(db, { id: "rv01", role: "reviewer" }, "000");
+    expect((await call("POST", url, { count: 0 }, "rv01")).status).toBe(403);
+    let notify!: () => void, finish!: () => void;
+    const started = new Promise<void>(resolve => { notify = resolve; });
+    const release = new Promise<void>(resolve => { finish = resolve; });
+    app = createApp(db, undefined, { images: { ...mockImages, async generate() {
+      notify();
+      await release;
+      return mockImages.generate("", 0);
+    } } });
+    const first = call("POST", url, { count: 0 });
+    await started;
+    expect((await call("POST", url, { count: 0 })).status).toBe(409);
+    finish();
+    const imageId = (await first).body.generation.choices[0].id;
+    expect((await call("POST", other + "/select", { imageId })).status).toBe(409);
+    expect((await call("POST", url + "/select", { imageId }, "rv01")).status).toBe(403);
+  });
+
+  it("產生圖片防重送、選定清除其他候選，累計上限不重設", async () => {
+    const base = "/api/admin/campaigns";
+    const id = (await call("POST", base, { draft: validDraft })).body.campaign.id;
+    const url = base + "/" + id + "/images";
+    const generate = (count: number) => call("POST", url, { count });
+    const first = (await generate(0)).body.generation;
+    expect(first.choices).toHaveLength(1);
+    expect((await generate(0)).status).toBe(409);
+    const second = (await generate(1)).body.generation.choices[1];
+    const chosen = await call("POST", url + "/select", { imageId: second.id });
+    expect(chosen.body.campaign.photoUrl).toBe(second.url);
+    expect(chosen.body.generation.choices).toHaveLength(0);
+    expect((await app.request(first.choices[0].url)).status).toBe(404);
+    expect((await generate(2)).status).toBe(200);
+    expect((await generate(3)).status).toBe(409);
+  });
+
   it("活動圖片隨活動儲存，複製後可獨立更換、移除，並檢查權限與狀態", async () => {
     const path = "/api/admin/campaigns";
     const photo = (n: number, size?: number) => Buffer.from(png(n, size)).toString("base64");

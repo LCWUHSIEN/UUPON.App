@@ -1,8 +1,8 @@
 import { selectCampaignImage } from "../../shared/images";
-import bakery from "../member/images/bakery.webp";
-import coffee from "../member/images/coffee.webp";
+import bakery from "../../shared/bakery.webp";
+import coffee from "../../shared/coffee.webp";
 import dining from "../member/images/dining.webp";
-import drink from "../member/images/drink.webp";
+import drink from "../../shared/drink.webp";
 import lifestyle from "../member/images/lifestyle.webp";
 import cloudbeanPurchase from "../member/images/campaigns/cloudbean-purchase.webp";
 import dailypickSurvey from "../member/images/campaigns/dailypick-survey.webp";

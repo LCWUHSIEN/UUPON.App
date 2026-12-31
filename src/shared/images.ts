@@ -18,3 +18,11 @@ export function detectImageType(bytes: Uint8Array): ImageType | null {
 export function selectCampaignImage(photo: string | null, brandPhoto: string | null, illustration?: string) {
   return photo ?? brandPhoto ?? illustration;
 }
+
+export const GENERATION_LIMIT = 3;
+export interface ImageGeneration {
+  count: number;
+  notice: string;
+  source: string | null;
+  choices: { id: string; url: string; source: string }[];
+}
