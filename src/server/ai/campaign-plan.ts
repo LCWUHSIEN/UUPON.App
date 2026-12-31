@@ -1,3 +1,4 @@
+import { COPY_MAX } from "../../shared/campaign";
 import type { AiPlannedCampaign, PlanField } from "../../shared/campaign-plan";
 import type { TemplateField } from "../../shared/templates";
 
@@ -84,7 +85,7 @@ export const ruleBasedCampaignPlan: CampaignPlanProvider = {
       const quota = number("quota", /名額[^\d\n]{0,4}([\d,]+)/);
       campaigns.push({
         name: `${brand.name}${template.name}`.slice(0, 60),
-        copy: `${template.requirement}${reward ? `可獲得 ${reward} 點。` : ""}`.slice(0, 300),
+        copy: `${template.requirement}${reward ? `可獲得 ${reward} 點。` : ""}`.slice(0, COPY_MAX),
         brandId: brand.id, storeIds: (named.length > 0 ? named : brand.stores).map((s) => s.id), templateId: template.id, templateFields: [],
         publishDate: null, startDate: range ? date(range.match, 1) : single ? date(single.match, 1) : null, endDate: range ? date(range.match, 4) : null,
         reward, quota, budget, placement: null, evidence,

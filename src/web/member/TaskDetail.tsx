@@ -6,6 +6,7 @@ import { api, ApiError } from "../api";
 import { SurveyQuestions } from "../SurveyQuestions";
 import { Alert, BackLink, Button, Card, Fact, Facts, Fieldset, Heading, Loading, Points, SceneNote, Stack, TextLink } from "../ui";
 import { PurchaseTask } from "./PurchaseTask";
+import { giveawayFacts } from "../giveawayFacts";
 import { taskKinds, useTaskTab, withVerb } from "./taskKind";
 import { TicketTask } from "./TicketTask";
 import { taskPlaces } from "./TaskPlaces";
@@ -59,6 +60,7 @@ function MemberTask({ id }: { id: string }) {
             <Fact label="獎勵"><Points>{data.reward ?? "—"} 點</Points></Fact>
             <Fact label="完成條件">{data.requirement}</Fact>
             <Fact label="活動期間">{data.startDate} 至 {data.endDate}</Fact>
+            {giveawayFacts(data.giveaway)}
             <Fact label="資格">{taskDecisionLabels[eligibility]}</Fact>
             <Fact label="進度">{progress === "completed" ? "已完成" : "尚未完成"}</Fact>
             {taskPlaces(data)}

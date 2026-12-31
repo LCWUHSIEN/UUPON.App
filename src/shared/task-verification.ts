@@ -1,4 +1,5 @@
 import type { CampaignDraft } from "./campaign";
+import type { Giveaway } from "./giveaway";
 import { isUpcoming, isVisibleToMembers, type StoredStatus } from "./lifecycle";
 import type { PointGrantRecord, PointTransaction } from "./points";
 import { purchaseDecisionLabels, type PosTransactionOption, type PurchaseRejection } from "./purchase";
@@ -68,6 +69,8 @@ export interface TaskDetail {
   startDate: string | null;
   endDate: string | null;
   reward: number | null;
+  /** 贈品說明；沒有贈品時是 null */
+  giveaway: Giveaway | null;
   requirement: string;
   questions: SurveyQuestion[];
   eligibility: TaskEligibility;

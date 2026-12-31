@@ -21,6 +21,7 @@ import {
   TableRow,
   TextArea,
 } from "../ui";
+import { BRAND_VOICE_MAX } from "../../shared/brand";
 import { can } from "../../shared/roles";
 import { useLoad } from "../useLoad";
 import { DataTable } from "./DataTable";
@@ -72,7 +73,7 @@ export function CatalogPage() {
   const brandOptions = d.brands.map((b) => ({ value: b.id, label: b.name }));
 
   const blank: Record<Tab, Record<string, unknown>> = {
-    brands: { name: "", categoryId: d.categories[0]?.id ?? "", description: "" },
+    brands: { name: "", categoryId: d.categories[0]?.id ?? "", description: "", voice: "" },
     products: { brandId: d.brands[0]?.id ?? "", name: "", description: "" },
     audiences: { name: "", description: "" },
     stores: { brandId: d.brands[0]?.id ?? "", name: "", address: "", lat: null, lng: null, hours: defaultHours() },
@@ -169,6 +170,12 @@ export function CatalogPage() {
             {tab !== "stores" && (
               <Field label={tab === "brands" ? "簡介" : tab === "audiences" ? "描述" : "說明"}>
                 <TextArea value={text("description")} onChange={(e) => set({ description: e.target.value })} />
+              </Field>
+            )}
+            {tab === "brands" && (
+              <Field label="品牌語氣（選填）">
+                <TextArea rows={2} value={text("voice")} maxLength={BRAND_VOICE_MAX} placeholder="例如：溫暖、口語，像熟識的店員在說話"
+                  onChange={(e) => set({ voice: e.target.value })} />
               </Field>
             )}
             {tab === "stores" && (
