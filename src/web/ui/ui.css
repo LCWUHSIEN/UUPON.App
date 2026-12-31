@@ -453,6 +453,10 @@ html:has(.ui-member) { overflow-x: clip; }
 .ui-inline-field label { font-size: inherit; white-space: nowrap; color: inherit; }
 .ui-inline-field input[type="text"] { width: 7rem; }
 .ui-inline-field .ui-native { width: auto; max-width: 100%; }
+/* 清單上方的下拉選單平均分配寬度；390 寬排成一排，更窄時換行，選項文字才不會被切掉 */
+.ui-list-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: var(--spacing-2); max-width: 40rem; }
+.ui-list-filters .ui-inline-field, .ui-list-filters .ui-inline-field div:has(> .ui-native) { width: 100%; min-width: 0; margin: 0; }
+.ui-list-filters .ui-native { width: 100%; min-height: 44px; }
 .ui-tabbar { position: fixed; z-index: 10; inset-inline: 0; bottom: 0; display: flex; justify-content: center;
   background: var(--color-background-surface); border-top: var(--border-width) solid var(--color-border);
   padding: var(--spacing-1) max(var(--spacing-1), env(safe-area-inset-left)) calc(var(--spacing-1) + env(safe-area-inset-bottom)); }

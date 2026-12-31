@@ -809,6 +809,11 @@ export function ChipScroller({ children }: { children: ReactNode }) {
   return <div className="ui-chip-scroller">{children}</div>;
 }
 
+/** 清單上方的一排下拉選單，平均分配寬度；放不下時換行 */
+export function ListFilters({ label, children }: { label: string; children: ReactNode }) {
+  return <div role="group" aria-label={label} className="ui-list-filters">{children}</div>;
+}
+
 /** 圓角標籤樣式的勾選項，外觀與 Chips 一致，可以複選。 */
 export function CheckChip({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
