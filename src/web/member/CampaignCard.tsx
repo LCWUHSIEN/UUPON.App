@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import type { MemberCampaign } from "../api";
 import { taskTemplateName } from "../labels";
-import { Badge, Clamp, ClauseText, Heading, Muted, PhotoCard, Points, Row, Stack } from "../ui";
-import { campaignImage } from "./brandImage";
+import { Badge, campaignImage, Clamp, ClauseText, Heading, Muted, PhotoCard, Points, Row, Stack } from "../ui";
 import { TaskBadge } from "./TaskBadge";
 
 /** 會員端活動卡：只留任務類型、點數、名稱、說明與期限，整張點了進入任務；品牌、門市與資格在任務頁。 */
@@ -18,7 +17,7 @@ export function CampaignCard({ campaign, compact, testId = `campaign-${campaign.
 }) {
   const name = taskTemplateName(campaign.templateId);
   return (
-    <PhotoCard image={campaignImage(campaign)} compact={compact} testId={testId} to={`/tasks/${encodeURIComponent(campaign.id)}${query}`} label={`${name}：${campaign.name}`}
+    <PhotoCard image={campaignImage(campaign.id, campaign.photoUrl, campaign.brand.photoUrl, campaign.brand.category.id)} compact={compact} testId={testId} to={`/tasks/${encodeURIComponent(campaign.id)}${query}`} label={`${name}：${campaign.name}`}
       badge={<TaskBadge templateId={campaign.templateId} />} corner={<Points>+{campaign.reward} 點</Points>}>
       <Stack gap={8}>
         <Heading level={3}>{campaign.name}</Heading>

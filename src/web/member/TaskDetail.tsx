@@ -4,7 +4,7 @@ import { readSurveyFilters, surveyFilterQuery } from "../../shared/survey-list";
 import { taskDecisionLabels, type PurchaseTaskDetail, type SurveyCompletion, type TaskDetail as TaskData, type TicketTaskDetail } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
 import { SurveyQuestions } from "../SurveyQuestions";
-import { Alert, BackLink, Button, Card, Fact, Facts, Fieldset, Heading, Loading, Points, SceneNote, Stack, TextLink } from "../ui";
+import { Alert, BackLink, CampaignPhoto, campaignImage, Button, Card, Fact, Facts, Fieldset, Heading, Loading, Points, SceneNote, Stack, TextLink } from "../ui";
 import { PurchaseTask } from "./PurchaseTask";
 import { giveawayFacts } from "../giveawayFacts";
 import { taskKinds, useTaskTab, withVerb } from "./taskKind";
@@ -53,6 +53,7 @@ function MemberTask({ id }: { id: string }) {
     <Stack gap={16}>
       <BackLink to={`${taskKinds.survey.path}${surveyFilterQuery(readSurveyFilters(params))}`}>{withVerb("返回", "survey")}</BackLink>
       <Heading level={1}>{data.name}</Heading>
+      <CampaignPhoto src={campaignImage(data.campaignId, data.photoUrl, data.brandPhotoUrl, data.categoryId)} />
       <SceneNote>{data.copy}</SceneNote>
       <Card>
         <Stack>

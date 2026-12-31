@@ -1104,6 +1104,12 @@ export function SideLayout({ side, sideLabel, label, children }: {
   );
 }
 
+export { campaignImage } from "./campaignImage";
+
+export function CampaignPhoto({ src }: { src?: string }) {
+  return src ? <img data-testid="campaign-photo" className="ui-campaign-photo" src={src} alt="" /> : null;
+}
+
 const chartColors = ["blue", "orange", "green", "purple", "cyan", "red", "brown", "pink", "indigo", "teal"];
 const chartColor = (index: number) => `var(--color-data-categorical-${chartColors[index % chartColors.length]})`;
 

@@ -9,9 +9,10 @@ import {
   brandSchema,
   campaignBriefSchema,
   campaignPlanFormSchema,
+  campaignCreateSchema,
+  campaignWriteSchema,
   candidateCampaignsSchema,
   candidateReplacementSchema,
-  campaignDraftSchema,
   displayTimeSchema,
   imageUploadSchema,
   logPageSchema,
@@ -86,7 +87,6 @@ import { checkInToday, memberCheckIn } from "./check-ins";
 import { submitTicketTask } from "./ticket-tasks";
 import { campaignParticipation, passedCounts, campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
-const campaignWriteSchema = z.object({ draft: campaignDraftSchema });
 const actionSchema = z.object({
   action: z.enum(campaignActions),
   reason: z.string().optional(),
@@ -313,14 +313,14 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/admin/campaigns/:id", (c) => c.json(detail(c.req.param("id"))));
   app.post("/admin/campaigns", async (c) => {
     requirePermission(c, "campaign-edit");
-    const { draft } = await parse(c, campaignWriteSchema);
-    const created = createCampaign(db, operator(c), draft);
+    const { draft, photo, copyFrom } = await parse(c, campaignCreateSchema);
+    const created = createCampaign(db, operator(c), draft, photo, copyFrom);
     return c.json(detail(created.id), 201);
   });
   app.put("/admin/campaigns/:id", async (c) => {
     requirePermission(c, "campaign-edit");
-    const { draft } = await parse(c, campaignWriteSchema);
-    updateCampaign(db, c.req.param("id"), operator(c), draft);
+    const { draft, photo } = await parse(c, campaignWriteSchema);
+    updateCampaign(db, c.req.param("id"), operator(c), draft, photo);
     return c.json(detail(c.req.param("id")));
   });
   app.post("/admin/campaigns/:id/actions", async (c) => {
