@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Db } from "./db";
 import { DEMO_OPENING_SOURCE, TASK_GRANT_SOURCE } from "../shared/points";
 import { DEMO_FRIEND_ID, DEMO_MEMBER_ID, demoMembers } from "../shared/members";
+import { ensureDemoAccounts } from "./accounts";
 import { appendPointTransaction } from "./points";
 import { wallClock } from "./settings";
 
@@ -49,11 +50,14 @@ export function seedDemo(db: Db): void {
       "brands",
       "images",
       "settings",
+      "admin_sessions",
+      "admin_accounts",
     ]) {
       db.prepare(`DELETE FROM ${table}`).run();
     }
 
     for (const { id, birthMonth } of demoMembers) db.prepare("INSERT INTO members (id, birth_month) VALUES (?, ?)").run(id, birthMonth);
+    ensureDemoAccounts(db);
     db.prepare("INSERT INTO settings (key, value) VALUES ('display_time', ?)").run(DEMO_DISPLAY_TIME);
     // 小樂一開始就有點數，用來示範兌換助理的點數組合；小安從 0 點開始走累點主線
     appendPointTransaction(db, {

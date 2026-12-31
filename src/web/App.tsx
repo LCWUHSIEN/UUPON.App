@@ -18,6 +18,7 @@ import { TaskDetail } from "./member/TaskDetail";
 import { NotificationsPage } from "./member/NotificationsPage";
 import { TicketDetail, TicketsPage } from "./member/TicketsPage";
 import { SearchPage } from "./member/SearchPage";
+import { SmartSearchPage } from "./member/SmartSearchPage";
 import { Loading } from "./ui";
 
 const AdminApp = lazy(() => import("./admin/AdminApp"));
@@ -38,6 +39,7 @@ export function App() {
         <Route path="rewards" element={<RedemptionCatalog />} />
         <Route path="rewards/:id/stores" element={<RedemptionStoresPage />} />
         <Route path="rewards/:id" element={<RedemptionConfirm />} />
+        <Route path="smart-search" element={<SmartSearchPage />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="birthday" element={<BirthdayPage />} />
         <Route path="notifications" element={<NotificationsPage />} />

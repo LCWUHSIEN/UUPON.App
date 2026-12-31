@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { aiDialog, breakAi, summaryFailed, shootDialog } from "./ai-failure";
 import { evidence } from "./evidence";
 import { fact } from "./facts";
@@ -87,7 +88,7 @@ test("摘要失敗時提示，點鑽人員仍能查看全部問卷原文", async
 });
 
 test("會員填寫開放式題目，點鑽人員在同一活動看到去識別化的原文", async ({ page, request }) => {
-  const created = await request.post("/api/admin/campaigns", { data: { actor: "E2E", draft: {
+  const created = await request.post("/api/admin/campaigns", { data: { draft: {
     name: "雲豆咖啡冬季新品意見", brandId: "brand-cloudbean", storeIds: ["store-cloudbean-xinyi"], templateId: "survey",
     templateFields: { questions: ["你想試喝冬季新品嗎？"], openQuestions: ["你對冬季新品有什麼建議？"] },
     copy: "留下建議送 30 點", startDate: "2026-12-20", endDate: "2027-01-15",
@@ -96,7 +97,7 @@ test("會員填寫開放式題目，點鑽人員在同一活動看到去識別�
   expect(created.status()).toBe(201);
   const id = (await created.json()).campaign.id as string;
   for (const action of ["submit", "approve-and-publish"]) {
-    expect((await request.post(`/api/admin/campaigns/${id}/actions`, { data: { actor: "E2E", action } })).ok()).toBe(true);
+    expect((await request.post(`/api/admin/campaigns/${id}/actions`, { data: { action } })).ok()).toBe(true);
   }
 
   await page.goto(`/tasks/${id}`);

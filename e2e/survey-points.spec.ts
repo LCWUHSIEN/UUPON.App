@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { evidence } from "./evidence";
 import { fact } from "./facts";
 
@@ -6,7 +6,7 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
   const id = "campaign-cloudbean-survey";
   for (const action of ["submit", "approve-and-publish"]) {
     expect((await request.post(`/api/admin/campaigns/${id}/actions`, {
-      data: { actor: "點鑽人員（展示）", action },
+      data: { action },
     })).ok()).toBe(true);
   }
 

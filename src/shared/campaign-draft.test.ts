@@ -4,7 +4,7 @@ import { copyDraft, estimateBudget, withAutoBudget } from "./campaign-draft";
 import { taskTemplates } from "./templates";
 
 const brief = {
-  actor: "小美", brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品", startDate: "2026-12-20",
+  brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品", startDate: "2026-12-20",
   endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
 };
 
@@ -15,7 +15,7 @@ describe("活動需求（AI 草稿的輸入）", () => {
   });
 
   it("缺少必要欄位、預算非正整數、日期格式錯誤都拒絕", () => {
-    for (const bad of [{ goal: "" }, { brandId: "" }, { budget: 0 }, { budget: 1.5 }, { startDate: "明天" }, { templateId: "" }, { actor: " " }]) {
+    for (const bad of [{ goal: "" }, { brandId: "" }, { budget: 0 }, { budget: 1.5 }, { startDate: "明天" }, { templateId: "" }]) {
       expect(campaignBriefSchema.safeParse({ ...brief, ...bad }).success).toBe(false);
     }
   });

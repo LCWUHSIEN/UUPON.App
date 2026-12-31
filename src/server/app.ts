@@ -1,10 +1,10 @@
 import { bodyLimit } from "hono/body-limit";
-import { Hono, type Context } from "hono";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { placements } from "../shared/campaign";
 import { actionLabels, campaignActions, statusLabels } from "../shared/lifecycle";
 import {
-  actorSchema,
   audienceSchema,
   brandSchema,
   campaignBriefSchema,
@@ -19,23 +19,25 @@ import {
   ticketTaskSubmissionSchema,
   aiSearchQuerySchema,
   interestsSchema,
+  loginSchema,
   readNotificationsSchema,
   redemptionRequestSchema,
   assistantQuestionSchema,
   nearbySchema,
   responsePageSchema,
-  roleSchema,
   searchQuerySchema,
+  smartSearchQuerySchema,
   storeSchema,
   giftSchema,
   ticketUseSchema,
   surveySubmissionSchema,
 } from "../shared/schemas";
 import { describeChanges } from "../shared/operation-log";
-import { can, mayPerform, roles, type Permission, type Role } from "../shared/roles";
+import { can, mayPerform, roles, signature, type AdminAccount, type Permission } from "../shared/roles";
 import { radiusOptions, testLocations } from "../shared/search";
 import { lateStartOptions } from "../shared/schedule";
 import { getTaskTemplate, taskTemplates } from "../shared/templates";
+import { logIn, logOut, sessionAccount } from "./accounts";
 import {
   campaignLog,
   createCampaign,
@@ -73,15 +75,15 @@ import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-su
 import { memberNotifications, readNotifications } from "./notifications";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
 import { surveyChoices, summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
+import { memberSmartSearch } from "./smart-search";
 import { memberAiSearch, memberNearby, memberSearch } from "./search";
 import { displayDate, getDisplayTime, setDisplayTime } from "./settings";
 import { checkInToday, memberCheckIn } from "./check-ins";
 import { submitTicketTask } from "./ticket-tasks";
 import { campaignParticipation, passedCounts, campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
-const campaignWriteSchema = z.object({ actor: actorSchema, draft: campaignDraftSchema });
+const campaignWriteSchema = z.object({ draft: campaignDraftSchema });
 const actionSchema = z.object({
-  actor: actorSchema,
   action: z.enum(campaignActions),
   reason: z.string().optional(),
   /** 開始日已過才核准時，要今天開始還是整段順延 */
@@ -101,34 +103,22 @@ async function parse<T extends z.ZodType>(c: Context, schema: T): Promise<z.infe
   return validate(schema, await c.req.json().catch(() => undefined));
 }
 
-/**
- * 展示用的角色，由畫面放在 x-role 標頭；沒有提供時視為管理者。
- * 首版沒有登入，角色可以任意切換，只能示範分工，不能當作安全控管（ADR 0017）。
- */
-function roleOf(c: Context): Role {
-  return validate(roleSchema, c.req.header("x-role") ?? "admin");
-}
+/** 登入的帳號由 requireLogin 放進來；身分只看登入狀態，不看請求帶來的標頭或內容（ADR 0035） */
+type AdminEnv = { Variables: { account: AdminAccount } };
 
-function requirePermission(c: Context, permission: Permission): void {
-  const role = roleOf(c);
+const SESSION_COOKIE = "uupon_admin";
+/** 期限由伺服器判斷，不寫進 cookie：過期後瀏覽器仍會送來，才能說明是登入失效 */
+const cookieScope = { path: "/api" };
+/** 線上展示由主機處理 HTTPS，再以 HTTP 轉給這裡 */
+const isHttps = (c: Context) => (c.req.header("x-forwarded-proto") ?? new URL(c.req.url).protocol).startsWith("https");
+
+function requirePermission(c: Context<AdminEnv>, permission: Permission): void {
+  const { role } = c.get("account");
   if (!can(role, permission)) throw new HttpError(403, `${roles[role].label}沒有這項權限。`);
 }
 
-/** 寫進紀錄的操作者：名稱加上當時的角色 */
-const signed = (c: Context, name: string) => (c.req.header("x-role") === undefined ? name : `${name}（${roles[roleOf(c)].label}）`);
-
-/** 操作者名稱放在 x-operator 標頭（URI 編碼，因為標頭不能放中文），圖片上傳的請求內容是檔案，不能放在內容裡。 */
-function operator(c: Context): string {
-  const header = c.req.header("x-operator");
-  if (header === undefined) return signed(c, "（未提供操作者）");
-  let name: string;
-  try {
-    name = decodeURIComponent(header);
-  } catch {
-    throw new HttpError(422, "操作者名稱的格式不正確");
-  }
-  return signed(c, validate(actorSchema, name));
-}
+/** 寫進紀錄的操作者 */
+const operator = (c: Context<AdminEnv>) => signature(c.get("account"));
 
 export interface AppOptions {
   /** 折抵搜尋的 AI；預設為規則對照的模擬 AI */
@@ -156,7 +146,13 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     if (id !== undefined && !isDemoMember(id)) throw new HttpError(422, "不存在的示範會員");
     return id ?? memberId;
   };
-  const app = new Hono().basePath("/api");
+  const requireLogin: MiddlewareHandler<AdminEnv> = async (c, next) => {
+    const account = sessionAccount(db, getCookie(c, SESSION_COOKIE));
+    if (!account) throw new HttpError(401, "請先登入管理端");
+    c.set("account", account);
+    await next();
+  };
+  const app = new Hono<AdminEnv>().basePath("/api");
   const catalog = createCatalog(db);
 
   app.onError((err, c) => {
@@ -170,7 +166,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
 
   // 共用設定
   app.get("/settings", (c) => c.json({ displayTime: getDisplayTime(db) }));
-  app.put("/settings/display-time", async (c) => {
+  app.put("/settings/display-time", requireLogin, async (c) => {
     requirePermission(c, "demo-settings");
     const { displayTime } = await parse(c, z.object({ displayTime: displayTimeSchema }));
     const label = "展示時間";
@@ -189,6 +185,26 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
       placements: Object.entries(placements).map(([id, name]) => ({ id, name })),
     }),
   );
+
+  // 點鑽管理端：登入與登出。其他 /admin 路由都要先登入（ADR 0035）
+  app.post("/admin/login", async (c) => {
+    const { account: id, password } = await parse(c, loginSchema);
+    const { account, token } = await logIn(db, id, password);
+    setCookie(c, SESSION_COOKIE, token, { ...cookieScope, httpOnly: true, sameSite: "Strict", secure: isHttps(c) });
+    return c.json({ account });
+  });
+  app.post("/admin/logout", (c) => {
+    logOut(db, getCookie(c, SESSION_COOKIE));
+    deleteCookie(c, SESSION_COOKIE, cookieScope);
+    return c.json({ account: null });
+  });
+  app.get("/admin/session", (c) => {
+    const token = getCookie(c, SESSION_COOKIE);
+    const account = sessionAccount(db, token);
+    // 有憑證卻找不到登入狀態：登入過，但已經失效
+    return c.json({ account, expired: account === null && token !== undefined });
+  });
+  app.use("/admin/*", requireLogin);
 
   // 點鑽管理端：品牌、產品或服務、目標客群、門市
   for (const [path, schema, kind] of [
@@ -252,7 +268,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     const brief = await parse(c, campaignBriefSchema);
     // 自動發布等於核准，沒有審核權限的角色不能用它繞過審核
     if (brief.autoPublish) requirePermission(c, "campaign-review");
-    return c.json(await generateCampaignDraft(db, { ...brief, actor: signed(c, brief.actor) }, draftProvider), 201);
+    return c.json(await generateCampaignDraft(db, { ...brief, actor: operator(c) }, draftProvider), 201);
   });
   app.get("/admin/campaign-plan/options", (c) => c.json({ ai: { provider: planProvider.name, simulated: planProvider.simulated } }));
   // 表單的外框也算在大小內，多留一點
@@ -263,7 +279,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     const input = validate(campaignPlanFormSchema, form);
     if (input.autoPublish) requirePermission(c, "campaign-review");
     const uploads = [files].flat().filter((f) => f instanceof File);
-    return c.json(await generateCampaignPlan(db, { ...input, actor: signed(c, input.actor), files: await readPlanFiles(uploads) }, planProvider), 201);
+    return c.json(await generateCampaignPlan(db, { ...input, actor: operator(c), files: await readPlanFiles(uploads) }, planProvider), 201);
   });
   app.get("/admin/campaigns", (c) => {
     const counts = surveyResponseCounts(db);
@@ -279,24 +295,24 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/admin/campaigns/:id", (c) => c.json(detail(c.req.param("id"))));
   app.post("/admin/campaigns", async (c) => {
     requirePermission(c, "campaign-edit");
-    const { actor, draft } = await parse(c, campaignWriteSchema);
-    const created = createCampaign(db, signed(c, actor), draft);
+    const { draft } = await parse(c, campaignWriteSchema);
+    const created = createCampaign(db, operator(c), draft);
     return c.json(detail(created.id), 201);
   });
   app.put("/admin/campaigns/:id", async (c) => {
     requirePermission(c, "campaign-edit");
-    const { actor, draft } = await parse(c, campaignWriteSchema);
-    updateCampaign(db, c.req.param("id"), signed(c, actor), draft);
+    const { draft } = await parse(c, campaignWriteSchema);
+    updateCampaign(db, c.req.param("id"), operator(c), draft);
     return c.json(detail(c.req.param("id")));
   });
   app.post("/admin/campaigns/:id/actions", async (c) => {
-    const { actor, action, reason, lateStart } = await parse(c, actionSchema);
+    const { action, reason, lateStart } = await parse(c, actionSchema);
     const { status, displayStatus } = withDisplayStatus(db, findCampaign(db, c.req.param("id")));
-    const role = roleOf(c);
+    const { role } = c.get("account");
     if (!mayPerform(role, status, action, displayStatus)) {
       throw new HttpError(403, `${roles[role].label}不能對${statusLabels[status]}的活動執行「${actionLabels[action]}」。`);
     }
-    performAction(db, c.req.param("id"), signed(c, actor), action, reason, lateStart);
+    performAction(db, c.req.param("id"), operator(c), action, reason, lateStart);
     return c.json(detail(c.req.param("id")));
   });
 
@@ -335,6 +351,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.put("/member/interests", async (c) =>
     c.json(setMemberInterests(db, member(c), (await parse(c, interestsSchema)).categoryIds)));
   app.get("/member/recommendations", (c) => c.json(memberRecommendations(db, member(c))));
+  app.get("/member/smart-search", (c) => c.json(memberSmartSearch(db, member(c), validate(smartSearchQuerySchema, c.req.query()).q)));
   app.get("/member/search/options", (c) => c.json({
     locations: testLocations.map(({ id, name }) => ({ id, name })),
     radiusOptions,

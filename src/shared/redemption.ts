@@ -119,11 +119,17 @@ export function ticketStatus(status: StoredTicketStatus, expiresOn: string | nul
   return gifting ? "gifting" : "unused";
 }
 
+const isOffered = (item: Offer): boolean => item.active
+  && Number.isSafeInteger(item.pointCost) && item.pointCost > 0
+  && item.stores.length > 0 && item.stores.every((store) => store.brandId === item.brand.id);
+
 export function isRedemptionItemAvailable(item: Offer, today: string): boolean {
-  return item.active
-    && Number.isSafeInteger(item.pointCost) && item.pointCost > 0
-    && item.stores.length > 0 && item.stores.every((store) => store.brandId === item.brand.id)
-    && !isExpired(item.expiresOn, today);
+  return isOffered(item) && !isExpired(item.expiresOn, today);
+}
+
+/** 只因為過了兌換期限而不能兌換；停用等其他原因不算 */
+export function isRedemptionItemExpired(item: Offer, today: string): boolean {
+  return isOffered(item) && isExpired(item.expiresOn, today);
 }
 
 /** 兌換還差多少點；點數足夠時是 0。 */
