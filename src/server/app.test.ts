@@ -2878,6 +2878,13 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
   const models = { fast: "fast-model", smart: "smart-model" };
   const askAi = () => call("GET", `/api/member/search/ai?question=${encodeURIComponent("附近哪裡可以折抵咖啡？")}&location=xinyi&radius=3`);
 
+  it("智慧搜尋告訴模型問卷不用花錢，找免費賺點的任務時才不會答成要消費的任務", async () => {
+    const { model, requests } = fakeModel(() => ({}));
+    await geminiProviders(model, models).smartSearch!.parse("有沒有不用花錢就能賺點數的任務", { categories: [], brands: [], names: [] });
+    expect(requests[0]).toMatchObject({ model: "fast-model", input: { question: "有沒有不用花錢就能賺點數的任務" } });
+    expect(requests[0].instruction).toContain("問卷不用消費");
+  });
+
   it("AI 搜尋把問句與類別交給快速模型，回傳的條件照樣由規則判定，並標明不是模擬 AI", async () => {
     const { model, requests } = fakeModel(() => ({ category: "咖啡", keywords: [] }));
     app = createApp(db, undefined, geminiProviders(model, models));
