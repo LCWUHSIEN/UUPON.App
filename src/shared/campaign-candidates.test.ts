@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  candidateSources, copyStyleProblem, missingRequired, optionalGaps, reviewCandidates, type CandidateContext,
+  candidateSources, copyStyleProblem, keywordsPromiseGiveaway, missingRequired, optionalGaps, reviewCandidates, type CandidateContext,
 } from "./campaign-candidates";
 import { campaignBriefSchema, aiCandidatesSchema } from "./schemas";
 
@@ -75,12 +75,13 @@ describe("方案檢查", () => {
     expect(codes([candidate({ name: "字".repeat(61) })])).toEqual(["name-too-long"]);
   });
 
-  it.each(["完成問卷就送隨行杯，再拿 50 點", "滿額贈品等你拿", "前 100 名加贈好禮", "現在買一送一", "即可免費領取咖啡"])("沒填贈品時不能出現贈品：%s", (copy) => {
+  it.each(["完成問卷就送隨行杯，再拿 50 點", "滿額贈品等你拿", "前 100 名加贈好禮", "現在買一送一", "即可免費領取咖啡", "免費送點心", "買咖啡送 50 點，再送保溫杯", "免費兌換 50 點的咖啡"])("沒填贈品時不能出現贈品：%s", (copy) => {
     expect(codes([candidate({ copy })])).toEqual(["giveaway-added"]);
     expect(codes([candidate({ angle: "滿額贈品" })])).toEqual(["giveaway-added"]);
   });
 
-  it.each(["完成問卷送 50 點", "問卷送出後獲得 50 點", "把咖啡券送給好友一起喝", "聖誕禮物清單先想好，填問卷得 50 點"])("不是贈品的說法不擋：%s", (copy) => {
+  it.each(["完成問卷送 50 點", "問卷送出後獲得 50 點", "把咖啡券送給好友一起喝", "聖誕禮物清單先想好，填問卷得 50 點",
+    "買咖啡送 50 點。", "免費獲得 50 點。", "加贈 50 點", "消費滿額贈五十點", "免費送你 50 UU 點", "買咖啡送點數"])("不是贈品的說法不擋：%s", (copy) => {
     expect(codes([candidate({ copy })], { keywords: "聖誕禮物" })).toEqual([]);
   });
 
@@ -89,6 +90,18 @@ describe("方案檢查", () => {
     expect(codes([candidate({ copy: "完成問卷可獲得 50 點" })], { giveaway })).toEqual([]);
     expect(codes([candidate({ copy: "完成問卷就送保溫杯" })], { giveaway })).toEqual(["giveaway-changed"]);
     expect(codes([candidate({ copy: "雲豆隨行杯限量 200 份" })], { giveaway })).toEqual(["giveaway-changed"]);
+  });
+
+  it.each([["買咖啡送點數", false], ["免費送點數", false], ["加贈 50 點", false], ["買一送一", true], ["加贈好禮", true], ["免費領取咖啡", true], ["免費送點心", true]])(
+    "關鍵字「%s」是否要先填贈品資訊：%s", (keywords, expected) => expect(keywordsPromiseGiveaway(keywords)).toBe(expected));
+
+  it("只有贈品的份數要相同，問卷等其他份數不算", () => {
+    for (const copy of ["填寫 1 份問卷，獲得 50 點。", "送雲豆隨行杯，填 1 份問卷就有機會", "買 2 份早餐，另有雲豆隨行杯，共 100 份"]) {
+      expect(codes([candidate({ copy })], { giveaway }), copy).toEqual([]);
+    }
+    for (const copy of ["雲豆隨行杯，限量 200 份", "送出 200 份雲豆隨行杯", "雲豆隨行杯等你拿。限量 200 份！", "填 1 份問卷，雲豆隨行杯共 1,000 份"]) {
+      expect(codes([candidate({ copy })], { giveaway }), copy).toEqual(["giveaway-changed"]);
+    }
   });
 
   it("填了回饋點數時 AI 不能改；文案寫的點數要和獎勵相同", () => {

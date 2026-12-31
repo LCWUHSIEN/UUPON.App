@@ -47,13 +47,18 @@ const giveawayWords = /贈品|贈禮|加贈|滿額贈|買.{0,3}送.|免費(?:送
 /** 可能是贈品的說法。送點數、送出、送給好友都不算 */
 const giftLike = /贈送|好禮|小禮|禮物|禮品|伴手禮|[送贈](?!出|達|到|給|好友|朋友)[^，。、！？；\s]{0,8}(?:杯|袋|盒|包|瓶|組|貼紙|徽章|磁鐵|鑰匙圈|票|券)/g;
 
-export const keywordsPromiseGiveaway = (keywords: string): boolean => (keywords.match(giveawayWords) ?? []).length > 0;
+/** 送點數，例如「加贈 50 點」「免費送點數」。「點心」與「50 點的咖啡」不算 */
+const givesPoints = /(?:滿額贈|加贈|贈送|免費(?:送|贈|領取?|獲得|兌換)|送|贈)(?:出|給)?(?:你|您|會員)?(?:最高|高達)?\s*(?:[\d,一二兩三四五六七八九十百千萬]+\s*(?:UUPON|UU)?\s*點|(?:UUPON|UU|紅利)?\s*點數)(?!心|的(?!回饋|獎勵|點數))/g;
+/** 送點數不是贈品，檢查贈品前先拿掉 */
+const withoutPoints = (text: string) => text.normalize("NFKC").replace(givesPoints, "");
+
+export const keywordsPromiseGiveaway = (keywords: string): boolean => (withoutPoints(keywords).match(giveawayWords) ?? []).length > 0;
 
 /** 文字裡提到的贈品；knownText 是使用者或平台自己寫的說法，不算 AI 加的 */
-const giveawayMentions = (text: string, knownText: string): string[] => [
-  ...(text.match(giveawayWords) ?? []),
-  ...(text.match(giftLike) ?? []).filter((found) => !knownText.includes(found)),
-];
+function giveawayMentions(text: string, knownText: string): string[] {
+  const rest = withoutPoints(text);
+  return [...(rest.match(giveawayWords) ?? []), ...(rest.match(giftLike) ?? []).filter((found) => !knownText.includes(found))];
+}
 
 export interface CandidateContext {
   copyLimit: number;
@@ -69,7 +74,20 @@ export interface CandidateProblem { code: string; message: string }
 
 /** 只看文字，標點與空白不同仍算相同 */
 const plain = (text: string) => text.normalize("NFKC").replace(/[\p{P}\p{S}\s]/gu, "").toLowerCase();
-const numbersBefore = (text: string, unit: RegExp) => [...text.normalize("NFKC").replace(/(\d),(?=\d{3})/g, "$1").matchAll(unit)].map((m) => Number(m[1]));
+const plainNumbers = (text: string) => text.normalize("NFKC").replace(/(\d),(?=\d{3})/g, "$1");
+const numbersBefore = (text: string, unit: RegExp) => [...plainNumbers(text).matchAll(unit)].map((m) => Number(m[1]));
+
+/** 文字寫的贈品份數：寫著「限量」「共」，或同一句前後提到贈品名稱。「1 份問卷」「2 份早餐」不算 */
+function giveawayCounts(text: string, name: string): number[] {
+  const giveawayName = plainNumbers(name);
+  return plainNumbers(text).split(/[。！？；!?;\n]/).flatMap((sentence) => [...sentence.matchAll(/(\d+)\s*份/g)].filter((m) => {
+    const before = sentence.slice(0, m.index);
+    const after = sentence.slice(m.index + m[0].length).replace(/^\s*的?\s*/, "");
+    if (after.startsWith(giveawayName)) return true;
+    if (/^(?:品牌)?(?:問卷|調查|回覆|意見|心得|早餐|午餐|晚餐|餐|套餐)/.test(after)) return false;
+    return before.includes(giveawayName) || /(?:限量|共|僅|只有)\s*$/.test(before);
+  }).map((m) => Number(m[1])));
+}
 
 function reviewGiveawayMentions(text: string, { giveaway, keywords, knownText }: CandidateContext): CandidateProblem[] {
   const mentions = giveawayMentions(text, `${keywords} ${knownText}`);
@@ -77,7 +95,7 @@ function reviewGiveawayMentions(text: string, { giveaway, keywords, knownText }:
     return mentions.length > 0 ? [{ code: "giveaway-added", message: "這個活動沒有贈品，切入角度、標題與文案都不可以提到贈品" }] : [];
   }
   const renamed = mentions.length > 0 && !text.includes(giveaway.name);
-  const recounted = numbersBefore(text, /(\d+)\s*份/g).some((n) => n !== giveaway.quantity);
+  const recounted = giveawayCounts(text, giveaway.name).some((n) => n !== giveaway.quantity);
   return renamed || recounted
     ? [{ code: "giveaway-changed", message: `提到贈品時，名稱與數量要照填寫的寫：${giveaway.name}，共 ${giveaway.quantity} 份` }] : [];
 }
