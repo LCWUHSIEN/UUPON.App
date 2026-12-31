@@ -5,6 +5,9 @@ interface Searchable {
   name: string;
   /** 名稱以外也會比對的文字：說明、品牌、類別、任務性質、門市等 */
   details: string[];
+  /** 任務可得或商品所需的點數；品牌沒有點數 */
+  points: number | null;
+  isSurvey: boolean;
   brandId: string;
   categoryId: string;
 }
@@ -47,7 +50,19 @@ export interface SmartSearchInput<T, P, B> {
 /** 全形與半形、大小寫視為相同 */
 const normalize = (text: string) => text.normalize("NFKC").toLowerCase();
 
-const includesAll = (text: string, terms: string[]) => terms.every((term) => normalize(text).includes(term));
+/**
+ * 文字有沒有包含這個詞。連著打的「雲豆咖啡問卷」可以完整拆成兩字以上、而且都出現在文字裡的片段時也算。
+ * 剩下任何一段對不上就不算，不會只憑部分文字相同就列出。
+ */
+function covers(text: string, term: string): boolean {
+  if (text.includes(term)) return true;
+  for (let end = term.length - 2; end >= 2; end--) {
+    if (text.includes(term.slice(0, end)) && covers(text, term.slice(end))) return true;
+  }
+  return false;
+}
+
+const includesAll = (text: string, terms: string[]) => terms.every((term) => covers(normalize(text), term));
 const matches = (entry: Searchable, terms: string[]) => includesAll([entry.name, ...entry.details].join(" "), terms);
 
 /** 現在能採取行動的在前，其次是名稱就符合的；其餘維持原本順序 */
@@ -71,9 +86,9 @@ function closeness(entry: Searchable, terms: string[], ended: PastEntry[]): numb
   return kin + shared + partial;
 }
 
-function closest<T>(entries: SearchEntry<T>[], terms: string[], ended: PastEntry[]): T[] {
+function closest<T>(entries: SearchEntry<T>[], score: (entry: Searchable) => number): T[] {
   return entries
-    .map((entry) => ({ entry, score: entry.available ? closeness(entry, terms, ended) : 0 }))
+    .map((entry) => ({ entry, score: entry.available ? score(entry) : 0 }))
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, ALTERNATIVE_LIMIT)
@@ -89,31 +104,117 @@ const reasonOf = ({ kind, name, endedOn }: PastEntry) =>
 const isEmpty = (groups: SmartSearchGroups<unknown, unknown, unknown>) =>
   groups.tasks.length + groups.products.length + groups.brands.length === 0;
 
-/**
- * 智慧搜尋的關鍵字比對：以空白分開的每個詞都要符合。不呼叫 AI。
- * 呼叫端只能傳入會員現在看得到的項目；past 只能放會員以前看得到的，否則會透露不該公開的活動。
- */
-export function smartSearch<T, P, B>({ q, tasks, products, brands, past }: SmartSearchInput<T, P, B>): SmartSearchResult<T, P, B> {
-  const terms = normalize(q).split(/\s+/).filter(Boolean);
-  const found = { tasks: find(tasks, terms), products: find(products, terms), brands: find(brands, terms) };
+/** 整理成畫面要的結果；沒有找到任何項目時，附上原因與相近項目 */
+function toResult<T, P, B>(
+  { q, tasks, products, brands }: SmartSearchInput<T, P, B>, found: SmartSearchGroups<T, P, B>,
+  whenMissing: { ended: PastEntry[]; otherwise: string; score: (entry: Searchable) => number },
+): SmartSearchResult<T, P, B> {
   if (!isEmpty(found)) {
     const counts = [[found.tasks.length, "個任務"], [found.products.length, "件商品"], [found.brands.length, "個品牌"]] as const;
     const summary = `找到 ${counts.filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}`).join("、")}。`;
     return { q, ...found, summary, missing: null };
   }
-
-  const ended = past.filter((p) => matches(p, terms)).sort((a, b) => b.endedOn.localeCompare(a.endedOn));
-  const close = {
-    tasks: closest(tasks, terms, ended), products: closest(products, terms, ended), brands: closest(brands, terms, ended),
-  };
+  const { otherwise, score } = whenMissing;
+  const ended = [...whenMissing.ended].sort((a, b) => b.endedOn.localeCompare(a.endedOn));
+  const close = { tasks: closest(tasks, score), products: closest(products, score), brands: closest(brands, score) };
   const related = !isEmpty(close);
   return {
     q, ...found,
     summary: `找不到符合「${q}」的內容。`,
     missing: {
-      reasons: ended.length > 0 ? ended.slice(0, ALTERNATIVE_LIMIT).map(reasonOf) : [`目前的任務、商品與品牌都沒有「${q}」。`],
+      reasons: ended.length > 0 ? ended.slice(0, ALTERNATIVE_LIMIT).map(reasonOf) : [otherwise],
       related,
       alternatives: related ? close : { tasks: first(tasks), products: first(products), brands: [] },
     },
   };
 }
+
+const termsOf = (text: string) => normalize(text).split(/\s+/).filter(Boolean);
+
+/**
+ * 智慧搜尋的關鍵字比對：以空白分開的每個詞都要符合。不呼叫 AI。
+ * 呼叫端只能傳入會員現在看得到的項目；past 只能放會員以前看得到的，否則會透露不該公開的活動。
+ */
+export function smartSearch<T, P, B>(input: SmartSearchInput<T, P, B>): SmartSearchResult<T, P, B> {
+  const { q, tasks, products, brands, past } = input;
+  const terms = termsOf(q);
+  const ended = past.filter((p) => matches(p, terms));
+  return toResult(input, { tasks: find(tasks, terms), products: find(products, terms), brands: find(brands, terms) }, {
+    ended, otherwise: `目前的任務、商品與品牌都沒有「${q}」。`, score: (entry) => closeness(entry, terms, ended),
+  });
+}
+
+export const searchKinds = ["task", "product", "brand"] as const;
+export type SearchKind = (typeof searchKinds)[number];
+
+/** AI 從一句話轉出的條件（格式由 smartSearchConditionSchema 檢查）；null 與空陣列表示不限 */
+export interface SearchCondition {
+  kinds: SearchKind[];
+  /** true 只找問卷，false 只找問卷以外的任務 */
+  isSurvey: boolean | null;
+  /** 既有的品牌名稱 */
+  brand: string | null;
+  /** 既有的品牌類別名稱 */
+  category: string | null;
+  /** 符合任一個就算 */
+  keywords: string[];
+  minPoints: number | null;
+  maxPoints: number | null;
+  /** 需要計算點數、份數或保留點數，要轉到兌換助理 */
+  needsCalculation: boolean;
+}
+
+const pointsText = ({ minPoints: min, maxPoints: max }: SearchCondition) =>
+  min !== null && max !== null ? (min === max ? `${min} 點` : `${min}–${max} 點`) : min !== null ? `${min} 點以上` : max !== null ? `${max} 點以內` : "";
+
+const kindNames: Record<SearchKind, string> = { task: "任務", product: "商品", brand: "品牌" };
+
+/** 用文字說明 AI 理解到的條件；沒有任何條件時是空字串 */
+export function describeCondition(condition: SearchCondition): string {
+  const { kinds, isSurvey, brand, category, keywords } = condition;
+  return [
+    ...(isSurvey === null ? kinds.map((k) => kindNames[k]) : [isSurvey ? "問卷" : "問卷以外的任務"]),
+    brand, category, keywords.map((k) => `「${k}」`).join(""), pointsText(condition),
+  ].filter(Boolean).join("、");
+}
+
+/** 條件能不能用來查詢；看不出任何條件時，不能把全部項目當成答案 */
+export const hasCondition = (condition: SearchCondition): boolean => describeCondition(condition) !== "";
+
+/** 依條件查詢。條件只用來篩選會員看得到的項目，結果內容一律來自平台資料。 */
+export function smartSearchByCondition<T, P, B>(input: SmartSearchInput<T, P, B>, condition: SearchCondition): SmartSearchResult<T, P, B> {
+  const { tasks, products, brands, past } = input;
+  const { kinds, isSurvey, brand, category, minPoints, maxPoints } = condition;
+  const keywords = condition.keywords.map(normalize);
+  const about = (e: Searchable, text: string) => matches(e, termsOf(text));
+  const hits = (e: Searchable) => keywords.filter((k) => about(e, k)).length;
+  // 點數以外的條件；只差點數不符的項目當成相近項目
+  const fits = (kind: SearchKind, e: Searchable) => (kinds.length === 0 || kinds.includes(kind))
+    && (isSurvey === null || (kind === "task" && e.isSurvey === isSurvey))
+    && (!brand || about(e, brand)) && (!category || about(e, category)) && (keywords.length === 0 || hits(e) > 0);
+  const inRange = (e: Searchable) => (minPoints === null && maxPoints === null)
+    || (e.points !== null && e.points >= (minPoints ?? 0) && e.points <= (maxPoints ?? Infinity));
+  const pick = <V,>(kind: SearchKind, entries: SearchEntry<V>[]) => entries.filter((e) => fits(kind, e) && inRange(e))
+    .sort((a, b) => Number(b.available) - Number(a.available) || hits(b) - hits(a)).map((e) => e.value);
+
+  const ended = past.filter((p) => fits(p.kind, p) && inRange(p));
+  const nearlyFits = new Set<Searchable>([
+    ...tasks.filter((e) => fits("task", e)), ...products.filter((e) => fits("product", e)), ...brands.filter((e) => fits("brand", e)),
+  ]);
+  const terms = [brand, category, ...keywords].flatMap((text) => (text ? termsOf(text) : []));
+  return toResult(input, { tasks: pick("task", tasks), products: pick("product", products), brands: pick("brand", brands) }, {
+    ended, otherwise: `目前沒有符合「${describeCondition(condition)}」的項目。`,
+    // 有只差點數的項目時，只列那些
+    score: (entry) => (nearlyFits.size > 0 ? Number(nearlyFits.has(entry)) : closeness(entry, terms, ended)),
+  });
+}
+
+/** 看起來是一句話，不是關鍵字：有標點、疑問詞、想要或請求的說法，或寫了幾點 */
+const sentencePattern = /[?!,。、]|什麼|哪[些裡個家種]|怎麼|多少|幾[個點份杯碗張]|有沒有|能不能|可以|可不可以|適合|推薦|幫我|我[想要的有們]|想[找要喝吃換買送看]|[嗎呢]$|\d+\s*點/;
+
+/** 需不需要請 AI 理解：輸入一句話，或關鍵字沒有找到任何項目 */
+export const needsAi = (q: string, found: number): boolean => found === 0 || sentencePattern.test(normalize(q));
+
+/** 明顯需要計算點數、份數或保留點數的說法。AI 漏報或失敗時，仍能轉到兌換助理 */
+const calculationPattern = /夠不夠|夠嗎|夠用|不夠|還差|(?:留|剩)下?\s*(?:下)?\s*\d+\s*點|剩(?:下)?(?:幾|多少)|最多.{0,4}換|換幾[個份杯碗張]|(?:每|一)人(?:各)?\s*[一兩二三\d]|各\s*[一兩二三\d]|點數?.{0,4}(?:可以|能)換|怎麼換|組合/;
+export const asksToCalculate = (q: string): boolean => calculationPattern.test(normalize(q));

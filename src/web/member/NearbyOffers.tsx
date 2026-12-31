@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { NearbyResponse } from "../../shared/nearby";
 import { DEFAULT_LOCATION_ID } from "../../shared/search";
 import { api } from "../api";
@@ -35,7 +36,10 @@ export function NearbyOffers({ onRedeemed }: { onRedeemed: () => void }) {
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationFailed, setLocationFailed] = useState(false);
-  const [asking, setAsking] = useState(false);
+  // 從智慧搜尋帶來的原句：打開兌換助理並填好，由會員自己送出
+  const [params] = useSearchParams();
+  const brought = params.get("ask") ?? "";
+  const [asking, setAsking] = useState(brought !== "");
   const [talking, setTalking] = useState(false);
   const [keyword, setKeyword] = useState("");
   const attempt = useRef(0);
@@ -77,7 +81,7 @@ export function NearbyOffers({ onRedeemed }: { onRedeemed: () => void }) {
         <Alert tone="warn">無法取得你的位置。請允許瀏覽器使用位置後再試一次，或直接選擇地區。</Alert>
       )}
       <Disclosure summary="問兌換助理（AI）" isOpen={asking} onOpenChange={setAsking}>
-        <RedemptionAssistant location={location} onTalking={setTalking} onRedeemed={() => { nearby.reload(); onRedeemed(); }} onKeyword={setKeyword} />
+        <RedemptionAssistant initialText={brought} location={location} onTalking={setTalking} onRedeemed={() => { nearby.reload(); onRedeemed(); }} onKeyword={setKeyword} />
       </Disclosure>
 
       {!talking && keyword && (
