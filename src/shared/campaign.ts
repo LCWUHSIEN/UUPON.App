@@ -1,3 +1,4 @@
+import { reviewGiveaway, type Giveaway } from "./giveaway";
 import { periodDays, type Schedule } from "./schedule";
 import { getTaskTemplate } from "./templates";
 
@@ -25,6 +26,8 @@ export interface CampaignDraft {
   budget: number | null;
   /** null 表示不指定，活動仍列在任務清單 */
   placement: Placement | null;
+  /** 贈品說明，選填；null 表示沒有贈品 */
+  giveaway: Giveaway | null;
 }
 
 export interface ReviewContext {
@@ -56,6 +59,18 @@ export function reviewPeriod(s: Schedule, templateId: string | null, today: stri
   return violations;
 }
 
+/** 活動文案的字數上限 */
+export const COPY_MAX = 200;
+const characters = new Intl.Segmenter("zh-Hant", { granularity: "grapheme" });
+/** 使用者看到的字數：前後空白不計，一個表情符號算一個字 */
+export const copyLength = (copy: string): number => [...characters.segment(copy.trim())].length;
+
+/** 文案字數的規則，編輯時的提示與審核規則共用 */
+export function reviewCopy(copy: string): Violation[] {
+  const length = copyLength(copy);
+  return length > COPY_MAX ? [{ code: "copy-too-long", message: `活動文案最多 ${COPY_MAX} 字，目前 ${length} 字` }] : [];
+}
+
 const blank = (v: string | null) => v === null || v.trim() === "";
 
 /** 審核規則：回傳所有違規；空陣列表示可以核准並發布。 */
@@ -77,6 +92,8 @@ export function reviewCampaign(draft: CampaignDraft, ctx: ReviewContext): Violat
   for (const [label, missing] of required) {
     if (missing) add("missing-field", `缺少${label}`);
   }
+
+  violations.push(...reviewCopy(draft.copy), ...reviewGiveaway(draft.giveaway));
 
   for (const [label, value] of [
     ["名額", draft.quota],

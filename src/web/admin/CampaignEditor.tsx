@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import type { CampaignDraft, Placement } from "../../shared/campaign";
+import { COPY_MAX, copyLength, reviewCopy, type CampaignDraft, type Placement } from "../../shared/campaign";
 import { copyDraft, emptyDraft, toDraft, withAutoBudget } from "../../shared/campaign-draft";
+import { emptyGiveaway, GIVEAWAY_NAME_MAX, GIVEAWAY_PICKUP_MAX, giveawayOrNull, giveawayText, reviewGiveaway, type Giveaway } from "../../shared/giveaway";
 import {
   actionLabels,
   actionsRequiringReason,
@@ -248,7 +249,42 @@ function CampaignFacts({ draft, refs }: { draft: CampaignDraft; refs: Refs }) {
         </Facts>
         <BudgetEstimate draft={draft} />
       </Card>
+      <Card>
+        <Heading level={2}>贈品</Heading>
+        {draft.giveaway ? (
+          <Facts wide>
+            <Fact label="贈品">{giveawayText(draft.giveaway) || none}</Fact>
+            <Fact label="領取方式">{draft.giveaway.pickup || none}</Fact>
+          </Facts>
+        ) : <Muted>沒有贈品。</Muted>}
+      </Card>
     </>
+  );
+}
+
+/** 贈品整組選填；三項都清空就是沒有贈品 */
+function GiveawayFields({ value, onChange }: { value: Giveaway | null; onChange: (giveaway: Giveaway | null) => void }) {
+  const giveaway = value ?? emptyGiveaway;
+  const set = (patch: Partial<Giveaway>) => onChange(giveawayOrNull({ ...giveaway, ...patch }));
+  const problems = reviewGiveaway(value);
+  return (
+    <Stack>
+      <Heading level={2}>贈品（選填）</Heading>
+      <Muted>沒有贈品就留空；填了其中一項，三項都要填齊。贈品只是給會員看的說明，平台不管理庫存與發放，也不影響發點、名額與預算。</Muted>
+      <FieldRow>
+        <Field label="贈品名稱">
+          <Input value={giveaway.name} maxLength={GIVEAWAY_NAME_MAX} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <Field label="贈品數量">
+          <Input type="number" value={giveaway.quantity ?? ""} onChange={(e) => set({ quantity: num(e.target.value) })} />
+        </Field>
+      </FieldRow>
+      <Field label="贈品領取方式">
+        <TextArea rows={2} value={giveaway.pickup} maxLength={GIVEAWAY_PICKUP_MAX} placeholder="例如：到適用門市出示完成畫面領取，送完為止"
+          onChange={(e) => set({ pickup: e.target.value })} />
+      </Field>
+      {problems.map(({ code, message }) => <Alert key={code} tone="warn">{message}</Alert>)}
+    </Stack>
   );
 }
 
@@ -506,6 +542,8 @@ export function CampaignEditor() {
               <Field label="活動文案" required>
                 <TextArea value={draft.copy} onChange={(e) => update({ copy: e.target.value })} />
               </Field>
+              <Muted>{copyLength(draft.copy)}／{COPY_MAX} 字</Muted>
+              {reviewCopy(draft.copy).map(({ code, message }) => <Alert key={code} tone="warn">{message}</Alert>)}
             </Stack>
           </Card>
           <Card>
@@ -572,6 +610,9 @@ export function CampaignEditor() {
               <BudgetEstimate draft={draft} />
               <Muted>預算依「獎勵 × 名額」自動帶入，也可以自己改。</Muted>
             </Stack>
+          </Card>
+          <Card>
+            <GiveawayFields value={draft.giveaway} onChange={(giveaway) => update({ giveaway })} />
           </Card>
           <SaveBar>
             <Button variant="primary" onClick={save} disabled={detail !== null && !dirty}>

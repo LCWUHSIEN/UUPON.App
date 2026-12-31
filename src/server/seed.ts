@@ -63,6 +63,7 @@ export function seedDemo(db: Db): void {
     const brand = db.prepare("INSERT INTO brands (id, name, category_id, description) VALUES (?, ?, ?, ?)");
     brand.run("brand-cloudbean", "雲豆咖啡", "coffee", "以淺焙單品與季節特調為主的虛構咖啡品牌，僅供展示。");
     brand.run("brand-wheatfield", "麥穗烘焙所", "bakery", "主打天然酵母麵包的虛構烘焙品牌，僅供展示。");
+    db.prepare("UPDATE brands SET voice = ? WHERE id = ?").run("溫暖、口語，像熟識的咖啡師在說話；不用誇張的形容詞。", "brand-cloudbean");
 
     const product = db.prepare("INSERT INTO products (id, brand_id, name, description) VALUES (?, ?, ?, ?)");
     product.run("product-cloudbean-latte", "brand-cloudbean", "燕麥拿鐵", "以燕麥奶製作的招牌拿鐵");
@@ -110,6 +111,8 @@ export function seedDemo(db: Db): void {
       JSON.stringify({ questions: ["你想試吃酸種麵包嗎？"] }), "分享你的試吃意願",
       "2026-12-01", "2027-01-15", 30, 200, 6000, "task-center-top", now, now,
     );
+    db.prepare("UPDATE campaigns SET giveaway_name = ?, giveaway_quantity = ?, giveaway_pickup = ? WHERE id = ?")
+      .run("酸種麵包試吃包", 100, "到中山店出示完成畫面領取，送完為止", "campaign-wheatfield-demo");
     campaign.run(
       "campaign-cloudbean-survey", "draft", "雲豆咖啡新品", "brand-cloudbean", "survey",
       JSON.stringify({ questions: ["你想試喝季節新品嗎？"], openQuestions: ["你對季節新品有什麼建議？"] }), "完成問卷送 50 點",

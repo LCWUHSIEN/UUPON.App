@@ -1,7 +1,9 @@
 import { planFieldIds } from "./campaign-plan";
 import { z } from "zod";
 import { ASSISTANT_HISTORY_TURNS, assistantTools } from "./assistant";
+import { BRAND_VOICE_MAX } from "./brand";
 import { GIFT_MESSAGE_MAX } from "./gift";
+import { GIVEAWAY_NAME_MAX, GIVEAWAY_PICKUP_MAX, giveawayOrNull } from "./giveaway";
 import { placements } from "./campaign";
 import { detectImageType, MAX_IMAGE_BYTES } from "./images";
 import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, radiusOptions, testLocations, type TestLocationId } from "./search";
@@ -36,6 +38,12 @@ export const ticketUseSchema = z.strictObject({
 const optionalText = z.string().trim().nullable().transform((v) => (v === "" ? null : v));
 const optionalInt = z.number().int().nullable();
 
+const giveawaySchema = z.object({
+  name: z.string().trim().max(GIVEAWAY_NAME_MAX, `贈品名稱最多 ${GIVEAWAY_NAME_MAX} 字`).default(""),
+  quantity: optionalInt.default(null),
+  pickup: z.string().trim().max(GIVEAWAY_PICKUP_MAX, `領取方式最多 ${GIVEAWAY_PICKUP_MAX} 字`).default(""),
+}).transform(giveawayOrNull);
+
 /** 活動草稿的輸入格式。欄位可以留空，必要欄位留到審核時才檢查。 */
 export const campaignDraftSchema = z.object({
   name: z.string().default(""),
@@ -51,6 +59,7 @@ export const campaignDraftSchema = z.object({
   quota: optionalInt.default(null),
   budget: optionalInt.default(null),
   placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable().default(null),
+  giveaway: giveawaySchema.nullable().default(null),
 });
 
 export const actorSchema = z.string().trim().min(1, "請填寫操作者名稱");
@@ -73,6 +82,7 @@ export const brandSchema = z.object({
   name: z.string().trim().min(1, "請填寫品牌名稱"),
   categoryId: z.string().min(1, "請選擇品牌類別"),
   description: z.string().default(""),
+  voice: z.string().trim().max(BRAND_VOICE_MAX, `品牌語氣最多 ${BRAND_VOICE_MAX} 字`).default(""),
 });
 
 export const productSchema = z.object({

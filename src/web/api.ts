@@ -56,7 +56,7 @@ export const uploadImage = <T>(path: string, image: Blob, operator: OperatorIden
   send(path, { method: "PUT", headers: { "content-type": image.type, ...operatorHeader(operator) }, body: image });
 
 export interface Category { id: string; name: string }
-export interface Brand { id: string; name: string; categoryId: string; description: string; logoUrl: string | null; photoUrl: string | null }
+export interface Brand { id: string; name: string; categoryId: string; description: string; /** 品牌語氣，沒有填寫時是空字串 */ voice: string; logoUrl: string | null; photoUrl: string | null }
 export interface Product { id: string; brandId: string; name: string; description: string; photoUrl: string | null }
 export interface Audience { id: string; name: string; description: string }
 export interface Store { id: string; brandId: string; name: string; address: string; lat: number | null; lng: number | null; hours: WeeklyHours }

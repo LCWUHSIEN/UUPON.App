@@ -62,7 +62,7 @@ export async function generateCampaignDraft(db: Db, brief: Brief, provider: Camp
   const { campaign, violations, autoPublished } = registerAiDraft(db, {
     draft: {
       ...proposal, storeIds: [...new Set(proposal.storeIds)],
-      brandId: brand.id, templateId: template.id, publishDate: brief.publishDate, startDate: brief.startDate, endDate: brief.endDate, budget: brief.budget,
+      brandId: brand.id, templateId: template.id, publishDate: brief.publishDate, startDate: brief.startDate, endDate: brief.endDate, budget: brief.budget, giveaway: null,
     },
     actor: brief.actor, provider, autoPublish: brief.autoPublish,
   });
