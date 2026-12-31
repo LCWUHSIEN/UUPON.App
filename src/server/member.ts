@@ -5,6 +5,7 @@ import { findCampaign, listCampaigns, type Campaign } from "./campaigns";
 import type { Db } from "./db";
 import { imageUrl } from "./images";
 import { isInvited } from "./invitations";
+import { easyTasks } from "./recommendations";
 import { displayDate, getDisplayTime } from "./settings";
 
 interface BrandRow {
@@ -56,7 +57,9 @@ export function memberHome(db: Db, memberId: string, categoryId?: string) {
   const campaigns = visibleCampaigns(db, memberId)
     .map((c) => memberCampaign(db, c))
     .filter((c) => !categoryId || c.brand.category.id === categoryId);
-  return { displayTime: getDisplayTime(db), campaigns };
+  const easy = easyTasks(db, memberId)
+    .map(({ id, questionCount }) => ({ ...memberCampaign(db, findCampaign(db, id)), questionCount }));
+  return { displayTime: getDisplayTime(db), campaigns, easyTasks: easy };
 }
 
 /** 會員已完成（已取得點數）的任務，最近完成的在前。任務結束後仍列出。 */
