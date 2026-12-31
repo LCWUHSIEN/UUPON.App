@@ -3581,6 +3581,35 @@ describe("系統問題", () => {
   const status = (code: number, message = "x") => Object.assign(new Error(message), { status: code });
 
   it.each([
+    [401, "auth"], [403, "auth"], [429, "quota"], [503, "unavailable"],
+    [504, "timeout"], ["TimeoutError", "timeout"], ["AbortError", "timeout"],
+    ["network", "connection"], [200, "invalid-output"],
+  ] as const)("活動圖片失敗（%s）顯示並記錄原因，不洩漏憑證", async (failure, reason) => {
+    const env = { CLOUDFLARE_ACCOUNT_ID: crypto.randomUUID(), CLOUDFLARE_API_TOKEN: crypto.randomUUID() };
+    app = createApp(db, undefined, { images: imagesFromEnv(env) });
+    const base = "/api/admin/campaigns";
+    const id = (await call("POST", base, { draft: validDraft })).body.campaign.id;
+    const sensitive = JSON.stringify(env);
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      if (failure === "network") throw new TypeError(sensitive);
+      if (typeof failure === "string") throw new DOMException(sensitive, failure);
+      return new Response(sensitive, { status: failure });
+    });
+    try {
+      const res = await call("POST", base + "/" + id + "/images", { count: 0 });
+      expect(res.status).toBe(503);
+      expect(res.body.aiReason).toBe(reason);
+      expect(res.body.error).toContain("原因：");
+      const records = await issues();
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({ source: "campaign-image", reason, provider: expect.stringMatching(/cloudflare/i) });
+      for (const value of Object.values(env)) expect(JSON.stringify([records, res.body]).includes(value)).toBe(false);
+    } finally {
+      send.mockRestore();
+    }
+  });
+
+  it.each([
     ["額度用完", status(429), "quota"],
     ["金鑰無效", status(400, "API key not valid. Please pass a valid API key."), "auth"],
     ["沒有權限", status(403), "auth"],

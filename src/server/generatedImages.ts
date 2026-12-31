@@ -1,5 +1,6 @@
 import { detectImageType, GENERATION_LIMIT, MAX_GENERATED_IMAGE_BYTES, type ImageGeneration } from "../shared/images";
 import { canEdit } from "../shared/lifecycle";
+import { AiError, failAi } from "./ai/failure";
 import type { ImageProvider } from "./ai/image";
 import { findCampaign, logCampaignEvent } from "./campaigns";
 import type { Db } from "./db";
@@ -37,11 +38,23 @@ export function campaignImages(db: Db, provider: ImageProvider) {
     if (pending.has(id)) throw new HttpError(409, "圖片產生中，請稍候。");
     pending.add(id);
     try {
-      const bytes = await provider.generate([campaign.name, campaign.copy].join(" "), count);
+      const fail = (error: AiError, message = "圖片產生失敗，保留原圖或示意圖，仍可發布。") =>
+        failAi(db, error, { source: "campaign-image", provider: provider.name, message, reasonFor: "admin" });
+      const bytes = await provider.generate([campaign.name, campaign.copy].join(" "), count).catch((error: unknown) => {
+        if (error instanceof AiError) return fail(error);
+        // 不記錄原始例外，網路錯誤可能包含網址，解析錯誤可能包含回應片段。
+        if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+          return fail(new AiError("timeout", "等待圖片服務回應逾時"));
+        }
+        if (error instanceof TypeError) return fail(new AiError("connection", "無法連線到圖片服務"));
+        if (error instanceof SyntaxError) return fail(new AiError("invalid-output", "圖片服務回應不是 JSON"));
+        return fail(new AiError("unknown", "圖片服務發生未預期錯誤"));
+      });
       if (bytes.length > MAX_GENERATED_IMAGE_BYTES) {
-        throw new HttpError(503, "產生的圖片超過 4 MB，無法儲存，可能已使用額度。已保留原圖或示意圖，仍可發布。");
+        fail(new AiError("invalid-output", "圖片超過 4 MB"),
+          "產生的圖片超過 4 MB，無法儲存，可能已使用額度。已保留原圖或示意圖，仍可發布。");
       }
-      if (!detectImageType(bytes)) throw new Error();
+      if (!detectImageType(bytes)) fail(new AiError("invalid-output", "圖片格式不支援"));
       db.transaction(() => {
         check(id, count);
         const image = storeImage(db, bytes);
@@ -50,9 +63,6 @@ export function campaignImages(db: Db, provider: ImageProvider) {
         db.prepare("UPDATE campaigns SET generated_count = generated_count + 1 WHERE id = ?").run(id);
         logCampaignEvent(db, id, actor, "upload-image", provider.source + "產生候選圖片");
       })();
-    } catch (error) {
-      if (error instanceof HttpError) throw error;
-      throw new HttpError(503, "圖片產生失敗或逾時，保留原圖或示意圖，仍可發布。");
     } finally {
       pending.delete(id);
     }
