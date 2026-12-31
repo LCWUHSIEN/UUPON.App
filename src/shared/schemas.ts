@@ -115,6 +115,11 @@ export const searchQuerySchema = z.object({
     .default(DEFAULT_RADIUS_KM),
 });
 
+/** 智慧搜尋：任務、商品與品牌的關鍵字 */
+export const smartSearchQuerySchema = z.object({
+  q: z.string({ error: "請輸入關鍵字" }).trim().min(1, "請輸入關鍵字").max(100, "關鍵字最多 100 個字"),
+});
+
 /** AI 搜尋：以問句取代關鍵字，其餘條件與關鍵字搜尋相同 */
 export const aiSearchQuerySchema = searchQuerySchema.omit({ q: true }).extend({
   question: z.string().trim().min(1, "請輸入問句").max(200, "問句最多 200 個字"),
