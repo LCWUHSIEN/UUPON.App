@@ -412,14 +412,15 @@ html:has(.ui-member) { scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-
 }
 html:has(.ui-member) { overflow-x: clip; }
 /* 有些頁面把返回連結、標題與說明包成一組，這時只縮短返回連結與標題 */
-.ui-bell + * > :first-child:not(:has(h1)), .ui-bell + * > :has(h1) > :is(:first-child, h1) { margin-inline-end: 52px; }
-.ui-bell { position: absolute; z-index: 1; top: var(--spacing-2); right: var(--spacing-4); display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+.ui-bell + * > :first-child:not(:has(h1)), .ui-bell + * > :has(h1) > :is(:first-child, h1) { margin-inline-end: 100px; }
+.ui-bell, .ui-search { position: absolute; z-index: 1; top: var(--spacing-2); right: var(--spacing-4); display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;
   border-radius: var(--radius-full); background: rgb(255 255 255 / 0.88); color: var(--color-text-primary); }
-.ui-bell svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.ui-search { right: calc(var(--spacing-4) + 48px); }
+.ui-bell svg, .ui-search svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .ui-bell span { position: absolute; top: 2px; right: 0; min-width: 20px; padding-inline: 5px; border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent);
   font-size: 0.75rem; font-weight: 600; line-height: 20px; text-align: center; }
-.ui-bell[aria-current="page"] { background: var(--color-accent-muted); }
-.ui-bell:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: -2px; }
+.ui-bell[aria-current="page"], .ui-search[aria-current="page"] { background: var(--color-accent-muted); }
+.ui-bell:focus-visible, .ui-search:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: -2px; }
 .ui-wide { max-width: 1200px; margin: 0 auto; padding: var(--spacing-4); }
 /* 會員端最上方的展示列 */
 .ui-topbar { display: flex; flex-wrap: wrap; gap: var(--spacing-3); align-items: center; justify-content: space-between;
@@ -492,7 +493,7 @@ html:has(.ui-member) { overflow-x: clip; }
 /* 選取中：圖示加淡色底，圖示與粗體文字用主色 */
 .ui-tabbar a[aria-current="page"] { color: var(--color-accent); font-weight: 600; }
 .ui-tabbar svg { transition: background-color 125ms ease-out; }
-.ui-tabbar a:active svg, .ui-bell:active { background: var(--color-accent-muted); }
+.ui-tabbar a:active svg, .ui-bell:active, .ui-search:active { background: var(--color-accent-muted); }
 .ui-tabbar a[aria-current="page"] svg { background: var(--color-accent-muted); }
 .ui-tabbar a:focus-visible { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: -2px; border-radius: var(--radius-element); }
 /* 平板、橫放的手機與電腦：放到內容上方 */

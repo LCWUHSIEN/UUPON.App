@@ -78,6 +78,7 @@ export function MemberLayout() {
       </TopBar>
       <MemberFrame tabs={tabs.map((t) => ({ ...t, current: t.to === current }))} scene={sceneOf(pathname, current)} 
         motion={pathname === "/" ? "full" : tabs.some((t) => t.to === pathname) ? "petals" : undefined}
+        search={{ to: "/smart-search", current: pathname === "/smart-search" }}
         notifications={{ to: "/notifications", unread: notices?.unread ?? 0, current: pathname === "/notifications" }}>
         {/* 切換會員後重新載入頁面內容 */}
         <Fragment key={memberId}><Outlet context={{ setTaskKind, notices, noticesError: loaded.error, reloadNotices: reload } satisfies MemberOutletContext} /></Fragment>
