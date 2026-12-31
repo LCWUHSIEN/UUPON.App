@@ -30,11 +30,6 @@ test("區塊依序是點數、立即累點、熱門兌點商品、品牌圖卡�
   await expect(page.getByRole("region", { name: "熱門兌點商品" }).getByRole("listitem")).toHaveCount(3);
   const tiles = page.getByRole("list", { name: "品牌圖卡" }).getByRole("listitem");
   await expect(tiles).toHaveCount(5);
-  const [a, b, c] = await Promise.all([0, 1, 2].map(async (i) => (await tiles.nth(i).boundingBox())!));
-  if (page.viewportSize()!.width < 640) {
-    expect(Math.round(a!.y)).toBe(Math.round(b!.y));
-    expect(c!.y).toBeGreaterThan(a!.y);
-  }
   await page.getByRole("link", { name: "看全部品牌" }).click();
   await expect(page).toHaveURL(/\/brands$/);
 });
@@ -64,23 +59,35 @@ test("立即累點列出兩份問卷與簽到；首頁直接簽到", async ({ pa
 });
 
 test("容易的問卷都做完時指向其他活動", async ({ page }) => {
-  await page.route("**/api/member/home", async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
-    await route.fulfill({ response, json: { ...json, easyTasks: [] } });
-  });
+  // 先讀一次再固定回應：頁面可能取消並重新送出同一個請求
+  const home = await (await page.request.get("/api/member/home")).json();
+  await page.route("**/api/member/home", (route) => route.fulfill({ json: { ...home, easyTasks: [] } }));
   await page.goto("/");
   await earn(page).getByRole("link", { name: "看看其他活動" }).click();
   await expect(page).toHaveURL(/\/tasks$/);
 });
 
-test("320 與 390 寬度沒有水平捲動，文字不截斷", async ({ page }) => {
+test("平板與電腦寬度沒有水平捲動", async ({ page }) => {
+  for (const width of [768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    await expect(page.getByRole("list", { name: "品牌圖卡" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px`).toBeLessThanOrEqual(width);
+  }
+});
+
+test("320 與 390 寬度沒有水平捲動，文字不截斷；商品三個並排、品牌兩兩並排", async ({ page }) => {
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
     await expect(rows(page)).toHaveCount(4);
     await expect(page.getByRole("list", { name: "品牌圖卡" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px`).toBeLessThanOrEqual(width);
+    const tops = async (items: ReturnType<Page["locator"]>) => (await items.evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().top))));
+    const popular = await tops(page.getByRole("region", { name: "熱門兌點商品" }).getByRole("listitem"));
+    expect(new Set(popular).size, `${width}px 商品`).toBe(1);
+    const brands = await tops(page.getByRole("list", { name: "品牌圖卡" }).getByRole("listitem"));
+    expect(brands.filter((y) => y === brands[0]), `${width}px 品牌`).toHaveLength(2);
     const clipped = await page.locator(".ui-earn-title, .ui-earn-note, .ui-brand-tile-title")
       .evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== "inline").length);
     expect(clipped, `${width}px`).toBe(0);
@@ -121,20 +128,20 @@ test("熱門兌點商品：圖片上不疊商標，點商品到商品頁，查�
 
 /* 以下原本在首頁檢查，元件移到別頁後在那裡繼續檢查 */
 
-test("品牌目錄的類別依字數由少到多排列", async ({ page }) => {
+test("品牌目錄的類別依字數由少到多排列，選了只列出那一類的品牌", async ({ page }) => {
   await page.goto("/brands");
   const chips = page.getByRole("group", { name: "品牌類別" }).getByRole("button");
   await expect(chips).toHaveCount(6);
   for (const [i, name] of ["全部", "咖啡", "餐飲", "飲料", "烘焙甜點", "生活零售"].entries()) await expect(chips.nth(i)).toHaveAccessibleName(name);
+  await page.getByRole("button", { name: "飲料" }).click();
+  await expect(page.getByRole("link", { name: "晴茶飲" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "好食堂" })).toHaveCount(0);
 });
 
 test("活動卡的點數只標一次，說明在逗點後換行", async ({ page }) => {
-  await page.route("**/api/member/brands/brand-haoshi", async (route) => {
-    const response = await route.fetch();
-    const json = await response.json() as { campaigns: { id: string; copy: string }[] };
-    json.campaigns.find((c) => c.id === "campaign-haoshi-survey")!.copy = "前半句，後半句";
-    await route.fulfill({ response, json });
-  });
+  const brand = await (await page.request.get("/api/member/brands/brand-haoshi")).json() as { campaigns: { id: string; copy: string }[] };
+  brand.campaigns.find((c) => c.id === "campaign-haoshi-survey")!.copy = "前半句，後半句";
+  await page.route("**/api/member/brands/brand-haoshi", (route) => route.fulfill({ json: brand }));
   await page.goto("/brands/brand-haoshi");
   const card = page.getByTestId("campaign-campaign-haoshi-survey");
   const [first, second] = [card.getByText("前半句，", { exact: true }), card.getByText("後半句", { exact: true })];
