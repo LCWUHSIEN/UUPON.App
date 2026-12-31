@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { assistantExamples } from "../shared/assistant";
 import { askAssistant } from "./assistant";
+import { requirementQuestions } from "./assistant-acceptance";
 import type { RedemptionAssistantProvider } from "./ai/redemption-assistant";
 import { createApp } from "./app";
 import { AiError } from "./ai/failure";
@@ -2441,6 +2442,27 @@ describe("兌換助理", () => {
     await ask("便當");
     expect(result(seen[1], 0).stores.map((s: { name: string }) => s.name)).toEqual(["好食堂 內湖店"]);
     expect(result(seen[1], 1)).toMatchObject({ items: [], fartherNote: expect.stringContaining("5.2 公里") });
+  });
+});
+
+describe("兌換助理的需求六點驗收題（#84）", () => {
+  it("六點各有一題，標準答案的品項與點數和示範資料一致", async () => {
+    expect(requirementQuestions.map((q) => q.need)).toEqual(["查點數", "依點數推薦", "合作店家", "點數不足的替代", "複雜組合", "查詢與兌換方便"]);
+    const { items } = (await call("GET", "/api/member/redemption-items")).body as { items: { id: string; pointCost: number }[] };
+    const cost = (id: string) => items.find((i) => i.id === `redemption-${id}`)?.pointCost;
+    expect([cost("haoshi-bento"), cost("haoshi-rice"), cost("sunnytea-oolong"), cost("cloudbean-latte"), cost("dailypick-cup")]).toEqual([80, 50, 20, 40, 80]);
+  });
+
+  it("複雜組合：份數不對或超過可用點數時判為未通過", () => {
+    const check = requirementQuestions[4].turns[0].check;
+    const reply = (total: number, ...lines: [string, number][]) => check({
+      kind: "answer", message: "", balance: 200, offers: [], used: [],
+      combos: [{ id: "c", total, balance: 200, balanceAfter: 200 - total, sameStores: [],
+        lines: lines.map(([id, quantity]) => ({ itemId: `redemption-${id}`, title: "", quantity, subtotal: 0 })) }],
+    });
+    expect(reply(140, ["haoshi-rice", 2], ["sunnytea-oolong", 2])).toEqual([]);
+    expect(reply(120, ["haoshi-rice", 2], ["sunnytea-oolong", 1])).not.toEqual([]);
+    expect(reply(200, ["haoshi-bento", 2], ["sunnytea-oolong", 2])).not.toEqual([]);
   });
 });
 
