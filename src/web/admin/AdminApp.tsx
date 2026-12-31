@@ -3,7 +3,6 @@ import { AdminLayout } from "./AdminLayout";
 import { CampaignCalendar } from "./CampaignCalendar";
 import { CampaignEditor } from "./CampaignEditor";
 import { CampaignGenerator } from "./CampaignGenerator";
-import { CampaignPlanner } from "./CampaignPlanner";
 import { CampaignList } from "./CampaignList";
 import { CatalogPage } from "./CatalogPage";
 import { IssuesPage } from "./IssuesPage";
@@ -20,7 +19,6 @@ export default function AdminApp() {
       <Route element={<RequireLogin><AdminLayout /></RequireLogin>}>
         <Route index element={<CampaignList />} />
         <Route path="campaigns/generate" element={<RequirePermission permission="campaign-edit"><CampaignGenerator /></RequirePermission>} />
-        <Route path="campaigns/plan" element={<RequirePermission permission="campaign-edit"><CampaignPlanner /></RequirePermission>} />
         <Route path="campaigns/calendar" element={<CampaignCalendar />} />
         <Route path="campaigns/new" element={<RequirePermission permission="campaign-edit"><CampaignEditor /></RequirePermission>} />
         <Route path="campaigns/:id" element={<CampaignEditor />} />

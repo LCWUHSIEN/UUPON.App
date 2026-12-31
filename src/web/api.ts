@@ -2,7 +2,7 @@ import type { CampaignDraft, Violation } from "../shared/campaign";
 import type { DisplayStatus, StoredStatus } from "../shared/lifecycle";
 import type { WeeklyHours } from "../shared/hours";
 import type { AiFailureReason } from "../shared/system-issues";
-import type { FieldSources } from "../shared/campaign-plan";
+import type { FieldSources } from "../shared/campaign-sources";
 import type { RedemptionItem } from "../shared/redemption";
 import type { SearchCondition, SmartSearchResult } from "../shared/smart-search";
 import type { TaskEligibility } from "../shared/task-verification";
@@ -50,10 +50,6 @@ export const api = <T>(path: string, init?: { method?: string; body?: unknown })
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
   });
 
-/** 送出含檔案的表單；內容類型由瀏覽器決定 */
-export const sendForm = <T>(path: string, form: FormData): Promise<T> =>
-  send(path, { method: "POST", body: form });
-
 /** 上傳圖片：請求內容就是圖片檔 */
 export const uploadImage = <T>(path: string, image: Blob): Promise<T> =>
   send(path, { method: "PUT", headers: { "content-type": image.type }, body: image });
@@ -75,10 +71,10 @@ export interface Campaign extends CampaignDraft {
   updatedAt: string;
 }
 /** 活動清單的一列；responseCount 是品牌問卷的回覆數，其他任務是 null */
-export interface CampaignListItem extends Campaign { responseCount: number | null; /** 通過驗證的完成人數 */ passedCount: number; /** 從文件產生時，同一次產生的編號 */ planId: string | null }
+export interface CampaignListItem extends Campaign { responseCount: number | null; /** 通過驗證的完成人數 */ passedCount: number; /** AI 產生時，同一次產生的編號 */ planId: string | null }
 export interface LogEntry { at: string; actor: string; action: string; detail: string }
 export interface CampaignSource { planId: string; files: string[]; fields: FieldSources }
-export interface CampaignDetail { campaign: Campaign; violations: Violation[]; log: LogEntry[]; /** 展示時間的日期 */ today: string; /** 從文件產生時，每個欄位的依據 */ source: CampaignSource | null }
+export interface CampaignDetail { campaign: Campaign; violations: Violation[]; log: LogEntry[]; /** 展示時間的日期 */ today: string; /** AI 產生時，每個欄位的依據 */ source: CampaignSource | null }
 
 export interface MemberBrand { id: string; name: string; category: Category; description: string; logoUrl: string | null; photoUrl: string | null }
 export interface MemberCampaign {

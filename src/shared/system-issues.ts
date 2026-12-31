@@ -18,6 +18,7 @@ export const issueReasons: Record<IssueReason, { label: string; hint: string }> 
   "server-error": { label: "伺服器程式錯誤", hint: "依詳細內容的路徑與伺服器記錄排查。" },
 };
 
+/** campaign-plan（從文件產生活動）已移除，保留名稱才能顯示以前的紀錄 */
 export const issueSources = {
   "ai-search": "AI 搜尋", "smart-search": "智慧搜尋", "redemption-assistant": "兌換助理", "survey-summary": "問卷摘要", "campaign-draft": "活動草稿", "campaign-plan": "從文件產生活動", server: "伺服器",
 } as const;

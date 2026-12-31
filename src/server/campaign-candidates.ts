@@ -5,14 +5,14 @@ import {
   CANDIDATE_COUNT, candidateSources, copyStyleProblem, keywordsPromiseGiveaway, reviewCandidates, type CandidateContext, type CandidateText,
 } from "../shared/campaign-candidates";
 import { estimateBudget } from "../shared/campaign-draft";
-import { sourceFieldLabels } from "../shared/campaign-plan";
+import { sourceFieldLabels } from "../shared/campaign-sources";
 import { reviewGiveaway } from "../shared/giveaway";
 import { aiCandidatesSchema, type aiCandidateSchema, type campaignBriefSchema } from "../shared/schemas";
 import { getTaskTemplate } from "../shared/templates";
 import type { CampaignCandidatesProvider, CandidatesInput } from "./ai/campaign-candidates";
 import { AiError, failAi, invalidOutput } from "./ai/failure";
 import { registerAiDraft } from "./campaign-draft";
-import { saveCampaignSource } from "./campaign-plan";
+import { saveCampaignSource } from "./campaign-sources";
 import { reviewStored } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
@@ -148,5 +148,5 @@ export function createFromCandidates(db: Db, brief: Brief, candidates: AiCandida
     saveCampaignSource(db, result.campaign.id, { planId, files: [], fields: sources });
     return { ...result, toConfirm };
   })).immediate();
-  return { items, ai: aiInfo(provider) };
+  return { planId, items, ai: aiInfo(provider) };
 }
