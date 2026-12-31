@@ -1,5 +1,5 @@
 import { COPY_MAX, copyLength, type CampaignDraft } from "./campaign";
-import type { FieldSource, FieldSources } from "./campaign-plan";
+import type { FieldSource, FieldSources } from "./campaign-sources";
 import type { Giveaway } from "./giveaway";
 
 /* 用關鍵字產生活動方案（ADR 0037）：AI 提案，這裡的規則檢查提案，並標明哪些內容是 AI 建議。 */

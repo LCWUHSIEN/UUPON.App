@@ -144,7 +144,7 @@ test("新增表單：第一屏就是欄位，必填有標示，預算自動帶�
 });
 
 test("各頁都能返回活動清單", async ({ page }) => {
-  for (const path of ["/admin/campaigns/new", "/admin/campaigns/plan", "/admin/campaigns/generate", "/admin/campaigns/calendar", `/admin/campaigns/${published}`]) {
+  for (const path of ["/admin/campaigns/new", "/admin/campaigns/generate", "/admin/campaigns/calendar", `/admin/campaigns/${published}`]) {
     await page.goto(path);
     await page.getByRole("link", { name: "返回活動清單" }).click();
     await expect(page).toHaveURL(/\/admin$/);

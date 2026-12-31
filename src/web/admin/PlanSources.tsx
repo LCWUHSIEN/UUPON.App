@@ -1,9 +1,9 @@
-import { originLabels, sourceFieldIds, sourceFieldLabels, type FieldSources, type Origin } from "../../shared/campaign-plan";
+import { originLabels, sourceFieldIds, sourceFieldLabels, type FieldSources, type Origin } from "../../shared/campaign-sources";
 import { Badge, Fact, Facts, Row, Text, type Tone } from "../ui";
 
 const originTone: Record<Origin, Tone> = { form: "ok", document: "ok", note: "ok", ai: "warn", missing: "danger" };
 
-/** 每個欄位是表單填寫、文件寫明、補充說明、AI 建議，還是沒有提到，並附上原文或理由 */
+/** 每個欄位是表單填寫還是 AI 建議，並附上理由；以前從文件產生的活動另有引用的原文 */
 export function PlanSources({ sources }: { sources: FieldSources }) {
   return (
     <Facts wide>
