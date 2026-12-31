@@ -1,6 +1,6 @@
 # ADR 0007｜AI 活動草稿與自動發布
 
-> 「只有審核者可以要求自動發布」與「產生後是草稿」已由 [ADR 0011](0011-single-operator-role-reviews-ai.md) 取代；勾選方塊已由 [ADR 0033](0033-timeline-and-opt-in-auto-publish.md) 改成「另外開啟並再次確認」。其他決定仍有效。
+> 「只有審核者可以要求自動發布」與「產生後是草稿」已由 [ADR 0011](0011-single-operator-role-reviews-ai.md) 取代；勾選方塊已由 [ADR 0033](0033-timeline-and-opt-in-auto-publish.md) 改成「另外開啟並再次確認」。輸入改為關鍵字、一次產生多個方案、選中才建立，見 [ADR 0037](0037-campaign-candidates-from-keywords.md)。其他決定仍有效。
 
 已採用。#10 要讓 AI 從行銷需求產生活動草稿，並支援不經人工核准的自動發布。議題留下兩個待決定的問題：自動發布的開關設在哪一層，以及是否需要額外的預算上限。
 

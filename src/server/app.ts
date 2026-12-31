@@ -11,6 +11,8 @@ import {
   campaignPlanFormSchema,
   campaignCreateSchema,
   campaignWriteSchema,
+  candidateCampaignsSchema,
+  candidateReplacementSchema,
   displayTimeSchema,
   imageUploadSchema,
   logPageSchema,
@@ -68,11 +70,11 @@ import {
 import { scriptedRedemptionAssistant, type RedemptionAssistantProvider } from "./ai/redemption-assistant";
 import { askAssistant } from "./assistant";
 import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
-import { ruleBasedCampaignDraft, type CampaignDraftProvider } from "./ai/campaign-draft";
+import { ruleBasedCampaignCandidates, type CampaignCandidatesProvider } from "./ai/campaign-candidates";
 import { MAX_DOCUMENTS_BYTES } from "../shared/documents";
 import { ruleBasedCampaignPlan, type CampaignPlanProvider } from "./ai/campaign-plan";
 import { campaignSource, generateCampaignPlan, planIds, readPlanFiles } from "./campaign-plan";
-import { generateCampaignDraft } from "./campaign-draft";
+import { createFromCandidates, generateCandidates, replaceCandidate } from "./campaign-candidates";
 import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-summary";
 import { memberNotifications, readNotifications } from "./notifications";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
@@ -128,8 +130,8 @@ export interface AppOptions {
   smartSearch?: SmartSearchProvider;
   /** 問卷摘要的 AI；預設為關鍵字對照的模擬 AI */
   surveySummary?: SurveySummaryProvider;
-  /** AI 產生活動草稿；預設為規則對照的模擬 AI */
-  campaignDraft?: CampaignDraftProvider;
+  /** 用關鍵字產生活動方案；預設為規則對照的模擬 AI */
+  campaignCandidates?: CampaignCandidatesProvider;
   /** 從文件產生活動；預設為規則對照的模擬 AI */
   campaignPlan?: CampaignPlanProvider;
   /** 兌換助理；預設為只回答範例提問的模擬 AI */
@@ -142,7 +144,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   const searchIntent = options.searchIntent ?? ruleBasedSearchIntent;
   const surveySummary = options.surveySummary ?? keywordSurveySummary;
   const summaryCache: SummaryCache = new Map();
-  const draftProvider = options.campaignDraft ?? ruleBasedCampaignDraft;
+  const candidatesProvider = options.campaignCandidates ?? ruleBasedCampaignCandidates;
   const planProvider = options.campaignPlan ?? ruleBasedCampaignPlan;
   /** 展示用的會員切換（ADR 0018）：畫面用 x-member 標頭帶入，沒有提供時是預設會員 */
   const member = (c: Context) => {
@@ -266,13 +268,25 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
       source: campaignSource(db, id),
     };
   };
-  app.get("/admin/campaign-draft/options", (c) => c.json({ ai: { provider: draftProvider.name, simulated: draftProvider.simulated } }));
-  app.post("/admin/campaign-draft", async (c) => {
+  // 方案只回傳給畫面暫存，選中的才由最後一支 API 建立活動（ADR 0037）
+  app.get("/admin/campaign-candidates/options", (c) => c.json({ ai: { provider: candidatesProvider.name, simulated: candidatesProvider.simulated } }));
+  app.post("/admin/campaign-candidates", async (c) => {
     requirePermission(c, "campaign-edit");
     const brief = await parse(c, campaignBriefSchema);
     // 自動發布等於核准，沒有審核權限的角色不能用它繞過審核
     if (brief.autoPublish) requirePermission(c, "campaign-review");
-    return c.json(await generateCampaignDraft(db, { ...brief, actor: operator(c) }, draftProvider), 201);
+    return c.json(await generateCandidates(db, brief, candidatesProvider));
+  });
+  app.post("/admin/campaign-candidates/replacement", async (c) => {
+    requirePermission(c, "campaign-edit");
+    const { brief, kept, replaced } = await parse(c, candidateReplacementSchema);
+    return c.json(await replaceCandidate(db, brief, kept, replaced, candidatesProvider));
+  });
+  app.post("/admin/campaign-candidates/campaigns", async (c) => {
+    requirePermission(c, "campaign-edit");
+    const { brief, candidates } = await parse(c, candidateCampaignsSchema);
+    if (brief.autoPublish) requirePermission(c, "campaign-review");
+    return c.json(createFromCandidates(db, brief, candidates, operator(c), candidatesProvider), 201);
   });
   app.get("/admin/campaign-plan/options", (c) => c.json({ ai: { provider: planProvider.name, simulated: planProvider.simulated } }));
   // 表單的外框也算在大小內，多留一點

@@ -1,41 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { campaignBriefSchema, aiDraftProposalSchema } from "./schemas";
 import { copyDraft, estimateBudget, withAutoBudget } from "./campaign-draft";
 import { taskTemplates } from "./templates";
-
-const brief = {
-  brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品", startDate: "2026-12-20",
-  endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
-};
-
-describe("活動需求（AI 草稿的輸入）", () => {
-  it("接受完整需求，限制與自動發布有預設值", () => {
-    const { constraints: _c, autoPublish: _a, ...minimal } = brief;
-    expect(campaignBriefSchema.parse(minimal)).toMatchObject({ constraints: "", autoPublish: false });
-  });
-
-  it("缺少必要欄位、預算非正整數、日期格式錯誤都拒絕", () => {
-    for (const bad of [{ goal: "" }, { brandId: "" }, { budget: 0 }, { budget: 1.5 }, { startDate: "明天" }, { templateId: "" }]) {
-      expect(campaignBriefSchema.safeParse({ ...brief, ...bad }).success).toBe(false);
-    }
-  });
-});
-
-describe("AI 草稿提案的格式", () => {
-  const proposal = {
-    name: "活動", copy: "文案", storeIds: ["s1"], templateFields: { questions: ["q"] },
-    reward: 50, quota: 100, placement: "task-center-top",
-  };
-
-  it("只接受規定欄位，獎勵與名額須為非負整數、版位須存在", () => {
-    expect(aiDraftProposalSchema.safeParse(proposal).success).toBe(true);
-    // 0 點、0 名額格式正確，由審核規則列為違規供修正，不當成 AI 失敗
-    expect(aiDraftProposalSchema.safeParse({ ...proposal, reward: 0, quota: 0 }).success).toBe(true);
-    for (const bad of [{ reward: -1 }, { quota: 1.5 }, { placement: "nowhere" }, { placement: "home-featured" }, { storeIds: [] }, { name: "" }, { extra: 1 }]) {
-      expect(aiDraftProposalSchema.safeParse({ ...proposal, ...bad }).success).toBe(false);
-    }
-  });
-});
 
 describe("預算估算", () => {
   it("以獎勵 × 名額估算最多發出的點數，並算出剩餘與是否超支", () => {

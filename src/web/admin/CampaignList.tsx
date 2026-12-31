@@ -71,7 +71,7 @@ export function CampaignList() {
           <ButtonLink to="/admin/campaigns/calendar">活動時間軸</ButtonLink>
           {editable && (
             <>
-              <ButtonLink to="/admin/campaigns/plan">用 AI 產生活動</ButtonLink>
+              <ButtonLink to="/admin/campaigns/generate">用 AI 產生活動</ButtonLink>
               <ButtonLink variant="primary" to="/admin/campaigns/new">新增活動</ButtonLink>
             </>
           )}
@@ -88,7 +88,7 @@ export function CampaignList() {
       <Muted>待審核、草稿和快結束的活動排在最前面。</Muted>
       <DataTable head={["活動", "狀態", "品牌", { name: "任務性質", wideOnly: true }, { name: "版位", wideOnly: true }, "活動期間", "完成人數"]} items={rows} error={list.error}
         empty={list.data?.campaigns.length === 0
-          ? { title: "目前沒有活動。", description: editable ? "新增活動，或上傳企劃，用 AI 產生活動。" : undefined }
+          ? { title: "目前沒有活動。", description: editable ? "新增活動，或輸入關鍵字，用 AI 產生活動。" : undefined }
           : { title: "沒有符合的活動。", action: <Button onClick={clear}>看全部活動</Button> }}>
         {(c) => {
           const left = endingInDays(c, today);

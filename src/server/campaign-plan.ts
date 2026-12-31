@@ -50,6 +50,12 @@ export function campaignSource(db: Db, campaignId: string): CampaignSource | nul
   return row ? { planId: row.planId, files: JSON.parse(row.files), fields: JSON.parse(row.fields) } : null;
 }
 
+/** 記下 AI 產生時每個欄位的來源，活動頁列出供審核 */
+export function saveCampaignSource(db: Db, campaignId: string, { planId, files, fields }: CampaignSource) {
+  db.prepare("INSERT INTO campaign_sources (campaign_id, plan_id, files, fields) VALUES (?, ?, ?, ?)")
+    .run(campaignId, planId, JSON.stringify(files), JSON.stringify(fields));
+}
+
 /** 活動編號 → 同一次產生的編號 */
 export function planIds(db: Db): Map<string, string> {
   return new Map(db.prepare("SELECT campaign_id, plan_id FROM campaign_sources").raw().all() as [string, string][]);
@@ -101,8 +107,7 @@ export async function generateCampaignPlan(
         draft, actor, provider, autoPublish: input.autoPublish && toConfirm.length === 0,
         note: fileNames.length > 0 ? `依據檔案：${fileNames.join("、")}` : "依據補充說明",
       });
-      db.prepare("INSERT INTO campaign_sources (campaign_id, plan_id, files, fields) VALUES (?, ?, ?, ?)")
-        .run(result.campaign.id, planId, JSON.stringify(fileNames), JSON.stringify(sources));
+      saveCampaignSource(db, result.campaign.id, { planId, files: fileNames, fields: sources });
       return { ...result, sources, toConfirm };
     });
   }).immediate();

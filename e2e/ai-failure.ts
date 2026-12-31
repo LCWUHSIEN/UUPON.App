@@ -11,7 +11,7 @@ export async function breakAi(page: Page, url: string, message: string, aiReason
 
 export const searchFailed = "AI 搜尋暫時無法使用，請改用關鍵字搜尋。";
 export const summaryFailed = "摘要暫時無法產生，請直接查看下方的問卷原文。原因：API 額度用完或請求太頻繁。";
-export const draftFailed = "AI 暫時無法產生草稿，你填寫的內容已保留，可重試或手動建立活動。原因：API 額度用完或請求太頻繁。";
+export const draftFailed = "AI 暫時無法產生方案，你填寫的內容與已產生的方案都已保留，可重試或手動建立活動。原因：API 額度用完或請求太頻繁。";
 export const aiDialog = (page: Page) => page.getByRole("dialog", { name: "AI 暫時無法使用" });
 
 /** 等淡入動畫結束再截圖 */

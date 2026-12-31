@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ASSISTANT_HISTORY_TURNS, assistantTools } from "./assistant";
 import { BRAND_VOICE_MAX } from "./brand";
 import { GIFT_MESSAGE_MAX } from "./gift";
+import { CANDIDATE_COUNT, COPY_LIMIT_MAX, COPY_LIMIT_MIN, copyStyleIds, KEYWORDS_MAX } from "./campaign-candidates";
 import { GIVEAWAY_NAME_MAX, GIVEAWAY_PICKUP_MAX, giveawayOrNull } from "./giveaway";
 import { placements } from "./campaign";
 import { detectImageType, MAX_IMAGE_BYTES } from "./images";
@@ -286,11 +287,12 @@ export const surveyTitlesSchema = z.strictObject({
   titles: z.array(z.strictObject({ group: z.number().int(), title: z.string() })),
 });
 
+const copyLimitMessage = `文案字數請填 ${COPY_LIMIT_MIN} 到 ${COPY_LIMIT_MAX} 的整數`;
 /** 點鑽人員給 AI 的活動需求 */
 export const campaignBriefSchema = z.strictObject({
   brandId: z.string().trim().min(1, "請選擇品牌"),
   audienceId: z.string().trim().min(1).nullable().default(null),
-  goal: z.string().trim().min(1, "請填寫行銷目標").max(200, "行銷目標最多 200 字"),
+  keywords: z.string().trim().min(1, "請填寫關鍵字").max(KEYWORDS_MAX, `關鍵字最多 ${KEYWORDS_MAX} 字`),
   /** 沒有填寫時，發布日就是開始日 */
   publishDate: z.iso.date("發布日的格式為 YYYY-MM-DD").nullable().default(null),
   startDate: z.iso.date("請填寫開始日（YYYY-MM-DD）"),
@@ -298,20 +300,44 @@ export const campaignBriefSchema = z.strictObject({
   budget: z.number("請填寫預算").int("預算必須是整數").min(1, "預算至少 1 點"),
   templateId: z.string().trim().min(1, "請選擇任務模板"),
   constraints: z.string().trim().max(300, "限制最多 300 字").default(""),
+  /** null 表示由 AI 建議 */
+  reward: z.number().int("會員回饋點數必須是整數").min(1, "會員回饋點數至少 1 點").nullable().default(null),
+  /** null 表示沒有贈品，AI 不能自己加 */
+  giveaway: giveawaySchema.nullable().default(null),
+  copyLimit: z.number(copyLimitMessage).int(copyLimitMessage).min(COPY_LIMIT_MIN, copyLimitMessage).max(COPY_LIMIT_MAX, copyLimitMessage).default(COPY_LIMIT_MAX),
+  /** null 表示由 AI 建議 */
+  copyStyle: z.enum(copyStyleIds).nullable().default(null),
   /** 通過相同審核規則後由系統自動核准並發布 */
   autoPublish: z.boolean().default(false),
 });
 
-/** AI 回傳的活動草稿提案；品牌、期間、預算與模板由需求決定，AI 不能更動 */
-export const aiDraftProposalSchema = z.strictObject({
-  name: z.string().trim().min(1).max(60),
-  copy: z.string().trim().min(1).max(300),
+const candidateText = {
+  angle: z.string().trim().min(1).max(40),
+  // 標題與文案超過字數時由 reviewCandidates 檢查，請 AI 修正一次；這裡只擋明顯不合理的長度
+  name: z.string().trim().min(1).max(500),
+  copy: z.string().trim().min(1).max(2000),
+};
+
+/** AI 回傳的一個活動方案；品牌、期間、預算、模板與贈品由需求決定，AI 不能更動 */
+export const aiCandidateSchema = z.strictObject({
+  ...candidateText,
+  copyStyle: z.enum(copyStyleIds),
   storeIds: z.array(z.string().min(1)).min(1).max(50),
-  templateFields: z.record(z.string(), z.unknown()),
   // 數值合不合理交給審核規則判斷（列出違規供修正），這裡只檢查格式
   reward: z.number().int().min(0),
   quota: z.number().int().min(0),
   placement: placementSchema.nullable(),
+});
+export const aiCandidatesSchema = z.strictObject({ candidates: z.array(aiCandidateSchema).min(1).max(CANDIDATE_COUNT) });
+
+/** 「換一個版本」：kept 是保留的方案，replaced 是要換掉的那一個 */
+export const candidateReplacementSchema = z.strictObject({
+  brief: campaignBriefSchema, kept: z.array(z.object(candidateText)).max(CANDIDATE_COUNT - 1), replaced: z.object(candidateText),
+});
+/** 建立選中的方案；畫面會附上顯示用的欄位，這裡略過 */
+export const candidateCampaignsSchema = z.strictObject({
+  brief: campaignBriefSchema,
+  candidates: z.array(z.object(aiCandidateSchema.shape)).min(1, "請至少選一個方案").max(CANDIDATE_COUNT),
 });
 
 /** AI 從文件讀出的一個活動。evidence 是每個欄位的依據，由 completeProposal 核對 */
