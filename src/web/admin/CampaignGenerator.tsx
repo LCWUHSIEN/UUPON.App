@@ -129,7 +129,7 @@ export function CampaignGenerator() {
       <Card>
         <Stack>
           <Heading level={2}>其他限制</Heading>
-          <Field label="限制（選填，例如：獎勵 40 點、名額 20、只在大安店、放首頁）">
+          <Field label="限制（選填，例如：獎勵 40 點、名額 20、只在大安店、清單置頂）">
             <TextArea value={form.constraints} maxLength={300} onChange={(e) => set({ constraints: e.target.value })} />
           </Field>
         </Stack>
