@@ -75,7 +75,7 @@ import { generateCampaignDraft } from "./campaign-draft";
 import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-summary";
 import { memberNotifications, readNotifications } from "./notifications";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
-import { summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
+import { surveyChoices, summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
 import { ruleBasedSmartSearch, type SmartSearchProvider } from "./ai/smart-search";
 import { memberSmartAiSearch, memberSmartSearch } from "./smart-search";
 import { memberAiSearch, memberNearby, memberSearch } from "./search";
@@ -321,6 +321,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   });
 
   app.get("/admin/campaigns/:id/task-records", (c) => c.json(campaignTaskRecords(db, c.req.param("id"))));
+  app.get("/admin/campaigns/:id/survey-choices", (c) => c.json(surveyChoices(db, c.req.param("id"))));
   app.get("/admin/campaigns/:id/survey-responses", (c) => 
     c.json(surveyResponses(db, c.req.param("id"), validate(responsePageSchema, c.req.query()).page)));
   app.get("/admin/campaigns/:id/participation", (c) => c.json(campaignParticipation(db, c.req.param("id"))));

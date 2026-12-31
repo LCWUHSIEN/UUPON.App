@@ -1,9 +1,9 @@
 import type { SurveyQuestion } from "./templates";
 
 /** 意見性質，依點鑽人員處理的優先順序排列 */
-export const opinionKinds = ["complaint", "suggestion", "praise"] as const;
+export const opinionKinds = ["complaint", "suggestion", "praise", "other"] as const;
 export type OpinionKind = (typeof opinionKinds)[number];
-export const opinionKindLabels: Record<OpinionKind, string> = { complaint: "不滿意", suggestion: "建議", praise: "稱讚" };
+export const opinionKindLabels: Record<OpinionKind, string> = { complaint: "不滿意", suggestion: "建議", praise: "稱讚", other: "其他意見" };
 
 /** 問卷摘要的一項重點：每項都要引用同一活動的回覆，讓點鑽人員回查原文 */
 export interface SummaryPoint {
@@ -101,7 +101,7 @@ export interface OpinionGroup {
 const plain = (text: string) => text.replace(/[\p{P}\p{S}\s]/gu, "");
 export const TITLE_MAX = 60;
 
-const groupKey = ({ topic, kind }: Opinion) => `${topic}:${kind === "praise"}`;
+const groupKey = ({ topic, kind }: Opinion) => `${topic}:${kind === "praise" || kind === "other" ? kind : "action"}`;
 
 /**
  * 同一則回覆的兩個意見分屬不同組，片段卻互相包含的回覆編號。
@@ -113,7 +113,7 @@ export function overlappingOpinions(opinions: Opinion[]): string[] {
 }
 
 /**
- * 依議題把意見分組，稱讚與需要處理的意見分開。
+ * 依議題把意見分組，稱讚、其他意見與需要處理的意見分開。
  * 片段不在該則原文裡的意見不採用；同組只要有一個不滿意，就列為不滿意，讓點鑽人員優先處理。
  */
 export function groupOpinions(opinions: Opinion[], answers: { responseId: string; text: string }[]): OpinionGroup[] {
@@ -154,4 +154,25 @@ export function tallyChoices(questions: SurveyQuestion[], answers: string[][]): 
     question: text,
     counts: options.map(({ label }) => ({ label, count: answers.filter((a) => a[index] === label).length })),
   }));
+}
+
+/** 最大餘數法，同餘數時依原順序分配，避免四捨五入後加總偏離 100%。 */
+export function distribution(counts: ChoiceTally["counts"]) {
+  const total = counts.reduce((sum, item) => sum + item.count, 0);
+  if (!total) return { total, rows: [] };
+  const rows = counts.map(item => ({ ...item, percent: Math.floor(item.count * 100 / total) }));
+  const remaining = 100 - rows.reduce((sum, row) => sum + row.percent, 0);
+  const remainder = (row: typeof rows[number]) => row.count * 100 % total;
+  const ranked = [...rows].sort((a, b) => remainder(b) - remainder(a));
+  for (const row of ranked.slice(0, remaining)) row.percent++;
+  return { total, rows };
+}
+
+/** 同一回覆在不同重點分別計數，只有被引用的回覆進入統計。 */
+export function tallyOpinions(points: SummaryPoint[]) {
+  const counts = opinionKinds.map(kind => ({
+    label: opinionKindLabels[kind],
+    count: points.filter(p => p.kind === kind).reduce((sum, p) => sum + new Set(p.responseIds).size, 0),
+  }));
+  return { responses: new Set(points.flatMap(p => p.responseIds)).size, ...distribution(counts) };
 }
