@@ -8,6 +8,7 @@ import { useOperator, useSession } from "./operator";
 function AdminShell({ onDisplayTimeChange, children }: { onDisplayTimeChange: () => void; children: ReactNode }) {
   const op = useOperator();
   const { logOut } = useSession();
+  const [leaving, setLeaving] = useState(false);
   const mayDemo = can(op.role, "demo-settings");
   const { pathname } = useLocation();
   const [displayTime, setDisplayTime] = useState("");
@@ -45,7 +46,7 @@ function AdminShell({ onDisplayTimeChange, children }: { onDisplayTimeChange: ()
               <Button onClick={apply}>套用</Button>
             </>
           )}
-          <Button onClick={logOut}>登出</Button>
+          <Button disabled={leaving} onClick={() => { setLeaving(true); void logOut(); }}>{leaving ? "登出中…" : "登出"}</Button>
         </>
       }
     >

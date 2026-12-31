@@ -28,7 +28,7 @@ export const roles = {
   },
   editor: {
     label: "編輯",
-    description: "建立與修改活動、品牌與門市資料，活動要送審後由審核者發布。",
+    description: "建立與修改活動、品牌與門市資料，活動要送審後由審核者或管理者發布。",
     permissions: ["campaign-edit", "catalog-edit"],
     actions: { draft: ["submit", "cancel"], pending: ["cancel"] },
   },
@@ -45,9 +45,11 @@ export type Role = keyof typeof roles;
 /** 點鑽管理端的帳號；角色由帳號決定（ADR 0035） */
 export interface AdminAccount { id: string; role: Role }
 
+/** 登入後幾小時失效，依實際時間計算 */
+export const SESSION_HOURS = 8;
+
 /** 寫進紀錄的操作者：帳號加上當時的角色 */
 export const signature = ({ id, role }: AdminAccount) => `${id}（${roles[role].label}）`;
-export const roleIds = Object.keys(roles) as [Role, ...Role[]];
 
 export function can(role: Role, permission: Permission): boolean {
   return (roles[role].permissions as readonly Permission[]).includes(permission);

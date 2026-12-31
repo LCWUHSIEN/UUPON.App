@@ -95,7 +95,7 @@ test("編輯看不到紀錄、系統問題與展示時間；管理者可以設�
 test("使用途中登入失效，回到登入頁並說明原因，重新登入後回到同一頁", async ({ page }) => {
   await page.goto("/admin");
   await submitLogin(page, "mb01");
-  await expect(nav(page)).toBeVisible();
+  await expect(page.getByRole("link", { name: "雲豆咖啡新品" })).toBeVisible();
   const db = new Database("data/e2e.db");
   db.exec("UPDATE admin_sessions SET expires_at = '2000-01-01T00:00:00'");
   db.close();
@@ -107,6 +107,21 @@ test("使用途中登入失效，回到登入頁並說明原因，重新登入�
   await expect(page.getByText("登入已失效，請重新登入。")).toBeVisible();
   await submitLogin(page, "mb01");
   await expect(page).toHaveURL("/admin/redemptions");
+});
+
+test("在另一個分頁換帳號後，回到原分頁會顯示新的帳號與權限", async ({ page, context }) => {
+  await page.goto(survey);
+  await submitLogin(page, "ep01");
+  await expect(page.getByRole("button", { name: "送審" })).toBeVisible();
+  const other = await context.newPage();
+  await other.goto("/admin");
+  await (await openAccount(other)).getByRole("button", { name: "登出" }).click();
+  await submitLogin(other, "mb01");
+  await expect(nav(other)).toBeVisible();
+
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("button", { name: /^帳號/ })).toContainText("mb01（管理者）");
+  await expect(page.getByRole("button", { name: "核准並發布" })).toBeVisible();
 });
 
 for (const [width, height] of [[320, 640], [390, 844], [1440, 900]]) {

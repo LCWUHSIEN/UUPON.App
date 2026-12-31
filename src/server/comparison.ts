@@ -146,11 +146,13 @@ async function expectOk(app: App, method: string, path: string, body?: unknown, 
 }
 
 /** 準備題目要發布活動與設定展示時間，以示範的管理者帳號登入 */
-async function logInAsAdmin(app: App): Promise<string | undefined> {
+async function logInAsAdmin(app: App): Promise<string> {
   const res = await app.request("/api/admin/login", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: "mb01", password: DEMO_PASSWORD }),
   });
-  return res.headers.get("set-cookie")?.split(";")[0];
+  const cookie = res.headers.get("set-cookie")?.split(";")[0];
+  if (!cookie) throw new Error(`題目準備失敗：無法登入管理端（${res.status}）`);
+  return cookie;
 }
 
 /** 透過真實的 API 流程建立會員狀態：完成 #2 問卷得 50 點；需要時再完成 #11 指定消費（+30）或兌換 #3 的拿鐵券（−40） */

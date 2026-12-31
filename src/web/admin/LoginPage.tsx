@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import { SESSION_HOURS } from "../../shared/roles";
 import { AdminLoginFrame, Alert, Button, Card, Field, Heading, Input, Stack, TextLink } from "../ui";
 import { useSession } from "./operator";
 
@@ -28,7 +29,7 @@ export function LoginPage() {
         <form onSubmit={(event) => { event.preventDefault(); if (!pending) void submit(); }}>
           <Stack gap={16}>
             <Heading level={1}>登入點鑽管理端</Heading>
-            {expired && error === null && <Alert tone="warn">登入已失效，請重新登入。登入滿 8 小時會自動失效。</Alert>}
+            {expired && error === null && <Alert tone="warn">登入已失效，請重新登入。{`登入滿 ${SESSION_HOURS} 小時會自動失效。`}</Alert>}
             <Field label="帳號">
               <Input value={form.account} onChange={(e) => setForm({ ...form, account: e.target.value })} autoComplete="username" autoFocus />
             </Field>

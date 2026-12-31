@@ -1,11 +1,10 @@
 import { createHash, randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import type { AdminAccount, Role } from "../shared/roles";
+import { SESSION_HOURS, type AdminAccount, type Role } from "../shared/roles";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { wallClock } from "./settings";
 
-const SESSION_HOURS = 8;
 const KEY_LENGTH = 32;
 
 /** 示範帳號（ADR 0035）。密碼刻意從寬，登入只示範流程；放入真實資料前必須更換 */

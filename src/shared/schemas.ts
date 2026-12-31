@@ -6,7 +6,6 @@ import { placements } from "./campaign";
 import { detectImageType, MAX_IMAGE_BYTES } from "./images";
 import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, radiusOptions, testLocations, type TestLocationId } from "./search";
 import { operationGroupIds } from "./operation-log";
-import { roleIds } from "./roles";
 import { opinionKinds, opinionTopics, TITLE_MAX } from "./survey-summary";
 import { MAX_SURVEY_QUESTIONS } from "./templates";
 
@@ -55,8 +54,8 @@ export const campaignDraftSchema = z.object({
 
 /** 手機鍵盤常自動把第一個字改成大寫，帳號不分大小寫 */
 export const loginSchema = z.object({
-  account: z.string("請填寫帳號").trim().toLowerCase().max(100, "帳號太長"),
-  password: z.string("請填寫密碼").max(200, "密碼太長"),
+  account: z.string("請填寫帳號").trim().toLowerCase().max(100, "帳號或密碼不正確"),
+  password: z.string("請填寫密碼").max(200, "帳號或密碼不正確"),
 });
 
 

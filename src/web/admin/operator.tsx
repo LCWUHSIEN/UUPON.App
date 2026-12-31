@@ -24,8 +24,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     api<Session>("/admin/session").then(setSession, (e: Error) => setError(e.message));
   };
   useEffect(load, []);
-  // 使用途中被伺服器要求登入，表示登入已失效
-  useEffect(() => onLoginRequired(() => setSession({ account: null, expired: true })), []);
+  // 途中被伺服器要求登入，或回到這個分頁時，重新確認帳號：可能已失效，也可能在另一個分頁換了帳號。
+  // 確認失敗時維持原狀，下一次操作仍由伺服器判斷
+  useEffect(() => {
+    const refresh = () => { api<Session>("/admin/session").then(setSession, () => {}); };
+    const stop = onLoginRequired(refresh);
+    window.addEventListener("focus", refresh);
+    return () => { stop(); window.removeEventListener("focus", refresh); };
+  }, []);
 
   if (error !== null) {
     return <AdminLoginFrame><Stack><Alert tone="danger">{error}</Alert><Button onClick={load}>再試一次</Button></Stack></AdminLoginFrame>;
