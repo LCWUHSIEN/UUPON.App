@@ -12,9 +12,8 @@ test("會員完成雲豆咖啡問卷後取得點數，點鑽管理端可核對�
 
   await page.goto("/");
   await expect(page.getByText("點數餘額 0 點")).toBeVisible();
-  const card = page.getByTestId(`campaign-${id}`);
-  // 整張卡可點，直接進入任務頁
-  await card.getByRole("link", { name: "品牌問卷：雲豆咖啡新品" }).click();
+  // 整列可點，直接進入任務頁
+  await page.getByTestId(`earn-${id}`).getByRole("link", { name: "雲豆咖啡新品" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "雲豆咖啡新品" })).toBeVisible();
   await expect(fact(page, "資格")).toHaveText("可參與");
   await expect(fact(page, "完成條件")).toHaveText("回答 2 題問卷。");
