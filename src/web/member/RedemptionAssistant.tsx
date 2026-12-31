@@ -39,7 +39,9 @@ function ComboCard({ combo, index }: { combo: AssistantReply["combos"][number]; 
  * 兌換助理（ADR 0019）：會員自由提問與追問，AI 決定要查什麼。對話只留在這個畫面。
  * 只有最新一則回答附上可以兌換的卡片，兌換由會員在對話框確認。
  */
-export function RedemptionAssistant({ location, onTalking, onRedeemed, onKeyword }: {
+export function RedemptionAssistant({ initialText = "", location, onTalking, onRedeemed, onKeyword }: {
+  /** 先填好的提問，不會自動送出 */
+  initialText?: string;
   location: Location;
   /** 開始或結束對話，讓外層隱藏或顯示附近清單 */
   onTalking: (talking: boolean) => void;
@@ -47,7 +49,7 @@ export function RedemptionAssistant({ location, onTalking, onRedeemed, onKeyword
   onKeyword: (text: string) => void;
 }) {
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText.slice(0, 200));
   const [asking, setAsking] = useState<string | null>(null);
   const [failure, setFailure] = useState<Error | null>(null);
   const attempt = useRef(0);

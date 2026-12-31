@@ -46,7 +46,7 @@ describe("預算自動帶入", () => {
 describe("複製為新活動", () => {
   const source = {
     name: "冬季問卷", brandId: "b", storeIds: ["s"], templateId: "survey", templateFields: { questions: ["q"] }, copy: "文案",
-    publishDate: "2026-12-18", startDate: "2026-12-20", endDate: "2027-01-31", reward: 50, quota: 100, budget: 5000, placement: "home-featured" as const,
+    publishDate: "2026-12-18", startDate: "2026-12-20", endDate: "2027-01-31", reward: 50, quota: 100, budget: 5000, placement: "task-center-top" as const,
     giveaway: { name: "隨行杯", quantity: 100, pickup: "到店領取" },
   };
   it("帶入內容、名稱加上（複製），日期要重新填", () => {

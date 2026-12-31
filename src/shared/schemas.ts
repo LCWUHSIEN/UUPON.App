@@ -1,3 +1,4 @@
+import { searchKinds } from "./smart-search";
 import { planFieldIds } from "./campaign-plan";
 import { z } from "zod";
 import { ASSISTANT_HISTORY_TURNS, assistantTools } from "./assistant";
@@ -44,6 +45,10 @@ const giveawaySchema = z.object({
   pickup: z.string().trim().max(GIVEAWAY_PICKUP_MAX, `領取方式最多 ${GIVEAWAY_PICKUP_MAX} 字`).default(""),
 }).transform(giveawayOrNull);
 
+/** 舊的版位代碼（首頁精選、為你推薦）一律拒絕，並說明現在能選什麼 */
+const placementSchema = z.enum(Object.keys(placements) as [keyof typeof placements],
+  { error: `版位只能選「${Object.values(placements).join("」、「")}」或不指定；「首頁精選」已經移除` });
+
 /** 活動草稿的輸入格式。欄位可以留空，必要欄位留到審核時才檢查。 */
 export const campaignDraftSchema = z.object({
   name: z.string().default(""),
@@ -58,7 +63,7 @@ export const campaignDraftSchema = z.object({
   reward: optionalInt.default(null),
   quota: optionalInt.default(null),
   budget: optionalInt.default(null),
-  placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable().default(null),
+  placement: placementSchema.nullable().default(null),
   giveaway: giveawaySchema.nullable().default(null),
 });
 
@@ -129,6 +134,26 @@ export const searchQuerySchema = z.object({
 /** 智慧搜尋：任務、商品與品牌的關鍵字 */
 export const smartSearchQuerySchema = z.object({
   q: z.string({ error: "請輸入關鍵字" }).trim().min(1, "請輸入關鍵字").max(100, "關鍵字最多 100 個字"),
+});
+
+const pointsLimitSchema = z.number().int().min(0).max(100_000).nullable();
+
+/** 智慧搜尋的 AI 輸出；不符合這個格式就視為 AI 失敗 */
+export const smartSearchConditionSchema = z.strictObject({
+  kinds: z.array(z.enum(searchKinds)).max(3),
+  isSurvey: z.boolean().nullable(),
+  brand: z.string().trim().min(1).max(50).nullable(),
+  category: z.string().trim().min(1).max(20).nullable(),
+  keywords: z.array(z.string().trim().min(1).max(30)).max(5),
+  minPoints: pointsLimitSchema,
+  maxPoints: pointsLimitSchema,
+  needsCalculation: z.boolean(),
+});
+
+/** 智慧搜尋的一句話；condition 是畫面帶回的先前條件，有帶時不再呼叫 AI */
+export const smartSearchAiSchema = z.strictObject({
+  ...smartSearchQuerySchema.shape,
+  condition: smartSearchConditionSchema.optional(),
 });
 
 /** AI 搜尋：以問句取代關鍵字，其餘條件與關鍵字搜尋相同 */
@@ -285,7 +310,7 @@ export const aiCandidateSchema = z.strictObject({
   // 數值合不合理交給審核規則判斷（列出違規供修正），這裡只檢查格式
   reward: z.number().int().min(0),
   quota: z.number().int().min(0),
-  placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable(),
+  placement: placementSchema.nullable(),
 });
 export const aiCandidatesSchema = z.strictObject({ candidates: z.array(aiCandidateSchema).min(1).max(CANDIDATE_COUNT) });
 
@@ -313,7 +338,7 @@ export const aiPlannedCampaignSchema = z.strictObject({
   reward: z.number().int().min(0).nullable(),
   quota: z.number().int().min(0).nullable(),
   budget: z.number().int().min(0).nullable(),
-  placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable(),
+  placement: placementSchema.nullable(),
   evidence: z.array(z.strictObject({
     field: z.enum(planFieldIds),
     origin: z.enum(["document", "note", "ai"]),

@@ -28,6 +28,7 @@ import {
   nearbySchema,
   responsePageSchema,
   searchQuerySchema,
+  smartSearchAiSchema,
   smartSearchQuerySchema,
   storeSchema,
   giftSchema,
@@ -77,7 +78,8 @@ import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-su
 import { memberNotifications, readNotifications } from "./notifications";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
 import { surveyChoices, summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
-import { memberSmartSearch } from "./smart-search";
+import { ruleBasedSmartSearch, type SmartSearchProvider } from "./ai/smart-search";
+import { memberSmartAiSearch, memberSmartSearch } from "./smart-search";
 import { memberAiSearch, memberNearby, memberSearch } from "./search";
 import { displayDate, getDisplayTime, setDisplayTime } from "./settings";
 import { checkInToday, memberCheckIn } from "./check-ins";
@@ -125,6 +127,7 @@ const operator = (c: Context<AdminEnv>) => signature(c.get("account"));
 export interface AppOptions {
   /** 折抵搜尋的 AI；預設為規則對照的模擬 AI */
   searchIntent?: SearchIntentProvider;
+  smartSearch?: SmartSearchProvider;
   /** 問卷摘要的 AI；預設為關鍵字對照的模擬 AI */
   surveySummary?: SurveySummaryProvider;
   /** 用關鍵字產生活動方案；預設為規則對照的模擬 AI */
@@ -137,6 +140,7 @@ export interface AppOptions {
 
 export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions = {}) {
   const assistant = options.assistant ?? scriptedRedemptionAssistant;
+  const smartSearch = options.smartSearch ?? ruleBasedSmartSearch;
   const searchIntent = options.searchIntent ?? ruleBasedSearchIntent;
   const surveySummary = options.surveySummary ?? keywordSurveySummary;
   const summaryCache: SummaryCache = new Map();
@@ -366,6 +370,8 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     c.json(setMemberInterests(db, member(c), (await parse(c, interestsSchema)).categoryIds)));
   app.get("/member/recommendations", (c) => c.json(memberRecommendations(db, member(c))));
   app.get("/member/smart-search", (c) => c.json(memberSmartSearch(db, member(c), validate(smartSearchQuerySchema, c.req.query()).q)));
+  // 只查詢，不改變資料；用 POST 是因為會用掉 AI 額度，不該被快取或預先載入
+  app.post("/member/smart-search/ai", async (c) => c.json(await memberSmartAiSearch(db, member(c), smartSearch, await parse(c, smartSearchAiSchema))));
   app.get("/member/search/options", (c) => c.json({
     locations: testLocations.map(({ id, name }) => ({ id, name })),
     radiusOptions,

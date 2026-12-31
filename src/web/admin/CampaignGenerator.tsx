@@ -238,7 +238,7 @@ export function CampaignGenerator() {
           </FieldRow>
           {!brand && <Muted>選了合作品牌後，才能確認可不可以選「品牌專屬」。</Muted>}
           {brandStyleProblem && <Alert tone="info">{brandStyleProblem}可以到<TextLink to="/admin/catalog">品牌與門市</TextLink>填寫。</Alert>}
-          <Field label="限制（選填，例如：名額 20、只在大安店、放首頁）">
+          <Field label="限制（選填，例如：名額 20、只在大安店、清單置頂）">
             <TextArea value={form.constraints} maxLength={300} onChange={(e) => set({ constraints: e.target.value })} />
           </Field>
         </Stack>

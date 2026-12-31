@@ -63,7 +63,7 @@ export const ruleBasedCampaignCandidates: CampaignCandidatesProvider = {
     const quota = numberAfter(constraints, /名額\s*(\d+)/) ?? Math.max(1, Math.floor(brief.budget / Math.max(1, reward)));
     const named = stores.filter((s) => constraints.includes(s.name.replace(brand.name, "").trim().replace(/店$/, "")));
     const wanted = `${brief.keywords}${constraints}`;
-    const placement: Placement | null = /首頁/.test(wanted) ? "home-featured" : /置頂/.test(wanted) ? "task-center-top" : null;
+    const placement: Placement | null = /置頂/.test(wanted) ? "task-center-top" : null;
     const copyStyle = brief.copyStyle ?? "lively";
     // 換一個版本時從被換掉的角度往後輪，連按幾次會看到不同的角度
     const start = angles.findIndex((a) => a.angle === replaced?.angle) + 1;

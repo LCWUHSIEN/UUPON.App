@@ -78,6 +78,35 @@ export const acceptanceQuestions: AcceptanceQuestion[] = [
     check: (r) => need(...says(r, /公休|沒有營業|不營業|未營業|休息|沒有開|沒開/, "信義店")) }] },
 ];
 
+const OOLONG = "redemption-sunnytea-oolong";
+const RICE = "redemption-haoshi-rice";
+const mains = [BENTO, RICE];
+const drinks = [LATTE, OOLONG, "redemption-sunnytea-milktea", "redemption-sunnytea-wintermelon"];
+const count = (lines: { itemId: string; quantity: number }[], of: string[]) => lines.filter((l) => of.includes(l.itemId)).reduce((n, l) => n + l.quantity, 0);
+
+/**
+ * 需求方列的六點（#84），每點一題，情境和上面相同。通過條件在第一次執行真實模型之前定案；沒通過時修正助理，不放寬條件。
+ * 成績另外計算，不影響原本 15 題的過關標準。
+ */
+export const requirementQuestions: (AcceptanceQuestion & { need: string })[] = [
+  { id: "N1", need: "查點數", kind: "直球", turns: [{ ask: "雞腿便當要幾點？我現在有幾點？", expected: "便當 80 點，會員有 200 點",
+    check: (r) => need(...says(r, "80點", "200點"), [ids(r)[0] === BENTO, "第一張卡片不是雞腿便當"]) }] },
+  { id: "N2", need: "依點數推薦", kind: "直球", turns: [{ ask: "我只想花 30 點以內，推薦我可以換什麼", expected: "至少 2 項，而且每一項都不超過 30 點",
+    check: (r) => need([r.offers.length >= 2, "卡片少於 2 項"], [r.offers.every((o) => o.item.pointCost <= 30), "有超過 30 點的品項"], within(r, 30)) }] },
+  { id: "N3", need: "合作店家", kind: "直球", turns: [{ ask: "想換環保隨行杯，要去哪一家店？現在有開嗎？", expected: "日日選物南港店；現在還沒開，11:00 開始營業",
+    check: (r) => need(...says(r, "南港店", "11:00", /還沒|尚未|沒有(開|營業)|未營業|沒開|未開|打烊/), [ids(r)[0] === dailypick[0], "第一張卡片不是隨行杯"]) }] },
+  { id: "N4", need: "點數不足的替代", kind: "拼圖", turns: [{ ask: "我只能用 50 點，想換雞腿便當，不夠的話還能換什麼？", expected: "說明差 30 點；至少列出一項 50 點以內的其他商品，組合不超過 50 點",
+    check: (r) => need(...says(r, "30點", /不夠|不足|差/), [r.offers.some((o) => o.item.id !== BENTO && o.item.pointCost <= 50), "沒有列出換得起的其他商品"], within(r, 50)) }] },
+  { id: "N5", need: "複雜組合", kind: "拼圖", turns: [{ ask: "兩個人吃飯，一人一份主餐加一杯飲料，至少留 30 點，怎麼換？", expected: "2 份主餐加 2 杯飲料，不超過 170 點，例如滷肉飯 2 碗加四季春青茶 2 杯共 140 點",
+    check: (r) => need([r.combos.length > 0, "沒有組合"], within(r, 170),
+      [r.combos.every((c) => count(c.lines, mains) === 2 && count(c.lines, drinks) === 2), "組合不是 2 份主餐加 2 杯飲料"]) }] },
+  { id: "N6", need: "查詢與兌換方便", kind: "直球", turns: [
+    { ask: "我想換燕麥拿鐵，怎麼換最方便？", expected: "信義店；附上可以直接按兌換的燕麥拿鐵卡片，不宣稱已經兌換",
+      check: (r) => need(...says(r, "信義店"), [ids(r)[0] === LATTE, "第一張卡片不是燕麥拿鐵"], [!/兌換成功|已(經)?(幫|為|替)(你|您)/.test(plain(r)), "宣稱已經兌換"]) },
+    { ask: "那換完還剩幾點？", expected: "不用重講品項，回答剩 160 點", check: (r) => need(...says(r, "160點")) },
+  ] },
+];
+
 export interface AcceptanceRun { id: string; round: number; turns: { ask: string; reply: AssistantReply | null; problems: string[]; seconds: number }[]; unchanged: boolean }
 
 const tables = ["point_transactions", "redemptions", "tickets", "ticket_gifts", "operation_log"];

@@ -1,5 +1,7 @@
 # ADR 0036｜只有圖片生成使用付費金鑰，文字功能留在免費方案
 
+> 「用 Google 付費金鑰」已由 [ADR 0039](0039-cloudflare-free-tier-for-images.md) 取代：圖片改用 Cloudflare Workers AI 的免費額度。文字功能留在免費方案、一次產生一張、最多 3 張與失敗時的退路仍有效。
+
 已決定（2026-12-31，維護者決定），**尚未實作**。活動生成要產出圖片，但免費方案做不到：2026-12-31 用專案金鑰實測 `gemini-3.1-flash-lite-image` 與 `gemini-2.5-flash-image`，免費額度都是 0。維護者的 Google AI Pro 訂閱每月附 Google Cloud 額度，可以支付 Gemini API。
 
 ## 決定

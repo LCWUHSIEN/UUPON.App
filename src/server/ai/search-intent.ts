@@ -13,7 +13,7 @@ export interface SearchIntentProvider {
 }
 
 /** 規則對照的詞彙表：問句中出現左邊的詞，就理解為右邊的類別 */
-const categoryVocabulary: Record<string, string[]> = {
+export const categoryVocabulary: Record<string, string[]> = {
   咖啡: ["咖啡", "coffee", "咖啡店", "咖啡廳"],
   烘焙甜點: ["麵包", "烘焙", "甜點", "蛋糕", "吐司"],
   飲料: ["飲料", "手搖", "奶茶", "果汁"],

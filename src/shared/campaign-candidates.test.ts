@@ -120,7 +120,7 @@ describe("方案檢查", () => {
     expect(aiCandidatesSchema.safeParse({ candidates: [full] }).success).toBe(true);
     // 0 點、0 名額格式正確，由審核規則列為違規供修正，不當成 AI 失敗
     expect(aiCandidatesSchema.safeParse({ candidates: [{ ...full, reward: 0, quota: 0 }] }).success).toBe(true);
-    for (const bad of [{ reward: -1 }, { quota: 1.5 }, { placement: "nowhere" }, { storeIds: [] }, { name: "" }, { giveaway }]) {
+    for (const bad of [{ reward: -1 }, { quota: 1.5 }, { placement: "nowhere" }, { placement: "home-featured" }, { storeIds: [] }, { name: "" }, { giveaway }]) {
       expect(aiCandidatesSchema.safeParse({ candidates: [{ ...full, ...bad }] }).success, JSON.stringify(bad)).toBe(false);
     }
   });
@@ -128,7 +128,7 @@ describe("方案檢查", () => {
 
 describe("欄位來源", () => {
   const full = campaignBriefSchema.parse(brief);
-  const origins = (patch: object, placement: "home-featured" | null = null) =>
+  const origins = (patch: object, placement: "task-center-top" | null = null) =>
     Object.fromEntries(Object.entries(candidateSources({ ...full, ...patch }, { placement }, true)).map(([k, v]) => [k, v?.origin]));
 
   it("表單填的標示表單填寫，AI 補上的標示 AI 建議", () => {
@@ -136,7 +136,7 @@ describe("欄位來源", () => {
       brandId: "form", templateId: "form", startDate: "form", endDate: "form", budget: "form",
       reward: "ai", quota: "ai", storeIds: "ai", templateFields: "ai", copyStyle: "ai",
     });
-    expect(origins({ reward: 50, copyStyle: "formal", giveaway, publishDate: "2026-12-19" }, "home-featured")).toMatchObject({
+    expect(origins({ reward: 50, copyStyle: "formal", giveaway, publishDate: "2026-12-19" }, "task-center-top")).toMatchObject({
       reward: "form", copyStyle: "form", giveaway: "form", publishDate: "form", placement: "ai",
     });
   });
