@@ -49,6 +49,14 @@ export function surveyResponseCounts(db: Db): Map<string, number> {
   return new Map(rows.map(({ id, n }) => [id, n]));
 }
 
+/** 摘要失敗時仍可查詢整份問卷，不受原文分頁限制。 */
+export function surveyChoices(db: Db, campaignId: string) {
+  return db.transaction(() => {
+    const { questions } = surveyCampaign(db, campaignId);
+    return tallyChoices(questions, responseViews(db, campaignId).map(r => r.answers.map(a => a.answer)));
+  })();
+}
+
 export function surveyResponses(db: Db, campaignId: string, page?: number): SurveyResponses {
   return db.transaction(() => {
     const { campaign } = surveyCampaign(db, campaignId);

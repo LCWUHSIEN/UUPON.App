@@ -1116,3 +1116,55 @@ export function SideLayout({ side, sideLabel, label, children }: {
     </div>
   );
 }
+
+const chartColors = ["blue", "orange", "green", "purple", "cyan", "red", "brown", "pink", "indigo", "teal"];
+const chartColor = (index: number) => `var(--color-data-categorical-${chartColors[index % chartColors.length]})`;
+
+/** 圖像為輔助，完整資料由可讀的文字清單提供。 */
+export function DistributionChart({ title, caption, data, initial, unit }: {
+  title: string;
+  caption?: string;
+  data: { total: number; rows: { label: string; count: number; percent: number }[] };
+  initial: "bar" | "pie";
+  unit: string;
+}) {
+  const [mode, setMode] = useState(initial);
+  const { rows, total } = data;
+  let end = 0;
+  const slices = rows.map(({ count }, i) => {
+    const start = end;
+    end += count / total;
+    return `${chartColor(i)} ${start}turn ${end}turn`;
+  });
+  return (
+    <figure aria-label={title} className="ui-distribution">
+      <Stack gap={8}>
+        <Row align="between">
+          <strong>{title}</strong>
+          {total > 0 && <Chips label={`${title}圖型`} value={mode} onChange={setMode}
+            items={[{ value: "bar", label: "柱狀圖" }, { value: "pie", label: "圓餅圖" }]} />}
+        </Row>
+        {caption && <Muted>{caption}</Muted>}
+        {total === 0 ? <Muted>目前沒有可統計的資料。</Muted> : (
+          <div className="ui-distribution-body">
+            {mode === "pie" && <div aria-hidden="true" className="ui-distribution-pie"
+              style={{ background: `conic-gradient(${slices.join(",")})` }} />}
+            <ul>
+              {rows.map(({ label, count, percent }, i) => (
+                <li key={i}>
+                  <div>
+                    <span><i aria-hidden="true" style={{ background: chartColor(i) }} />{label}</span>
+                    <strong>{count} {unit}（{percent}%）</strong>
+                  </div>
+                  {mode === "bar" && <div aria-hidden="true" className="ui-distribution-track">
+                    <span style={{ width: `${count / total * 100}%`, background: chartColor(i) }} />
+                  </div>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Stack>
+    </figure>
+  );
+}

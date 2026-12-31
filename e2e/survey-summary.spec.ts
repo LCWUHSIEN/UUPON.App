@@ -36,7 +36,7 @@ test("點鑽人員查看已結束問卷的摘要，並從重點開啟相關原�
   await expect(summary.getByRole("heading", { name: "問卷摘要" })).toBeVisible();
   await expect(summary).toContainText("目前為模擬 AI（關鍵字對照），只驗證操作流程");
   await expect(summary).toContainText("共 18 則去識別化回覆");
-  await expect(summary.getByRole("row", { name: "我會想試試看 10" })).toBeVisible();
+  await expect(summary.getByText("我會想試試看", { exact: true })).toBeVisible();
 
   const sweetness = summary.locator("[data-testid^=summary-point-]", { hasText: "甜度偏高" });
   await sweetness.getByRole("button", { name: "查看原文（3 則）" }).click();
@@ -60,14 +60,14 @@ test("摘要重點可以依意見性質篩選，也可以重新產生", async ({
   await page.goto(`/admin/campaigns/${autumn}`);
   const summary = page.getByTestId("survey-summary");
   const points = summary.getByTestId(/^summary-point-/);
-  await expect(points).toHaveCount(6);
+  await expect(points).toHaveCount(7);
   await summary.getByRole("button", { name: /^稱讚/ }).click();
   await expect(points).toHaveCount(1);
   await expect(points).toContainText("喜歡秋季飲品的風味");
   const regenerated = page.waitForResponse((r) => r.url().endsWith("/survey-summary?refresh=1") && r.ok());
   await summary.getByRole("button", { name: "重新產生摘要" }).click();
   await regenerated;
-  await expect(points).toHaveCount(6);
+  await expect(points).toHaveCount(7);
 });
 
 test("摘要失敗時提示，點鑽人員仍能查看全部問卷原文", async ({ page }) => {
@@ -78,6 +78,7 @@ test("摘要失敗時提示，點鑽人員仍能查看全部問卷原文", async
   await page.keyboard.press("Escape");
   await expect(aiDialog(page)).toBeHidden();
   await expect(page.getByTestId("survey-summary")).toContainText(summaryFailed);
+  await expect(page.getByTestId("survey-summary").getByText("我會想試試看", { exact: true })).toBeVisible();
   await expect(page.getByTestId("survey-summary").locator("[data-testid^=summary-point-]")).toHaveCount(0);
   // 摘要失敗時原文直接展開
   await expect(page.getByTestId("survey-response-1")).toBeVisible();
@@ -114,4 +115,35 @@ test("會員填寫開放式題目，點鑽人員在同一活動看到去識別�
   const response = page.getByTestId("survey-response-1");
   await expect(response).toContainText("希望有無糖的熱可可，聯絡我 [已遮蔽]");
   await expect(page.getByTestId("survey-responses")).not.toContainText("demo-member");
+});
+
+for (const width of [390, 1280]) {
+  test(`摘要圖表獨立切換與其他意見篩選 ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/admin/campaigns/${autumn}#survey-summary`);
+    const summary = page.getByTestId("survey-summary");
+    const charts = summary.getByRole("figure");
+    const choice = charts.first();
+    const opinions = charts.last();
+    await expect(choice.getByRole("button", { name: "柱狀圖", pressed: true })).toBeVisible();
+    await expect(opinions.getByRole("button", { name: "圓餅圖", pressed: true })).toBeVisible();
+    await expect(choice).toContainText("10 票");
+    await expect(opinions).toContainText(/共 \d+ 則回覆、\d+ 個意見/);
+    expect(await charts.evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth))).toBe(true);
+    await summary.screenshot({ path: evidence(`issue-78/charts-${width}.png`) });
+    await choice.getByRole("button", { name: "圓餅圖" }).click();
+    await opinions.getByRole("button", { name: "柱狀圖" }).click();
+    await expect(choice.getByRole("button", { name: "圓餅圖", pressed: true })).toBeVisible();
+    await summary.getByRole("button", { name: /^其他意見/ }).click();
+    await expect(summary.getByTestId(/^summary-point-/)).toHaveCount(1);
+    await expect(summary.getByTestId("summary-uncited")).toBeVisible();
+  });
+}
+
+test("已發布問卷沒有回覆時說明空狀態，不顯示虛構比例", async ({ page }) => {
+  await page.goto("/admin/campaigns/campaign-dailypick-survey");
+  const summary = page.getByTestId("survey-summary");
+  await expect(summary).toContainText("共 0 則去識別化回覆");
+  await expect(summary).toContainText("目前沒有可統計的資料");
+  await expect(summary).not.toContainText("%");
 });

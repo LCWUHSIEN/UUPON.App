@@ -17,6 +17,7 @@ export interface SurveySummaryProvider {
 
 /** 模擬 AI 用的主題：文字含任一關鍵字就歸入該主題。只為示範資料準備，沒有呼叫真實模型。 */
 const themes = [
+  { title: "假日人很多", kind: "other", keywords: ["假日人很多"] },
   { title: "甜度偏高，希望可以調整甜度", kind: "complaint", keywords: ["太甜", "半糖", "糖漿", "減糖"] },
   { title: "價格偏高，希望有更多優惠", kind: "complaint", keywords: ["貴", "價格", "優惠", "便宜"] },
   { title: "關注燕麥奶等植物奶選擇", kind: "suggestion", keywords: ["燕麥", "植物奶", "豆奶"] },
