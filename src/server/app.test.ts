@@ -2966,6 +2966,33 @@ describe("品牌與產品的圖片", () => {
   const latte = async () => (await call("GET", "/api/member/redemption-items")).body.items
     .find((i: { id: string }) => i.id === "redemption-cloudbean-latte");
   const storedImages = () => (db.prepare("SELECT COUNT(*) AS n FROM images").get() as { n: number }).n;
+  it("活動圖片隨活動儲存，複製後可獨立更換、移除，並檢查權限與狀態", async () => {
+    const path = "/api/admin/campaigns";
+    const photo = (n: number, size?: number) => Buffer.from(png(n, size)).toString("base64");
+    const original = (await call("POST", path, { draft: validDraft, photo: photo(1) }, "ep01")).body.campaign;
+    expect(original.photoUrl).toMatch(/^\/api\/images\//);
+    const url = path + "/" + original.id;
+    createAccount(db, { id: "rv01", role: "reviewer" }, "000");
+    expect((await call("PUT", url, { draft: validDraft, photo: null }, "rv01")).status).toBe(403);
+    for (const invalid of ["YWJj", photo(3, 1_000_001)]) {
+      expect((await call("PUT", url, { draft: validDraft, photo: invalid })).status).toBe(422);
+    }
+    const copy = (await call("POST", path, { draft: validDraft, copyFrom: original.id })).body.campaign;
+    expect(copy.photoUrl).not.toBe(original.photoUrl);
+    const changed = await call("PUT", url, { draft: validDraft, photo: photo(2) });
+    expect(changed.body.log).toContainEqual(expect.objectContaining({ action: "upload-image", detail: "活動圖片" }));
+    expect((await app.request(original.photoUrl)).status).toBe(404);
+    const removed = await call("PUT", url, { draft: validDraft, photo: null });
+    expect(removed.body.campaign.photoUrl).toBeNull();
+    expect(removed.body.log).toContainEqual(expect.objectContaining({ action: "remove-image" }));
+    expect((await app.request(changed.body.campaign.photoUrl)).status).toBe(404);
+    expect(new Uint8Array(await (await app.request(copy.photoUrl)).arrayBuffer())).toEqual(png(1));
+    await act(copy.id, "submit");
+    await act(copy.id, "approve-and-publish");
+    expect((await call("PUT", path + "/" + copy.id, { draft: validDraft, photo: null })).status).toBe(409);
+    expect((await call("GET", "/api/member/tasks/" + copy.id)).body.photoUrl).toBe(copy.photoUrl);
+  });
+
 
   it("沒有上傳時是 null，會員端自行顯示示意圖", async () => {
     expect(await homeBrand()).toMatchObject({ logoUrl: null, photoUrl: null });

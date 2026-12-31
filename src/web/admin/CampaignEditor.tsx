@@ -23,6 +23,7 @@ import { api, ApiError, type Brand, type CampaignDetail, type Store, type Templa
 import { logActionLabel, placementName, statusLabel, statusTone, taskTemplateName } from "../labels";
 import {
   Alert,
+  campaignImage,
   Badge,
   BulletList,
   Button,
@@ -53,6 +54,7 @@ import {
 import { useLoad } from "../useLoad";
 import { useOperator } from "./operator";
 import { BackToList } from "./BackToList";
+import { campaignSlots, encodePhoto, ImageFields, type ImageChanges } from "./ImageFields";
 import { MemberPreview } from "./MemberPreview";
 import { PlanSources } from "./PlanSources";
 import { CampaignPeriod } from "./CampaignPeriod";
@@ -201,7 +203,7 @@ const templateValue = (kind: TemplateField["kind"], value: unknown): ReactNode =
 };
 
 /** 不能修改時的活動內容 */
-function CampaignFacts({ draft, refs }: { draft: CampaignDraft; refs: Refs }) {
+function CampaignFacts({ draft, refs, image }: { draft: CampaignDraft; refs: Refs; image?: string }) {
   const template = refs.templates.find((t) => t.id === draft.templateId);
   const storeNames = refs.stores.filter((s) => draft.storeIds.includes(s.id)).map((s) => s.name);
   return (
@@ -227,7 +229,7 @@ function CampaignFacts({ draft, refs }: { draft: CampaignDraft; refs: Refs }) {
               </Fact>
             ))}
           </Facts>
-          <MemberPreview draft={draft} />
+          <MemberPreview draft={draft} image={image} />
         </Stack>
       </Card>
       <Card>
@@ -278,7 +280,12 @@ export function CampaignEditor() {
   }, []);
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
   const [draft, setDraft] = useState<CampaignDraft>(emptyDraft);
-  const [copied, setCopied] = useState<{ from: string; name: string } | null>(null);
+  const [images, setImages] = useState<ImageChanges>({});
+  useEffect(() => {
+    const url = images.photo?.url;
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [images.photo]);
+  const [copied, setCopied] = useState<{ from: string; name: string; photoUrl: string | null } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [reason, setReason] = useState("");
   /** 按下退回、取消或下架後，等待填寫原因的動作 */
@@ -297,6 +304,7 @@ export function CampaignEditor() {
     setActionMessage(null);
     setLoadError(null);
     setCopied(null);
+    setImages({});
     if (!id) {
       setDetail(null);
       setDraft(emptyDraft);
@@ -304,7 +312,7 @@ export function CampaignEditor() {
       if (copyFrom) {
         api<CampaignDetail>(`/admin/campaigns/${encodeURIComponent(copyFrom)}`).then(({ campaign }) => {
           setDraft(copyDraft(campaign));
-          setCopied({ from: copyFrom, name: campaign.name });
+          setCopied({ from: copyFrom, name: campaign.name, photoUrl: campaign.photoUrl });
         }, (e: Error) => setLoadError(e.message));
       }
       return;
@@ -338,16 +346,18 @@ export function CampaignEditor() {
   const save = async () => {
     setActionMessage(null);
     try {
+      const photo = images.photo ? await encodePhoto(images.photo.blob) : images.photo;
       if (!detail) {
-        const created = await api<CampaignDetail>("/admin/campaigns", { method: "POST", body: { draft } });
+        const created = await api<CampaignDetail>("/admin/campaigns", { method: "POST", body: { draft, photo, copyFrom: copied?.from } });
         setSaveMessage({ tone: "ok", text: "已建立草稿" });
         navigate(`/admin/campaigns/${created.campaign.id}`);
       } else {
         const updated = await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}`, {
           method: "PUT",
-          body: { draft },
+          body: { draft, photo },
         });
         setDetail(updated);
+        setImages({});
         setDirty(false);
         setSaveMessage({ tone: "ok", text: "已儲存" });
       }
@@ -380,6 +390,10 @@ export function CampaignEditor() {
   if (error) return <Alert tone="danger">{error}</Alert>;
   if (!refs.data || (id ? detail?.campaign.id !== id : detail !== null || (copyFrom ?? undefined) !== copied?.from)) return <Muted>載入中…</Muted>;
   const { brands, stores, templates, placements } = refs.data;
+  const savedPhoto = detail?.campaign.photoUrl ?? copied?.photoUrl ?? null;
+  const currentPhoto = images.photo === undefined ? savedPhoto : images.photo?.url ?? null;
+  const brand = brands.find(b => b.id === draft.brandId);
+  const image = campaignImage(id ?? "", currentPhoto, brand?.photoUrl ?? null, brand?.categoryId);
   const brandStores = stores.filter((s) => s.brandId === draft.brandId);
   const template = templates.find((t) => t.id === draft.templateId);
   const actions = detail ? availableActions(status, op.role, detail.campaign.displayStatus) : [];
@@ -470,7 +484,7 @@ export function CampaignEditor() {
       {detail && !editable ? (
         <>
           <Alert tone="info">{canEdit(status) ? `${roles[op.role].label}只能查看活動內容，不能修改。` : `${statusLabel(detail.campaign.displayStatus)}的活動不能修改。`}</Alert>
-          <CampaignFacts draft={toDraft(detail.campaign)} refs={refs.data} />
+          <CampaignFacts draft={toDraft(detail.campaign)} refs={refs.data} image={image} />
         </>
       ) : (
         <>
@@ -501,6 +515,8 @@ export function CampaignEditor() {
                   />
                 ))}
               </Fieldset>
+              <ImageFields slots={campaignSlots} item={{ photoUrl: savedPhoto }} changes={images}
+                onChange={(changes) => { setImages(changes); setDirty(true); }} />
               <Field label="活動文案" required>
                 <TextArea value={draft.copy} onChange={(e) => update({ copy: e.target.value })} />
               </Field>
@@ -531,7 +547,7 @@ export function CampaignEditor() {
                       onChange={(templateFields) => update({ templateFields })}
                     />
                   ))}
-                  <MemberPreview draft={draft} />
+                  <MemberPreview draft={draft} image={image} />
                 </>
               )}
             </Stack>

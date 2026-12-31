@@ -63,6 +63,7 @@ export interface Store { id: string; brandId: string; name: string; address: str
 export interface TemplateInfo { id: string; name: string; maxDays: number; minReward: number; maxReward: number; fields: TemplateField[] }
 
 export interface Campaign extends CampaignDraft {
+  photoUrl: string | null;
   id: string;
   status: StoredStatus;
   displayStatus: DisplayStatus;
@@ -79,6 +80,7 @@ export interface CampaignDetail { campaign: Campaign; violations: Violation[]; l
 
 export interface MemberBrand { id: string; name: string; category: Category; description: string; logoUrl: string | null; photoUrl: string | null }
 export interface MemberCampaign {
+  photoUrl: string | null;
   id: string;
   name: string;
   copy: string;

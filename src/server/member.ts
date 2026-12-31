@@ -39,6 +39,7 @@ function memberCampaign(db: Db, c: Campaign) {
   const brand = db.prepare(`${brandQuery} WHERE b.id = ?`).get(c.brandId) as BrandRow;
   return {
     id: c.id,
+    photoUrl: c.photoUrl,
     name: c.name,
     copy: c.copy,
     templateId: c.templateId,

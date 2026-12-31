@@ -612,3 +612,5 @@ html:has(.ui-save-bar) { scroll-padding-block-end: calc(6rem + env(safe-area-ins
   margin-inline: auto;
   border-radius: var(--radius-element);
 }
+
+.ui-campaign-photo { display: block; width: 100%; height: clamp(8rem, 30vw, 15rem); object-fit: cover; object-position: right center; border-radius: var(--radius-container); }

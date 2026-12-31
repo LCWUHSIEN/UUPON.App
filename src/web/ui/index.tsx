@@ -1122,3 +1122,9 @@ export function SideLayout({ side, sideLabel, label, children }: {
     </div>
   );
 }
+
+export { campaignImage } from "./campaignImage";
+
+export function CampaignPhoto({ src }: { src?: string }) {
+  return src ? <img data-testid="campaign-photo" className="ui-campaign-photo" src={src} alt="" /> : null;
+}

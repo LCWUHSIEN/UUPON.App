@@ -61,6 +61,10 @@ export function surveyEligibility(campaign: GrantCampaign, today: string, usage:
 }
 
 export interface TaskDetail {
+  campaignId: string;
+  photoUrl: string | null;
+  brandPhotoUrl: string | null;
+  categoryId: string;
   name: string;
   copy: string;
   brand: { id: string; name: string };

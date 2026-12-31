@@ -116,3 +116,43 @@ test("各寬度的上傳表單沒有整頁左右捲動", async ({ page }) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width}`).toBeLessThanOrEqual(0);
   }
 });
+
+test("活動圖片可更換與移除，會員端預覽、任務卡與活動頁一致", async ({ page }) => {
+  const id = "campaign-cloudbean-survey";
+  await page.goto(`/admin/campaigns/${id}`);
+  const savePhoto = async () => {
+    await page.getByRole("button", { name: "儲存修改" }).click();
+    await expect(page.getByRole("button", { name: "儲存修改" })).toBeDisabled();
+  };
+  const preview = page.getByRole("img", { name: "手機預覽" });
+  await page.getByLabel("上傳活動圖片").setInputFiles(photo);
+  await expect(preview).toHaveAttribute("src", /^blob:/);
+  await savePhoto();
+  await expect(preview).toHaveAttribute("src", /^\/api\/images\//);
+  await page.getByRole("button", { name: "移除活動圖片" }).click();
+  await savePhoto();
+  await expect(preview).toHaveCount(0);
+  await page.getByLabel("上傳活動圖片").setInputFiles(icon);
+  await expect(preview).toHaveAttribute("src", /^blob:/);
+  await page.getByLabel("更換活動圖片").setInputFiles(photo);
+  await expect.poll(() => preview.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(960);
+  await savePhoto();
+  await expect(preview).toHaveAttribute("src", /^\/api\/images\//);
+  const src = await preview.getAttribute("src");
+  await page.getByRole("button", { name: "會員端預覽" }).click();
+  const image = page.getByTestId("campaign-photo");
+  await expect(image).toHaveAttribute("src", src!);
+  await loaded(image);
+  await page.screenshot({ path: evidence("issue-85/preview.png") });
+  await page.getByRole("button", { name: "關閉預覽" }).click();
+  await page.getByRole("button", { name: "核准並發布" }).click();
+  await expect(page.getByRole("cell", { name: "核准並發布" })).toBeVisible();
+  await page.goto("/surveys");
+  const card = page.getByTestId(`campaign-${id}`).or(page.getByTestId(`recommendation-${id}`));
+  await expect(card.locator("img").first()).toHaveAttribute("src", src!);
+  await card.screenshot({ path: evidence("issue-85/card.png") });
+  await page.getByRole("link", { name: "品牌問卷：雲豆咖啡新品" }).click();
+  await expect(image).toHaveAttribute("src", src!);
+  await loaded(image);
+  await page.screenshot({ path: evidence("issue-85/task.png") });
+});
