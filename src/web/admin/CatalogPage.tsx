@@ -47,8 +47,7 @@ interface Data {
 
 /** 維護品牌、產品或服務、目標客群與門市 */
 export function CatalogPage() {
-  const operator = useOperator();
-  const editable = can(operator.role, "catalog-edit");
+  const editable = can(useOperator().role, "catalog-edit");
   const [tab, setTab] = useState<Tab>("brands");
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
   const [images, setImages] = useState<ImageChanges>({});
@@ -85,15 +84,15 @@ export function CatalogPage() {
     let id = savedId as string | undefined;
     setSaving(true);
     try {
-      const { item } = await api<{ item: { id: string } }>(`/admin/${tab}${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", body, operator });
+      const { item } = await api<{ item: { id: string } }>(`/admin/${tab}${id ? `/${id}` : ""}`, { method: id ? "PUT" : "POST", body });
       id = item.id;
       const remaining = { ...images };
       try {
         for (const [slot, change] of Object.entries(images) as [SlotName, ImageChanges[SlotName]][]) {
           if (change === undefined) continue;
           const path = `/admin/${tab}/${id}/${slot}`;
-          if (change) await uploadImage(path, change.blob, operator);
-          else await api(path, { method: "DELETE", operator });
+          if (change) await uploadImage(path, change.blob);
+          else await api(path, { method: "DELETE" });
           delete remaining[slot];
         }
       } catch (e) {

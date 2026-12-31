@@ -1,9 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./test";
 
-/* 點鑽管理端外框：上方選單；展示控制平常收合，點開才顯示。 */
+/* 點鑽管理端外框：上方選單；帳號與展示時間平常收合，點開才顯示。 */
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "點鑽管理端導覽" });
-const controls = (page: Page) => page.getByRole("region", { name: "展示控制" });
+const controls = (page: Page) => page.getByRole("region", { name: "帳號" });
 const height = async (page: Page, name: string) => (await nav(page).getByRole("link", { name, exact: true }).boundingBox())!.height;
 
 test("選單標示目前頁面；活動的子頁仍標示活動", async ({ page }) => {
@@ -32,13 +33,13 @@ test("前往會員端維持文字連結，高度和選單項目一致", async ({
 });
 
 for (const [width, tall] of [[320, 700], [390, 844], [640, 900], [767, 900], [768, 900], [844, 390], [1023, 900], [1024, 900], [1280, 900], [1440, 900]]) {
-  test(`${width}×${tall}：選單與展示控制看得到、可操作，整頁沒有左右捲動`, async ({ page }) => {
+  test(`${width}×${tall}：選單與帳號看得到、可操作，整頁沒有左右捲動`, async ({ page }) => {
     await page.setViewportSize({ width, height: tall });
     await page.goto("/admin/redemptions");
     const collapsed = width < 768;
     const menu = page.getByRole("button", { name: "選單" });
-    const toggle = page.getByRole("button", { name: /^展示控制/ });
-    const operator = controls(page).getByLabel("操作者", { exact: true });
+    const toggle = page.getByRole("button", { name: /^帳號/ });
+    const logOut = controls(page).getByRole("button", { name: "登出" });
     const catalog = nav(page).getByRole("link", { name: "品牌與門市" });
     if (collapsed) {
       await expect(catalog).toBeHidden();
@@ -46,16 +47,15 @@ for (const [width, tall] of [[320, 700], [390, 844], [640, 900], [767, 900], [76
       await expect(menu).toBeHidden();
     }
     // 收合時和選單在同一列，不另外佔一整排
-    await expect(operator).toBeHidden();
-    await expect(toggle).toContainText("小美");
+    await expect(logOut).toBeHidden();
+    await expect(toggle).toContainText("mb01");
     const [bar, button] = [(await page.getByRole("banner").boundingBox())!, (await toggle.boundingBox())!];
     expect(bar.height).toBeLessThanOrEqual(button.height + 24);
     await toggle.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await operator.fill("阿明");
+    await expect(logOut).toBeVisible();
+    await expect(controls(page).getByText("mb01（管理者）").last()).toBeVisible();
     await expect(controls(page).getByLabel("展示時間", { exact: true })).toBeVisible();
-    await expect(controls(page).getByLabel("角色", { exact: true })).toBeVisible();
-    await expect(controls(page).getByRole("checkbox")).toHaveCount(0);
     if (collapsed) await menu.click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await catalog.click();

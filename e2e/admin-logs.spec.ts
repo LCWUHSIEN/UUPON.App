@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import Database from "better-sqlite3";
-import { expect, test } from "@playwright/test";
-import { setOperator } from "./admin";
+import { expect, test } from "./test";
 import { evidence } from "./evidence";
 
 /* 操作紀錄與系統問題：誰改了什麼、AI 為什麼失敗，都查得到。 */
@@ -16,7 +15,6 @@ test.afterAll(resetDemoDatabase);
 
 test("修改品牌後，操作紀錄列出操作者與修改前後的內容，可以依動作篩選", async ({ page }) => {
   await page.goto("/admin/catalog");
-  await setOperator(page, "阿明");
   await page.getByRole("button", { name: "編輯 好食堂" }).click();
   await page.getByLabel("品牌名稱").fill("好食堂二館");
   await page.getByRole("button", { name: "儲存", exact: true }).click();
@@ -24,7 +22,7 @@ test("修改品牌後，操作紀錄列出操作者與修改前後的內容，�
 
   await page.getByRole("link", { name: "操作紀錄" }).click();
   const row = page.getByRole("row", { name: /好食堂二館/ });
-  await expect(row).toContainText("阿明");
+  await expect(row).toContainText("mb01（管理者）");
   await expect(row).toContainText("修改：名稱（「好食堂」→「好食堂二館」）");
   await page.screenshot({ path: evidence("admin-logs/01-operations.png"), fullPage: true });
 
@@ -35,7 +33,7 @@ test("修改品牌後，操作紀錄列出操作者與修改前後的內容，�
 
   // 依操作者與日期篩選；日期順序相反時說明，不套用
   const filters = page.getByRole("main");
-  await filters.getByLabel("操作者", { exact: true }).selectOption({ label: "阿明（管理者）" });
+  await filters.getByLabel("操作者", { exact: true }).selectOption({ label: "mb01（管理者）" });
   await expect(page.getByRole("row")).toHaveCount(2);
   await expect(row).toBeVisible();
   await filters.getByLabel("到", { exact: true }).fill("2000-01-01");

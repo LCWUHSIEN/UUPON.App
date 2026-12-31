@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { demoAnswers } from "./facts";
 import { evidence } from "./evidence";
 
@@ -16,7 +17,7 @@ async function earnAndRedeem(request: APIRequestContext) {
   const id = "campaign-cloudbean-survey";
   for (const action of ["submit", "approve-and-publish"]) {
     expect((await request.post(`/api/admin/campaigns/${id}/actions`, {
-      data: { actor: "點鑽人員（展示）", action },
+      data: { action },
     })).ok()).toBe(true);
   }
   expect((await request.post(`/api/member/tasks/${id}/survey`, {

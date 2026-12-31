@@ -1,7 +1,6 @@
 import type { CampaignDraft, Violation } from "../shared/campaign";
 import type { DisplayStatus, StoredStatus } from "../shared/lifecycle";
 import type { WeeklyHours } from "../shared/hours";
-import type { Role } from "../shared/roles";
 import type { AiFailureReason } from "../shared/system-issues";
 import type { FieldSources } from "../shared/campaign-plan";
 import type { RedemptionItem } from "../shared/redemption";
@@ -19,6 +18,13 @@ export class ApiError extends Error {
 
 export const SERVER_UNREACHABLE = "無法連線到伺服器，請確認伺服器已啟動後再試一次。";
 
+let loginRequired = () => {};
+/** 管理端登入失效時通知畫面；回傳取消的方法 */
+export function onLoginRequired(listener: () => void): () => void {
+  loginRequired = listener;
+  return () => { loginRequired = () => {}; };
+}
+
 async function send<T>(path: string, init: RequestInit): Promise<T> {
   let res: Response;
   let data: { error?: string; violations?: Violation[]; aiReason?: AiFailureReason };
@@ -29,34 +35,28 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     // 連不上或回應不是 JSON（例如後端停止、代理伺服器回錯誤頁）
     throw new ApiError(SERVER_UNREACHABLE);
   }
+  if (res.status === 401 && path !== "/admin/login") loginRequired();
   if (!res.ok) throw new ApiError(data.error ?? "發生錯誤", data.violations ?? [], res.status, data.aiReason);
   return data as T;
 }
 
-/** 管理端的操作者與展示用角色 */
-export interface OperatorIdentity { name: string; role: Role }
-
-/** 用標頭傳送，供權限判斷與操作紀錄使用；標頭不能放中文，所以名稱先編碼 */
-const operatorHeader = (operator?: OperatorIdentity): Record<string, string> =>
-  operator === undefined ? {} : { "x-operator": encodeURIComponent(operator.name), "x-role": operator.role };
-
 /** 會員端的請求帶上目前的示範會員 */
 const memberHeader = (path: string): Record<string, string> => (path.startsWith("/member/") ? { "x-member": currentMemberId() } : {});
 
-export const api = <T>(path: string, init?: { method?: string; body?: unknown; operator?: OperatorIdentity }): Promise<T> =>
+export const api = <T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> =>
   send(path, {
     method: init?.method ?? "GET",
-    headers: { "content-type": "application/json", ...memberHeader(path), ...operatorHeader(init?.operator) },
+    headers: { "content-type": "application/json", ...memberHeader(path) },
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
   });
 
 /** 送出含檔案的表單；內容類型由瀏覽器決定 */
-export const sendForm = <T>(path: string, form: FormData, operator: OperatorIdentity): Promise<T> =>
-  send(path, { method: "POST", headers: operatorHeader(operator), body: form });
+export const sendForm = <T>(path: string, form: FormData): Promise<T> =>
+  send(path, { method: "POST", body: form });
 
 /** 上傳圖片：請求內容就是圖片檔 */
-export const uploadImage = <T>(path: string, image: Blob, operator: OperatorIdentity): Promise<T> =>
-  send(path, { method: "PUT", headers: { "content-type": image.type, ...operatorHeader(operator) }, body: image });
+export const uploadImage = <T>(path: string, image: Blob): Promise<T> =>
+  send(path, { method: "PUT", headers: { "content-type": image.type }, body: image });
 
 export interface Category { id: string; name: string }
 export interface Brand { id: string; name: string; categoryId: string; description: string; logoUrl: string | null; photoUrl: string | null }

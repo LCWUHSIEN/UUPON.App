@@ -650,8 +650,8 @@ const inputWidths = { sm: 120, md: 200 } as const;
  * 單行輸入。文字用 Astryx TextInput；數字、日期與時間用原生元素：
  * NumberInput 要離開欄位才更新數值，也多一個空的 role="alert"；日期彈出視窗在 iOS 17 無法準確定位（ADR 0009）。
  */
-export function Input({ type = "text", size, value, onChange, disabled, placeholder, maxLength, step, autoFocus }: {
-  type?: "text" | "number" | "date" | "time" | "datetime-local";
+export function Input({ type = "text", size, value, onChange, disabled, placeholder, maxLength, step, autoFocus, autoComplete }: {
+  type?: "text" | "password" | "number" | "date" | "time" | "datetime-local";
   size?: keyof typeof inputWidths;
   value: string | number;
   onChange: (e: ChangeEvent<HTMLInputElement>) => void;
@@ -660,12 +660,13 @@ export function Input({ type = "text", size, value, onChange, disabled, placehol
   maxLength?: number;
   step?: string;
   autoFocus?: boolean;
+  autoComplete?: "username" | "current-password";
 }) {
   const id = useId();
   const field = useField(disabled);
-  if (type === "text") {
+  if (type === "text" || type === "password") {
     return (
-      <TextInput {...field} {...{ maxLength }} value={String(value)} onChange={(_, e) => onChange(e)}
+      <TextInput {...field} {...{ maxLength, autoComplete, autoCapitalize: autoComplete && "none" }} type={type} value={String(value)} onChange={(_, e) => onChange(e)}
         placeholder={placeholder} hasAutoFocus={autoFocus} width={size && inputWidths[size]} />
     );
   }
@@ -927,7 +928,7 @@ function CollapseToggle({ label, summary, controls, isOpen, onToggle }: { label:
 }
 
 /**
- * 點鑽管理端外框：上方是選單。「展示控制」不是正式功能，平常收合成右上角的按鈕，點開才顯示。
+ * 點鑽管理端外框：上方是選單。帳號與展示設定平常收合成右上角的按鈕，點開才顯示。
  * 767px 以下選單也收合成按鈕；選單與控制項只畫一次，收合只由樣式決定。
  */
 export function AdminFrame({ brand, navLabel, links, exit, controlsLabel, controlsSummary, controls, children }: {
@@ -965,6 +966,11 @@ export function AdminFrame({ brand, navLabel, links, exit, controlsLabel, contro
       <main className="ui-wide"><SiteNameContext value="UUPON 點鑽管理端">{children}</SiteNameContext></main>
     </div>
   );
+}
+
+/** 管理端登入前的外框：沒有選單，內容置中 */
+export function AdminLoginFrame({ children }: { children: ReactNode }) {
+  return <div className="ui-admin"><main className="ui-login"><SiteNameContext value="UUPON 點鑽管理端">{children}</SiteNameContext></main></div>;
 }
 
 /** 分頁圖示：24×24 的線條圖，旁邊一定有文字，所以對報讀器隱藏。 */
