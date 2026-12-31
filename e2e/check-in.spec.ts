@@ -8,12 +8,11 @@ test.beforeEach(() => {
   execFileSync(process.execPath, ["--import", "tsx", "src/server/seed-cli.ts"], { env: { ...process.env, UUPON_DB: "data/e2e.db" } });
 });
 
-test("在「個人」簽到集滿 7 天取得點數；首頁不顯示；隔天開始新的一輪", async ({ page, request }) => {
+test("在「個人」簽到集滿 7 天取得點數；隔天開始新的一輪", async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "首頁精選" })).toBeVisible();
-  await page.waitForLoadState("networkidle");
-  await expect(page.getByTestId("check-in")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "立即累點" })).toBeVisible();
+  await expect(page.getByTestId("earn-check-in")).toContainText("已簽到 6／7 天");
   await page.goto("/me");
   const card = page.getByTestId("check-in");
   await expect(card.getByRole("img", { name: "已簽到 6 天，共 7 天" })).toBeVisible();

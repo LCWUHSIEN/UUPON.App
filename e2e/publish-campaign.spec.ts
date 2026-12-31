@@ -32,7 +32,8 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
 
   // 草稿時會員首頁看不到
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "首頁精選" })).toBeVisible();
+  const earn = page.getByRole("region", { name: "立即累點" });
+  await expect(earn.getByRole("link", { name: "日日選物環保習慣" })).toBeVisible();
   await expect(page.getByText("冬季新品問卷")).toHaveCount(0);
   await page.screenshot({ path: evidence("mvp-01/1-member-home-before-publish.png"), fullPage: true });
 
@@ -47,17 +48,16 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await expect(fact(page, "選擇題")).toContainText("你多常喝咖啡？（選項：每天／偶爾／很少）");
   await page.screenshot({ path: evidence("mvp-01/2-admin-published.png"), fullPage: true });
 
-  // 會員首頁的首頁精選出現活動
+  // 會員首頁的立即累點出現活動
   await page.goto("/");
-  const featured = page.locator("section", { has: page.getByRole("heading", { name: "首頁精選" }) });
-  await expect(featured.getByText("冬季新品問卷")).toBeVisible();
+  const row = earn.getByRole("listitem").filter({ hasText: "冬季新品問卷" });
+  await expect(row).toContainText("+50 點");
   await page.screenshot({ path: evidence("mvp-01/3-member-home-after-publish.png"), fullPage: true });
 
   // 前往品牌頁與門市頁
-  // 卡片只有一個連結，點了進入任務；品牌與門市在任務頁
-  const card = featured.getByTestId(/^campaign-/).filter({ hasText: "冬季新品問卷" });
-  await expect(card.getByRole("link")).toHaveCount(1);
-  await card.getByRole("link").click();
+  // 一列只有一個連結，點了進入任務；品牌與門市在任務頁
+  await expect(row.getByRole("link")).toHaveCount(1);
+  await row.getByRole("link").click();
   await expect(page.getByRole("group", { name: "你多常喝咖啡？" }).getByRole("radio")).toHaveCount(3);
   await fact(page, "品牌").getByRole("link", { name: "雲豆咖啡", exact: true }).click();
   await expect(page.getByRole("heading", { name: "雲豆咖啡" })).toBeVisible();
@@ -72,7 +72,7 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
 
   // 也可以從任務頁的適用門市直接前往門市頁
   await page.goto("/");
-  await card.getByRole("link").click();
+  await row.getByRole("link").click();
   await fact(page, "適用門市").getByRole("link", { name: "雲豆咖啡 信義店" }).click();
   await expect(page.getByRole("heading", { name: "雲豆咖啡 信義店" })).toBeVisible();
 });

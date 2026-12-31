@@ -217,6 +217,21 @@ describe("活動核准並發布後，會員首頁才看得到", () => {
   });
 });
 
+describe("首頁的立即累點", () => {
+  const easy = async () => (await call("GET", "/api/member/home")).body.easyTasks as { id: string; reward: number; questionCount: number }[];
+
+  it("列出點數最高的兩份問卷與題數，做完的換下一份", async () => {
+    expect((await easy()).map((t) => [t.id, t.reward, t.questionCount])).toEqual([
+      ["campaign-dailypick-survey", 50, 2], ["campaign-wheatfield-demo", 30, 1],
+    ]);
+    const done = await call("POST", "/api/member/tasks/campaign-dailypick-survey/survey", {
+      answers: [{ questionIndex: 0, optionId: "option-1" }, { questionIndex: 1, text: "折扣" }],
+    });
+    expect(done.status).toBe(201);
+    expect((await easy()).map((t) => t.id)).not.toContain("campaign-dailypick-survey");
+  });
+});
+
 describe("審核規則擋下的活動不能發布", () => {
   it("超出預算的活動核准並發布失敗，仍是待審核且會員看不到", async () => {
     const id = await createDraft({ budget: 4000 });
@@ -801,7 +816,7 @@ describe("商城、兌換與票券", () => {
   it("首頁熱門兌換商品依兌換次數排序，兌換後順序跟著改變", async () => {
     const popular = async () => (await call("GET", "/api/member/home")).body.popularRedemptionItems.map((i: { id: string }) => i.id);
     const before = await popular();
-    expect(before).toHaveLength(4);
+    expect(before).toHaveLength(3);
     expect(before[0]).toBe(latte);
     credit(100);
     expect((await redeem({ itemId: beans, expectedPoints: 60 })).status).toBe(201);
