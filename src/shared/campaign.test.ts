@@ -17,7 +17,7 @@ function surveyCampaign(overrides: Partial<CampaignDraft> = {}): CampaignDraft {
     reward: 50,
     quota: 100,
     budget: 5000,
-    placement: "home-featured",
+    placement: "task-center-top",
     giveaway: null,
     ...overrides,
   };

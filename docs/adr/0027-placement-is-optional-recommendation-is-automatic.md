@@ -1,6 +1,6 @@
 # ADR 0027｜版位改為選填，「為你推薦」只由系統挑選
 
-已採用（2026-12-24，維護者決定）。調整 [ADR 0016](0016-rule-based-task-recommendation.md) 的「點鑽人員可以指定推薦」。「隨機補滿」已改為固定順序（[ADR 0030](0030-recommendation-order-is-fixed.md)）。
+已採用（2026-12-24，維護者決定）。調整 [ADR 0016](0016-rule-based-task-recommendation.md) 的「點鑽人員可以指定推薦」。「隨機補滿」已改為固定順序（[ADR 0030](0030-recommendation-order-is-fixed.md)）。「首頁精選」已移除，版位只剩「列表置頂」（[ADR 0038](0038-home-leads-with-easy-tasks.md)）；下文提到首頁精選的地方是當時的決定。
 
 ## 決定
 

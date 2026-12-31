@@ -1,6 +1,6 @@
 # ADR 0038｜首頁以「立即累點」開頭，由系統挑容易又高點數的任務
 
-已決定（2026-12-31，維護者決定），已實作（[#74](https://github.com/LCWUHSIEN/UUPON.App/issues/74)）；移除「首頁精選」版位在 [#75](https://github.com/LCWUHSIEN/UUPON.App/issues/75)，尚未實作。簽到與生日禮的示意圖目前是暫用圖，待維護者確認。需求方提供新的首頁架構，希望會員打開 App 的第一個畫面就看到現在能拿的點數。
+已決定（2026-12-31，維護者決定），已實作（[#74](https://github.com/LCWUHSIEN/UUPON.App/issues/74)；移除「首頁精選」版位是 [#75](https://github.com/LCWUHSIEN/UUPON.App/issues/75)，migration 022）。簽到與生日禮的示意圖目前是暫用圖，待維護者確認。需求方提供新的首頁架構，希望會員打開 App 的第一個畫面就看到現在能拿的點數。
 
 ## 決定
 

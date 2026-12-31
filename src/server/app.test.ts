@@ -71,7 +71,7 @@ const validDraft = {
   reward: 50,
   quota: 100,
   budget: 5000,
-  placement: "home-featured",
+  placement: "task-center-top",
 };
 
 async function createDraft(overrides: Record<string, unknown> = {}) {
@@ -212,7 +212,7 @@ describe("活動核准並發布後，會員首頁才看得到", () => {
 
     const home = await call("GET", "/api/member/home");
     const shown = home.body.campaigns.find((c: { id: string }) => c.id === id);
-    expect(shown).toMatchObject({ placement: "home-featured", brand: { id: "brand-cloudbean", name: "雲豆咖啡" } });
+    expect(shown).toMatchObject({ placement: "task-center-top", brand: { id: "brand-cloudbean", name: "雲豆咖啡" } });
   });
 });
 
@@ -315,7 +315,7 @@ describe("退回、取消與下架", () => {
 
 describe("點鑽人員修改待審核的活動", () => {
   it("修改會寫入活動紀錄並列出改了哪些欄位", async () => {
-    const id = await createDraft();
+    const id = await createDraft({ placement: null });
     await act(id, "submit");
     const res = await call("PUT", `/api/admin/campaigns/${id}`, {
       draft: { ...validDraft, copy: "完成問卷立即送 50 點", placement: "task-center-top" },
@@ -323,7 +323,7 @@ describe("點鑽人員修改待審核的活動", () => {
     expect(res.status).toBe(200);
     expect(res.body.campaign).toMatchObject({ status: "pending", placement: "task-center-top" });
     expect(res.body.log.at(-1)).toMatchObject({ action: "edit", 
-      detail: "修改：活動文案（「完成問卷送 50 點」→「完成問卷立即送 50 點」）、版位（「首頁精選」→「列表置頂」）" });
+      detail: "修改：活動文案（「完成問卷送 50 點」→「完成問卷立即送 50 點」）、版位（空白→「列表置頂」）" });
   });
 
   it("已發布的活動不能修改", async () => {
@@ -1767,7 +1767,7 @@ describe("任務推薦（#8）", () => {
   });
 
   it("「為你推薦」不是版位；不指定版位的活動可以發布，並列在會員端", async () => {
-    expect((await call("GET", "/api/templates")).body.placements.map((p: { name: string }) => p.name)).toEqual(["首頁精選", "列表置頂"]);
+    expect((await call("GET", "/api/templates")).body.placements.map((p: { name: string }) => p.name)).toEqual(["列表置頂"]);
     expect((await call("POST", "/api/admin/campaigns", { draft: { ...validDraft, placement: "recommended" } })).status).toBe(422);
     const id = await createDraft({ placement: null });
     expect((await act(id, "approve-and-publish")).status).toBe(200);
@@ -2514,7 +2514,7 @@ describe("參與概況與問卷回覆數", () => {
     for (const p of summary.points) for (const id of p.responseIds.slice(0, 10)) expect(known.has(id)).toBe(true);
   });
 
-  it("會員看得到的首頁精選問卷與雲豆咖啡新品都有一題開放式題目", async () => {
+  it("會員看得到的問卷與雲豆咖啡新品都有一題開放式題目", async () => {
     for (const id of ["campaign-dailypick-survey", "campaign-haoshi-survey", "campaign-sunnytea-survey", "campaign-cloudbean-survey"]) {
       const { campaign } = (await call("GET", `/api/admin/campaigns/${id}`)).body;
       expect(campaign.templateFields.openQuestions, id).toHaveLength(1);
@@ -2650,10 +2650,10 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
   });
 
   it("限制文字可指定獎勵、名額、門市與版位", async () => {
-    const { body } = await generate({ constraints: "獎勵 40 點，名額 20，只在大安店，放首頁" });
-    expect(body.campaign).toMatchObject({ reward: 40, quota: 20, storeIds: ["store-cloudbean-daan"], placement: "home-featured" });
+    const { body } = await generate({ constraints: "獎勵 40 點，名額 20，只在大安店，清單置頂" });
+    expect(body.campaign).toMatchObject({ reward: 40, quota: 20, storeIds: ["store-cloudbean-daan"], placement: "task-center-top" });
     expect(body.estimate).toMatchObject({ maxPoints: 800 });
-    expect((await generate({ constraints: "清單置頂" })).body.campaign.placement).toBe("task-center-top");
+    expect((await generate({ constraints: "放首頁" })).body.campaign.placement).toBeNull();
   });
 
   it("指定消費模板由模板自己產生專屬欄位", async () => {
@@ -2720,7 +2720,7 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
   it("AI 失敗（丟錯、輸出無效、他牌門市）時回 503，不建立活動，可再試", async () => {
     const before = campaignCount();
     const bad: unknown[] = [null, { name: "x" }, {
-      name: "活動", copy: "文案", storeIds: ["store-wheatfield-zhongshan"], templateFields: {}, reward: 50, quota: 10, placement: "home-featured",
+      name: "活動", copy: "文案", storeIds: ["store-wheatfield-zhongshan"], templateFields: {}, reward: 50, quota: 10, placement: "task-center-top",
     }];
     for (const output of bad) {
       app = createApp(db, "demo-member", { campaignDraft: { name: "bad", simulated: true, generate: async () => output } });
@@ -2768,7 +2768,7 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
 
   it("活動草稿交給較強的模型；模板欄位由模板決定，不由模型產生", async () => {
     const { model, requests } = fakeModel(() => ({
-      name: "雲豆冬季新品問卷", copy: "填問卷送 50 點", storeIds: ["store-cloudbean-xinyi"], reward: 50, quota: 100, placement: "home-featured",
+      name: "雲豆冬季新品問卷", copy: "填問卷送 50 點", storeIds: ["store-cloudbean-xinyi"], reward: 50, quota: 100, placement: "task-center-top",
     }));
     app = createApp(db, undefined, geminiProviders(model, models));
     const res = await call("POST", "/api/admin/campaign-draft", {
@@ -2777,7 +2777,7 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
     });
     expect(res.status).toBe(201);
     expect(res.body.ai).toEqual({ provider: "gemini:smart-model", simulated: false });
-    expect(res.body.campaign).toMatchObject({ name: "雲豆冬季新品問卷", storeIds: ["store-cloudbean-xinyi"], placement: "home-featured" });
+    expect(res.body.campaign).toMatchObject({ name: "雲豆冬季新品問卷", storeIds: ["store-cloudbean-xinyi"], placement: "task-center-top" });
     expect(requests[0].model).toBe("smart-model");
     expect(Object.keys(z.toJSONSchema(requests[0].schema).properties as object)).not.toContain("templateFields");
   });
@@ -2951,15 +2951,15 @@ describe("示範商家與任務：累點與兌點", () => {
     expect((await call("POST", `${taskPath(daily.survey)}/survey`, demoAnswers)).status).toBe(422);
   });
 
-  it("飲料、餐飲、生活零售各有一個品牌，活動已發布並分在不同版位", async () => {
+  it("飲料、餐飲、生活零售各有一個品牌，活動已發布，問卷不指定版位、指定消費列表置頂", async () => {
     for (const category of ["drinks", "dining", "retail"]) {
       const ids = (await call("GET", `/api/member/home?category=${category}`)).body.campaigns.map((c: { id: string }) => c.id);
       expect(ids.length).toBeGreaterThan(0);
     }
     const home = (await call("GET", "/api/member/home")).body.campaigns as { id: string; placement: string }[];
     const placementOf = (id: string) => home.find((c) => c.id === id)?.placement;
-    expect(placementOf(tea.survey)).toBe("home-featured");
-    expect(placementOf(daily.survey)).toBe("home-featured");
+    expect(placementOf(tea.survey)).toBeNull();
+    expect(placementOf(daily.survey)).toBeNull();
     expect(placementOf(diner.purchase)).toBe("task-center-top");
     for (const brand of [tea.brand, diner.brand, daily.brand]) {
       expect((await call("GET", `/api/member/brands/${brand}`)).body.stores.length).toBeGreaterThan(0);
@@ -3742,6 +3742,34 @@ describe("版位改為選填（ADR 0027）", () => {
     run(migrationFiles.find((f) => f.startsWith("017"))!);
     expect(old.prepare("SELECT placement FROM campaigns ORDER BY id").pluck().all()).toEqual([null, "home-featured"]);
     old.close();
+  });
+});
+
+describe("移除「首頁精選」版位（ADR 0038）", () => {
+  it("升級時把設為首頁精選的活動改成不指定，狀態與其他內容不變，列表置頂照舊", () => {
+    const old = new Database(":memory:");
+    const run = (name: string) => old.exec(readFileSync(new URL(`./migrations/${name}`, import.meta.url), "utf8"));
+    const file = migrationFiles.find((f) => f.endsWith("_remove_home_featured.sql"))!;
+    for (const name of migrationFiles.filter((f) => f < file)) run(name);
+    for (const [id, status, placement] of [["a", "published", "home-featured"], ["b", "draft", "home-featured"], ["c", "published", "task-center-top"], ["d", "pending", null]]) {
+      old.prepare("INSERT INTO campaigns (id, status, name, copy, placement, created_at, updated_at) VALUES (?, ?, '名稱', '文案', ?, 'at', 'at')").run(id, status, placement);
+    }
+    const rows = () => old.prepare("SELECT * FROM campaigns ORDER BY id").all() as { placement: string | null }[];
+    const before = rows();
+    run(file);
+    expect(rows()).toEqual(before.map((c) => ({ ...c, placement: c.placement === "home-featured" ? null : c.placement })));
+    old.close();
+  });
+
+  it("新增或修改時送出舊的版位代碼會被拒絕，說明只剩列表置頂，活動不變", async () => {
+    const message = "版位只能選「列表置頂」或不指定；「首頁精選」已經移除";
+    const old = { ...validDraft, placement: "home-featured" };
+    const created = await call("POST", "/api/admin/campaigns", { draft: old });
+    expect([created.status, created.body.error]).toEqual([422, message]);
+    const id = await createDraft();
+    const edited = await call("PUT", `/api/admin/campaigns/${id}`, { draft: old });
+    expect([edited.status, edited.body.error]).toEqual([422, message]);
+    expect((await call("GET", `/api/admin/campaigns/${id}`)).body.campaign.placement).toBe("task-center-top");
   });
 });
 

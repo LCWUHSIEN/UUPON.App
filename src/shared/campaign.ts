@@ -2,9 +2,8 @@ import { reviewGiveaway, type Giveaway } from "./giveaway";
 import { periodDays, type Schedule } from "./schedule";
 import { getTaskTemplate } from "./templates";
 
-/** 官方安排的版位，選填。「為你推薦」由系統挑選，不是版位（ADR 0027）。 */
+/** 官方安排的版位，選填。「為你推薦」（ADR 0027）與首頁的立即累點（ADR 0038）由系統挑選，不是版位。 */
 export const placements = {
-  "home-featured": "首頁精選",
   "task-center-top": "列表置頂",
 } as const;
 export type Placement = keyof typeof placements;

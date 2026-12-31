@@ -20,7 +20,10 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await page.getByLabel("活動文案", { exact: true }).fill("完成問卷送 50 點");
   await page.getByLabel("開始日", { exact: true }).fill("2026-12-20");
   await page.getByLabel("結束日", { exact: true }).fill("2027-01-31");
-  await page.getByLabel("版位（選填）", { exact: true }).selectOption({ label: "首頁精選" });
+  // 版位只剩選填的列表置頂，不再有首頁精選（ADR 0038）
+  const placement = page.getByLabel("版位（選填）", { exact: true });
+  await expect(placement.getByRole("option")).toHaveText(["不指定", "列表置頂"]);
+  await placement.selectOption({ label: "列表置頂" });
   await page.getByLabel("獎勵點數", { exact: true }).fill("50");
   await page.getByLabel("名額", { exact: true }).fill("100");
   await page.getByLabel("預算（點）", { exact: true }).fill("5000");
