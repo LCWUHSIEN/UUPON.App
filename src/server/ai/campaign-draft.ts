@@ -34,7 +34,7 @@ export const ruleBasedCampaignDraft: CampaignDraftProvider = {
     const quota = numberAfter(brief.constraints, /名額\s*(\d+)/) ?? Math.max(1, Math.floor(brief.budget / Math.max(1, reward)));
     const named = stores.filter((s) => brief.constraints.includes(s.name.replace(brand.name, "").trim().replace(/店$/, "")));
     const wanted = `${brief.goal}${brief.constraints}`;
-    const placement: Placement | null = /首頁/.test(wanted) ? "home-featured" : /置頂/.test(wanted) ? "task-center-top" : null;
+    const placement: Placement | null = /置頂/.test(wanted) ? "task-center-top" : null;
     return {
       name: `${brand.name}${brief.goal.slice(0, 20)}${template.name}`,
       copy: `${brief.goal}。完成${template.name}可獲得 ${reward} 點${audience ? `（適合${audience.name}）` : ""}。`,

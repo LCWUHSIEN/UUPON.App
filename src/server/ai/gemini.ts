@@ -165,7 +165,7 @@ const campaignPlanInstruction = `${baseInstruction}
 - templateId 選最符合活動內容的模板。templateFields 用該模板 fields 的 key，values 是文字陣列：lines 與 choices 一題一個元素、number 只寫數字、weekdays 用 0（星期日）到 6、time 用 HH:MM。問卷的 questions 是選擇題，選項固定是「我會想試試看、我想再了解、目前沒有興趣」，所以只能問想不想嘗試，例如「你想試喝熱燕麥拿鐵嗎？」；依活動主題寫 2 到 3 題。問看法、頻率、滿意度的題目放 openQuestions，寫 1 題。
 - 日期用 YYYY-MM-DD。沒寫年份時，選 today 之後最近的一次；民國年要換算。只有大概的時間（例如一月中、過年前）時換算成合理日期，origin 填 ai 並說明理由。完全沒有提到日期時 startDate 與 endDate 填 null，系統會安排。publishDate 是會員開始看得到的日期，沒有另外提到就填 null。
 - reward 是每人獎勵點數、quota 是名額、budget 是總預算點數。沒有提到就填 null，不要自己猜。
-- placement：要求放首頁填 home-featured，要求置頂填 task-center-top，沒有提到填 null。
+- placement：要求清單置頂填 task-center-top，其他情況（包括要求放首頁）填 null。
 - name 最多 60 字。copy 是給會員看的文案，最多 ${COPY_MAX} 字，要寫明完成什麼任務；沒有提到獎勵點數時不要寫點數。不要出現「模擬」等內部用語，也不要寫出「人少」「想拉客」「衝業績」這類內部目的。
 
 evidence：替 brandId、storeIds、templateId、templateFields、publishDate、startDate、endDate、reward、quota、budget 中每個有值的欄位各寫一筆。
@@ -286,7 +286,7 @@ export function geminiProviders(rawModel: JsonModel, models: GeminiModels) {
         instruction: `${baseInstruction}依品牌的行銷需求，草擬一個累點活動。name 最多 60 字，copy 是給會員看的文案（最多 ${COPY_MAX} 字）。`
           + "會員要完成的任務就是 template.name 這個任務模板，完成條件是 template.requirement，copy 要寫明完成這個任務可獲得的點數，條件與數字不要和 requirement 不同，不要寫成其他任務（例如模板是問卷時，不要寫成消費或購買）。"
           + "storeIds 只能從 stores 選。reward 與 quota 要符合 constraints 裡寫的限制，沒寫時以 template.suggestedReward 為獎勵、"
-          + "依預算推算名額。placement 是版位：需求要求放首頁時填 home-featured，要求置頂時填 task-center-top，沒有提到時填 null。",
+          + "依預算推算名額。placement 是版位：需求要求清單置頂時填 task-center-top，其他情況（包括要求放首頁）填 null。",
         input,
         schema: draftOutputSchema,
       });

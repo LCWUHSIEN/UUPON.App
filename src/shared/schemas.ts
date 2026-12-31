@@ -44,6 +44,10 @@ const giveawaySchema = z.object({
   pickup: z.string().trim().max(GIVEAWAY_PICKUP_MAX, `領取方式最多 ${GIVEAWAY_PICKUP_MAX} 字`).default(""),
 }).transform(giveawayOrNull);
 
+/** 舊的版位代碼（首頁精選、為你推薦）一律拒絕，並說明現在能選什麼 */
+const placementSchema = z.enum(Object.keys(placements) as [keyof typeof placements],
+  { error: `版位只能選「${Object.values(placements).join("」、「")}」或不指定；「首頁精選」已經移除` });
+
 /** 活動草稿的輸入格式。欄位可以留空，必要欄位留到審核時才檢查。 */
 export const campaignDraftSchema = z.object({
   name: z.string().default(""),
@@ -58,7 +62,7 @@ export const campaignDraftSchema = z.object({
   reward: optionalInt.default(null),
   quota: optionalInt.default(null),
   budget: optionalInt.default(null),
-  placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable().default(null),
+  placement: placementSchema.nullable().default(null),
   giveaway: giveawaySchema.nullable().default(null),
 });
 
@@ -291,7 +295,7 @@ export const aiDraftProposalSchema = z.strictObject({
   // 數值合不合理交給審核規則判斷（列出違規供修正），這裡只檢查格式
   reward: z.number().int().min(0),
   quota: z.number().int().min(0),
-  placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable(),
+  placement: placementSchema.nullable(),
 });
 
 /** AI 從文件讀出的一個活動。evidence 是每個欄位的依據，由 completeProposal 核對 */
@@ -308,7 +312,7 @@ export const aiPlannedCampaignSchema = z.strictObject({
   reward: z.number().int().min(0).nullable(),
   quota: z.number().int().min(0).nullable(),
   budget: z.number().int().min(0).nullable(),
-  placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable(),
+  placement: placementSchema.nullable(),
   evidence: z.array(z.strictObject({
     field: z.enum(planFieldIds),
     origin: z.enum(["document", "note", "ai"]),
