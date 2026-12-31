@@ -53,9 +53,12 @@ export const campaignDraftSchema = z.object({
   placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable().default(null),
 });
 
-export const actorSchema = z.string().trim().min(1, "請填寫操作者名稱");
+/** 手機鍵盤常自動把第一個字改成大寫，帳號不分大小寫 */
+export const loginSchema = z.object({
+  account: z.string("請填寫帳號").trim().toLowerCase().max(100, "帳號太長"),
+  password: z.string("請填寫密碼").max(200, "密碼太長"),
+});
 
-export const roleSchema = z.enum(roleIds, { error: "不存在的角色" });
 
 export const displayTimeSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "格式為 YYYY-MM-DDTHH:MM");
 
@@ -230,7 +233,6 @@ export const surveyTitlesSchema = z.strictObject({
 
 /** 點鑽人員給 AI 的活動需求 */
 export const campaignBriefSchema = z.strictObject({
-  actor: actorSchema,
   brandId: z.string().trim().min(1, "請選擇品牌"),
   audienceId: z.string().trim().min(1).nullable().default(null),
   goal: z.string().trim().min(1, "請填寫行銷目標").max(200, "行銷目標最多 200 字"),
@@ -290,7 +292,6 @@ export const aiCampaignPlanSchema = z.strictObject({
 
 /** 從文件產生活動的表單欄位（檔案另外檢查） */
 export const campaignPlanFormSchema = z.object({
-  actor: actorSchema,
   note: z.string().trim().max(1000, "補充說明最多 1000 字").default(""),
   autoPublish: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
 });

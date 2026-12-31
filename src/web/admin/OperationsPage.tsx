@@ -4,7 +4,6 @@ import { api } from "../api";
 import { logActionLabel } from "../labels";
 import { Alert, Button, Chips, Field, FilterRow, Heading, Input, Muted, Select, Stack, TableCell, TableRow, TextLink } from "../ui";
 import { useLoad } from "../useLoad";
-import { useOperator } from "./operator";
 import { DataTable } from "./DataTable";
 import { Pager } from "./Pager";
 
@@ -18,7 +17,6 @@ const everything = { filter: "all" as Filter, actor: "", from: "", to: "", page:
 
 /** 管理端所有操作的紀錄：誰、什麼時候、對什麼做了什麼。只能查閱，不能修改。 */
 export function OperationsPage() {
-  const operator = useOperator();
   const [{ filter, actor, from, to, page }, setView] = useState(everything);
   // 換了篩選就回到第一頁
   const set = (patch: Partial<typeof everything>) => setView((v) => ({ ...v, page: 1, ...patch }));
@@ -28,12 +26,12 @@ export function OperationsPage() {
   if (actor) query.set("actor", actor);
   if (from && !reversed) query.set("from", from);
   if (to && !reversed) query.set("to", to);
-  const { data, error } = useLoad(() => api<OperationPage>(`/admin/operations?${query}`, { operator }), [query.toString()]);
+  const { data, error } = useLoad(() => api<OperationPage>(`/admin/operations?${query}`), [query.toString()]);
   const filtered = filter !== "all" || actor !== "" || from !== "" || to !== "";
   return (
     <Stack gap={16}>
       <Heading level={1}>操作紀錄</Heading>
-      <Muted>時間是操作當下的實際時間，不是展示時間。首版沒有登入，操作者與角色是在展示控制選的，不能證明是本人。</Muted>
+      <Muted>時間是操作當下的實際時間，不是展示時間。操作者是當時登入的帳號與角色。</Muted>
       <FilterRow>
         <Field label="從"><Input type="date" value={from} onChange={(e) => set({ from: e.target.value })} /></Field>
         <Field label="到"><Input type="date" value={to} onChange={(e) => set({ to: e.target.value })} /></Field>

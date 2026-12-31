@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { evidence } from "./evidence";
 
 /* 點鑽管理端兼顧直式與寬式：直式時表格的每一列改成卡片，不必左右捲動；寬式維持表格。 */

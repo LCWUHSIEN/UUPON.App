@@ -11,7 +11,7 @@ interface RoleSpec {
   actions: Partial<Record<StoredStatus, readonly CampaignAction[]>>;
 }
 
-/** 角色與權限的唯一來源，畫面與 API 都用這裡判斷（ADR 0017） */
+/** 角色與權限的唯一來源，畫面與 API 都用這裡判斷（ADR 0017、0035） */
 export const roles = {
   admin: {
     label: "管理者",
@@ -41,6 +41,12 @@ export const roles = {
 } as const satisfies Record<string, RoleSpec>;
 
 export type Role = keyof typeof roles;
+
+/** 點鑽管理端的帳號；角色由帳號決定（ADR 0035） */
+export interface AdminAccount { id: string; role: Role }
+
+/** 寫進紀錄的操作者：帳號加上當時的角色 */
+export const signature = ({ id, role }: AdminAccount) => `${id}（${roles[role].label}）`;
 export const roleIds = Object.keys(roles) as [Role, ...Role[]];
 
 export function can(role: Role, permission: Permission): boolean {

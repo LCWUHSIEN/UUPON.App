@@ -19,5 +19,5 @@
 ## 後果
 
 - 拿到連結的人都能領取，連結等於票券。因此連結用 128 位元的隨機值，並且只給贈送者看。
-- `x-member` 和角色切換一樣不是安全控管（[ADR 0017](0017-demo-role-switch.md)）。接上登入時，把 `src/server/app.ts` 的 `member` 改成從登入狀態取得。
+- `x-member` 可以任意切換，不是安全控管。接上登入時，把 `src/server/app.ts` 的 `member` 改成從登入狀態取得。
 - 查會員的票券要用 `holder_id`，不能用 `redemptions.member_id`。

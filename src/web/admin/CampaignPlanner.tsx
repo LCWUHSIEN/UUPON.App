@@ -60,11 +60,10 @@ export function CampaignPlanner() {
     setError(null);
     try {
       const form = new FormData();
-      form.append("actor", op.name);
       form.append("note", note);
       form.append("autoPublish", String(mayPublish && autoPublish));
       for (const file of files) form.append("files", file);
-      setResult(await sendForm<PlanResult>("/admin/campaign-plan", form, op));
+      setResult(await sendForm<PlanResult>("/admin/campaign-plan", form));
     } catch (e) {
       setError(e);
     } finally {

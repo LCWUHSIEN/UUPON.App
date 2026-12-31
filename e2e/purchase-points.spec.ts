@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { fact } from "./facts";
 import { evidence } from "./evidence";
 
@@ -21,7 +21,7 @@ test("問卷累點、兌換咖啡券、驗證模擬 POS 與核對管理端紀錄
   for (const id of [survey, purchase]) {
     for (const action of ["submit", "approve-and-publish"]) {
       expect((await request.post(`/api/admin/campaigns/${id}/actions`, {
-        data: { actor: "點鑽人員（展示）", action },
+        data: { action },
       })).ok()).toBe(true);
     }
   }

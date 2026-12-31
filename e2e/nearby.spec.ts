@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { aiDialog, breakAi, shootDialog } from "./ai-failure";
 import { evidence } from "./evidence";
 import { habitAnswers, switchMember } from "./facts";

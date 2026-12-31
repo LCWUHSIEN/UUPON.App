@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Outlet, useLocation } from "react-router-dom";
-import { can, roleIds, roles, type Role } from "../../shared/roles";
+import { can, signature } from "../../shared/roles";
 import { api } from "../api";
-import { AdminFrame, Button, InlineField, Input, Select } from "../ui";
-import { OperatorProvider, useOperator } from "./operator";
+import { AdminFrame, Button, InlineField, Input, Text } from "../ui";
+import { useOperator, useSession } from "./operator";
 
 function AdminShell({ onDisplayTimeChange, children }: { onDisplayTimeChange: () => void; children: ReactNode }) {
   const op = useOperator();
+  const { logOut } = useSession();
   const mayDemo = can(op.role, "demo-settings");
   const { pathname } = useLocation();
   const [displayTime, setDisplayTime] = useState("");
@@ -16,7 +17,7 @@ function AdminShell({ onDisplayTimeChange, children }: { onDisplayTimeChange: ()
     });
   }, []);
   const apply = async () => {
-    await api("/settings/display-time", { method: "PUT", body: { displayTime }, operator: op });
+    await api("/settings/display-time", { method: "PUT", body: { displayTime } });
     onDisplayTimeChange();
   };
   return (
@@ -31,17 +32,11 @@ function AdminShell({ onDisplayTimeChange, children }: { onDisplayTimeChange: ()
         ...(can(op.role, "issues-view") ? [{ to: "/admin/issues", text: "系統問題", current: pathname === "/admin/issues" }] : []),
       ]}
       exit={{ to: "/", text: "前往會員端" }}
-      controlsLabel="展示控制"
-      controlsSummary={`${op.name}｜${roles[op.role].label}`}
+      controlsLabel="帳號"
+      controlsSummary={signature(op)}
       controls={
         <>
-          <InlineField label="操作者">
-            <Input size="sm" value={op.name} onChange={(e) => op.setName(e.target.value)} />
-          </InlineField>
-          <InlineField label="角色">
-            <Select value={op.role} onChange={(e) => op.setRole(e.target.value as Role)}
-              options={roleIds.map((id) => ({ value: id, label: roles[id].label }))} />
-          </InlineField>
+          <Text>{signature(op)}</Text>
           {mayDemo && (
             <>
               <InlineField label="展示時間">
@@ -50,6 +45,7 @@ function AdminShell({ onDisplayTimeChange, children }: { onDisplayTimeChange: ()
               <Button onClick={apply}>套用</Button>
             </>
           )}
+          <Button onClick={logOut}>登出</Button>
         </>
       }
     >
@@ -61,10 +57,8 @@ function AdminShell({ onDisplayTimeChange, children }: { onDisplayTimeChange: ()
 export function AdminLayout() {
   const [version, setVersion] = useState(0);
   return (
-    <OperatorProvider>
-      <AdminShell onDisplayTimeChange={() => setVersion((v) => v + 1)}>
-        <Outlet key={version} />
-      </AdminShell>
-    </OperatorProvider>
+    <AdminShell onDisplayTimeChange={() => setVersion((v) => v + 1)}>
+      <Outlet key={version} />
+    </AdminShell>
   );
 }
