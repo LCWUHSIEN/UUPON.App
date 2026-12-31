@@ -85,6 +85,22 @@ export const imageUploadSchema = z.instanceof(Uint8Array)
   .refine((bytes) => bytes.byteLength <= MAX_IMAGE_BYTES, { error: "圖片太大，上限是 1 MB", abort: true })
   .refine((bytes) => detectImageType(bytes) !== null, "圖片格式只接受 JPG、PNG 或 WebP");
 
+/** 圖片與草稿一起送出，省略保留原圖，null 移除。 */
+export const campaignWriteSchema = z.object({
+  draft: campaignDraftSchema,
+  photo: z.string().max(4 * Math.ceil(MAX_IMAGE_BYTES / 3), { error: "圖片太大，上限是 1 MB", abort: true })
+    .transform((value, ctx) => {
+      try {
+        return Uint8Array.from(atob(value), c => c.charCodeAt(0));
+      } catch {
+        ctx.addIssue({ code: "custom", message: "圖片編碼錯誤" });
+        return z.NEVER;
+      }
+    }).pipe(imageUploadSchema).nullable().optional(),
+});
+
+export const campaignCreateSchema = campaignWriteSchema.extend({ copyFrom: z.string().min(1).optional() });
+
 export const brandSchema = z.object({
   name: z.string().trim().min(1, "請填寫品牌名稱"),
   categoryId: z.string().min(1, "請選擇品牌類別"),

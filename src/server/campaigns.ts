@@ -15,9 +15,12 @@ import { getTaskTemplate } from "../shared/templates";
 import { approvalUrgency, isStartPassed, publishPlan, rescheduleLateStart, type LateStart } from "../shared/schedule";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
+import { imageUrl, storeImage } from "./images";
 import { displayDate, wallClock } from "./settings";
 
+
 interface CampaignRow {
+  photo_image_id: string | null;
   id: string;
   status: StoredStatus;
   name: string;
@@ -41,6 +44,7 @@ interface CampaignRow {
 }
 
 export interface Campaign extends CampaignDraft {
+  photoUrl: string | null;
   id: string;
   status: StoredStatus;
   returnReason: string | null;
@@ -63,6 +67,7 @@ function toCampaign(db: Db, row: CampaignRow): Campaign {
   ).map((r) => r.store_id);
   return {
     id: row.id,
+    photoUrl: imageUrl(row.photo_image_id),
     status: row.status,
     name: row.name,
     brandId: row.brand_id,
@@ -159,7 +164,24 @@ function fieldChange(db: Db, field: keyof CampaignDraft, before: CampaignDraft, 
   return field === "templateFields" ? { label } : { label, before: show(before), after: show(after) };
 }
 
-export function createCampaign(db: Db, actor: string, draft: CampaignDraft): Campaign {
+/** 只在建立或修改活動的交易內呼叫。副本使用新的圖片編號。 */
+function savePhoto(db: Db, id: string, actor: string, photo?: Uint8Array | null, copyFrom?: string) {
+  if (photo === undefined && copyFrom) {
+    const source = db.prepare("SELECT i.data FROM campaigns c LEFT JOIN images i ON i.id = c.photo_image_id WHERE c.id = ?")
+      .get(copyFrom) as { data: Buffer | null } | undefined;
+    if (!source) throw new HttpError(404, "找不到來源活動");
+    photo = source.data;
+  }
+  if (photo === undefined) return;
+  const old = db.prepare("SELECT photo_image_id FROM campaigns WHERE id = ?").pluck().get(id);
+  if (!old && !photo) return;
+  const next = photo ? storeImage(db, photo) : null;
+  db.prepare("UPDATE campaigns SET photo_image_id = ?, updated_at = ? WHERE id = ?").run(next, wallClock(), id);
+  if (old) db.prepare("DELETE FROM images WHERE id = ?").run(old);
+  log(db, id, actor, photo ? "upload-image" : "remove-image", "活動圖片");
+}
+
+export function createCampaign(db: Db, actor: string, draft: CampaignDraft, photo?: Uint8Array | null, copyFrom?: string): Campaign {
   checkReferences(db, draft);
   const id = randomUUID();
   const now = wallClock();
@@ -167,18 +189,21 @@ export function createCampaign(db: Db, actor: string, draft: CampaignDraft): Cam
     db.prepare("INSERT INTO campaigns (id, status, created_at, updated_at) VALUES (?, 'draft', ?, ?)").run(id, now, now);
     writeFields(db, id, draft);
     log(db, id, actor, "create");
+    savePhoto(db, id, actor, photo, copyFrom);
   })();
   return findCampaign(db, id);
 }
 
-export function updateCampaign(db: Db, id: string, actor: string, draft: CampaignDraft): Campaign {
+export function updateCampaign(db: Db, id: string, actor: string, draft: CampaignDraft, photo?: Uint8Array | null): Campaign {
   const before = findCampaign(db, id);
   if (!canEdit(before.status)) throw new HttpError(409, "只有草稿和待審核的活動可以修改");
   checkReferences(db, draft);
   const normalized = { ...draft, storeIds: [...new Set(draft.storeIds)].sort() };
   const changed = (Object.keys(fieldLabels) as (keyof CampaignDraft)[]).filter((f) => JSON.stringify(before[f]) !== JSON.stringify(normalized[f]));
-  if (changed.length === 0) return before;
+  if (changed.length === 0 && photo === undefined) return before;
   db.transaction(() => {
+    savePhoto(db, id, actor, photo);
+    if (!changed.length) return;
     writeFields(db, id, normalized);
     log(db, id, actor, "edit", describeChanges(changed.map((f) => fieldChange(db, f, before, normalized))));
   })();

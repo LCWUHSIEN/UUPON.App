@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { checkInExhaustedMessage } from "../../shared/check-in";
 import { api, type MemberCampaign } from "../api";
-import { Alert, Button, EarnList, EarnRow, Heading, Points, Stack } from "../ui";
+import { Alert, Button, campaignImage, EarnList, EarnRow, Heading, Points, Stack } from "../ui";
 import { claimReadyReward, readyRewardText, useCheckInAndGift } from "./ReadyRewards";
-import { campaignImage } from "./brandImage";
 import birthdayImage from "./images/birthday.webp";
 import checkInImage from "./images/check-in.webp";
 
@@ -53,7 +52,7 @@ export function EarnNow({ tasks, onEarned }: { tasks: EasyTask[] | undefined; on
               action={action("birthday-gift", readyRewardText["birthday-gift"].action)} />
           )}
           {tasks?.map((t) => (
-            <EarnRow key={t.id} testId={`earn-${t.id}`} image={campaignImage(t)} title={t.name} to={`/tasks/${encodeURIComponent(t.id)}`}
+            <EarnRow key={t.id} testId={`earn-${t.id}`} image={campaignImage(t.id, t.photoUrl, t.brand.photoUrl, t.brand.category.id)} title={t.name} to={`/tasks/${encodeURIComponent(t.id)}`}
               note={`${t.questionCount} 題問卷`} points={<Points>+{t.reward} 點</Points>} />
           ))}
           {tasks?.length === 0 && <EarnRow title="看看其他活動" note="容易的問卷都做完了" to="/tasks" />}

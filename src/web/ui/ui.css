@@ -580,6 +580,7 @@ html:has(.ui-save-bar) { scroll-padding-block-end: calc(6rem + env(safe-area-ins
   border-radius: var(--radius-element);
 }
 
+.ui-campaign-photo { display: block; width: 100%; height: clamp(8rem, 30vw, 15rem); object-fit: cover; object-position: right center; border-radius: var(--radius-container); }
 .ui-distribution { margin: 0; min-width: 0; border-top: 1px solid var(--color-border); padding-top: var(--spacing-4); overflow-wrap: anywhere; }
 .ui-distribution-body { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: var(--spacing-4); }
 .ui-distribution-pie { width: min(9rem, 100%); aspect-ratio: 1; border-radius: 50%; }
