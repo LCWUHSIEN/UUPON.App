@@ -3324,6 +3324,31 @@ describe("品牌與產品的圖片", () => {
     }
   });
 
+  it("超過上傳限制的生成圖可選用，超過生成上限則提示額度且不重試", async () => {
+    const generate = vi.fn()
+      .mockResolvedValueOnce(png(1, 1_000_001))
+      .mockResolvedValueOnce(png(2, 4_000_000))
+      .mockResolvedValueOnce(png(3, 4_000_001));
+    app = createApp(db, undefined, { images: { ...mockImages, generate } });
+    const base = "/api/admin/campaigns";
+    const id = (await call("POST", base, { draft: validDraft })).body.campaign.id;
+    const url = base + "/" + id + "/images";
+    const first = await call("POST", url, { count: 0 });
+    expect(first.status).toBe(200);
+    const choice = first.body.generation.choices[0];
+    expect((await (await app.request(choice.url)).arrayBuffer()).byteLength).toBe(1_000_001);
+    expect((await call("POST", url + "/select", { imageId: choice.id })).status).toBe(200);
+    expect((await call("POST", url, { count: 1 })).status).toBe(200);
+    const failed = await call("POST", url, { count: 2 });
+    expect(failed.status).toBe(503);
+    expect(failed.body.error).toContain("額度");
+    expect(generate).toHaveBeenCalledTimes(3);
+    const detail = (await call("GET", base + "/" + id)).body;
+    expect(detail.campaign.photoUrl).toBe(choice.url);
+    expect(detail.generation.count).toBe(2);
+    expect(detail.generation.choices).toHaveLength(1);
+  });
+
   it("圖片服務未設定或逾時仍可發布，已發布後禁止產生", async () => {
     const base = "/api/admin/campaigns";
     const id = (await call("POST", base, { draft: validDraft })).body.campaign.id;

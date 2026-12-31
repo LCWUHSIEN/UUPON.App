@@ -1,4 +1,4 @@
-import { detectImageType, GENERATION_LIMIT, MAX_IMAGE_BYTES, type ImageGeneration } from "../shared/images";
+import { detectImageType, GENERATION_LIMIT, MAX_GENERATED_IMAGE_BYTES, type ImageGeneration } from "../shared/images";
 import { canEdit } from "../shared/lifecycle";
 import type { ImageProvider } from "./ai/image";
 import { findCampaign, logCampaignEvent } from "./campaigns";
@@ -38,7 +38,10 @@ export function campaignImages(db: Db, provider: ImageProvider) {
     pending.add(id);
     try {
       const bytes = await provider.generate([campaign.name, campaign.copy].join(" "), count);
-      if (!detectImageType(bytes) || bytes.length > MAX_IMAGE_BYTES) throw new Error();
+      if (bytes.length > MAX_GENERATED_IMAGE_BYTES) {
+        throw new HttpError(503, "產生的圖片超過 4 MB，無法儲存，可能已使用額度。已保留原圖或示意圖，仍可發布。");
+      }
+      if (!detectImageType(bytes)) throw new Error();
       db.transaction(() => {
         check(id, count);
         const image = storeImage(db, bytes);

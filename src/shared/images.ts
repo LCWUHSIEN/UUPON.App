@@ -1,6 +1,9 @@
 /** 上傳圖片的大小上限（位元組）。管理端會先縮小再上傳，正常不會碰到。 */
 export const MAX_IMAGE_BYTES = 1_000_000;
 
+/** 生成圖由伺服器接收。1024 × 640 的 8 位元 RGBA 像素約 2.62 MB，另留編碼空間。 */
+export const MAX_GENERATED_IMAGE_BYTES = 4_000_000;
+
 const startsWith = (bytes: Uint8Array, signature: number[], offset = 0) =>
   signature.every((b, i) => bytes[offset + i] === b);
 const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0));
