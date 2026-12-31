@@ -40,6 +40,8 @@ test("篩選標籤：再按一次選中的標籤，仍維持選中", async ({ pa
 
 test("整張可點的卡片：點說明文字只換頁一次，按一次返回就回到原頁", async ({ page }) => {
   await page.goto("/me");
+  // 上方的點數、簽到、生日禮與票券載入後會把卡片往下推；force 不等版面穩定，要先等它們載入完，否則會點空
+  await page.waitForLoadState("networkidle");
   await page.getByText("包含已使用與失效的").click({ force: true });
   await expect(page).toHaveURL(/\/tickets$/);
   await page.goBack();
