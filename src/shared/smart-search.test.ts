@@ -72,6 +72,15 @@ describe("智慧搜尋：連在一起的詞", () => {
   });
 });
 
+describe("智慧搜尋：最長的輸入", () => {
+  it("重複的詞接上對不上的字，也不會讓比對卡住", () => {
+    const tasks = [entry("新品", { details: ["雲豆咖啡的雲豆咖啡豆"] })];
+    const start = performance.now();
+    expect(search(`${"雲豆咖啡".repeat(24)}xyz`, { tasks }).tasks).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(500);
+  }, 5000);
+});
+
 describe("智慧搜尋：什麼時候需要 AI、什麼時候轉到兌換助理", () => {
   it.each([["有哪些 50 點的問卷", true], ["想喝熱的", true], ["推薦適合送同事的東西", true], ["雲豆咖啡問卷", false], ["拿鐵", false], ["日日選物好久不見", false]])(
     "%s：是一句話嗎？%s", (q, sentence) => {
@@ -80,6 +89,8 @@ describe("智慧搜尋：什麼時候需要 AI、什麼時候轉到兌換助理"
     });
 
   it.each([["三個人各一個便當，點數夠嗎", true], ["留 50 點還能換什麼", true], ["200 點最多可以換幾杯奶茶", true], ["我的點數可以換什麼", true],
+    ["200 點可以換什麼", true], ["還差幾點才能換拿鐵", true],
+    ["20 點以內可以換到的東西", false], ["有什麼甜點可以換", false], ["剩幾天", false], ["剩多少名額", false], ["問卷還差幾份", false], ["組合", false], ["最多人換的商品", false],
     ["有哪些 50 點的問卷", false], ["便當", false], ["哪個問卷點數最多", false]])("%s：要計算點數嗎？%s", (q, expected) => expect(asksToCalculate(q)).toBe(expected));
 });
 
@@ -90,8 +101,8 @@ describe("智慧搜尋：依 AI 轉出的條件查詢", () => {
   ];
   const products = [entry("拿鐵", { points: 50, details: ["咖啡"] }), entry("味噌湯", { points: 15 })];
   const brands = [entry("雲豆咖啡", { brandId: "b1" })];
-  const ask = (condition: Partial<SearchCondition>, past: PastEntry[] = []) =>
-    smartSearchByCondition<string, string, string>({ q: "問句", tasks, products, brands, past }, { ...none, ...condition });
+  const ask = (condition: Partial<SearchCondition>, past: PastEntry[] = [], ids: { brandId: string | null; categoryId: string | null } = { brandId: null, categoryId: null }) =>
+    smartSearchByCondition<string, string, string>({ q: "問句", tasks, products, brands, past }, { ...none, ...condition }, ids);
 
   it("50 點的問卷：只列出符合的問卷，不列其他任務、商品與品牌", () => {
     const result = ask({ kinds: ["task"], isSurvey: true, minPoints: 50, maxPoints: 50 });
@@ -112,6 +123,21 @@ describe("智慧搜尋：依 AI 轉出的條件查詢", () => {
 
   it("符合的活動已結束時說明原因", () => {
     expect(ask({ keywords: ["秋季"] }, [past("秋季回饋")]).missing?.reasons).toEqual(["「秋季回饋」活動已在 2026-11-30 結束。"]);
+  });
+
+  it("是不是問卷只限制任務，不會排除會員要找的商品", () => {
+    expect(ask({ kinds: ["product"], isSurvey: false })).toMatchObject({ tasks: [], products: ["拿鐵", "味噌湯"] });
+    expect(ask({ kinds: ["product"], isSurvey: true })).toMatchObject({ tasks: [], products: ["拿鐵", "味噌湯"] });
+    expect(ask({ kinds: ["task"], isSurvey: false })).toMatchObject({ tasks: ["C 消費"], products: [] });
+    expect(describeCondition({ ...none, kinds: ["product"], isSurvey: false })).toBe("商品");
+    expect(describeCondition({ ...none, kinds: ["task"], isSurvey: false })).toBe("問卷以外的任務");
+  });
+
+  it("品牌與類別以編號判斷，說明裡提到類別名稱的其他項目不算", () => {
+    const items = [entry("美式", { categoryId: "coffee" }), entry("冬瓜茶", { categoryId: "drink", details: ["不含咖啡因"] })];
+    const result = smartSearchByCondition<string, string, string>(
+      { q: "咖啡類", tasks: [], products: items, brands: [], past: [] }, { ...none, category: "咖啡" }, { brandId: null, categoryId: "coffee" });
+    expect(result.products).toEqual(["美式"]);
   });
 
   it("用文字說明條件", () => {

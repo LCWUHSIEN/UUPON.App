@@ -1375,6 +1375,21 @@ describe("智慧搜尋（一句話，#83）", () => {
     expect(body).toMatchObject({ needsCalculation: false, ai: { simulated: true, understood: true, reading: "問卷、50 點" } });
   });
 
+  it.each([
+    ["20 點以內可以換到的東西", "商品、20 點以內"], ["1,000 點以內的商品", "商品、1000 點以內"], ["至少 50 點的任務", "任務、50 點以上"], ["超過 50 點的任務", "任務、51 點以上"],
+    ["我有 200 點，想找飲料", "飲料"], ["我有 100 點，有哪些商品", "商品"], ["晚上 7 點還有開的店", ""], ["有壽司可以換嗎", ""],
+    ["有哪些不是問卷的任務", "問卷以外的任務"], ["除了問卷還有什麼任務", "問卷以外的任務"], ["有沒有 50 點的問卷", "問卷、50 點"],
+  ])("模擬 AI：「%s」理解為「%s」", async (q, reading) => {
+    expect((await ask(q)).body.ai.reading).toBe(reading);
+  });
+
+  it("依類別找時，只列出真正屬於那個類別的商品", async () => {
+    withAi(() => ({ ...condition, kinds: ["product"], category: "咖啡" }));
+    const { body } = await ask("想喝咖啡");
+    expect(body.products.length).toBeGreaterThan(0);
+    expect(names(body.products).filter((n) => n?.includes("冬瓜"))).toEqual([]);
+  });
+
   it("需要計算點數時先列出找到的項目，並回報要轉到兌換助理；AI 漏報時由規則補上", async () => {
     withAi(() => ({ ...condition, kinds: ["product"], keywords: ["便當"] }));
     const { body } = await ask("三個人各一個便當，點數夠嗎");

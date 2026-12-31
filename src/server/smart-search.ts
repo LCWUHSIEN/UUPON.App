@@ -87,8 +87,9 @@ const NAMES_FOR_AI = 80;
 /** 智慧搜尋（一句話）：AI 只把問句轉成條件，結果由平台查詢。AI 失敗時丟出 503，畫面保留關鍵字結果。提問不保存。 */
 export async function memberSmartAiSearch(db: Db, memberId: string, provider: SmartSearchProvider, { q, condition: known }: z.infer<typeof smartSearchAiSchema>) {
   const input = searchable(db, memberId, q);
+  const categories = db.prepare("SELECT id, name FROM categories ORDER BY sort_order").all() as { id: string; name: string }[];
   const context = {
-    categories: db.prepare("SELECT name FROM categories ORDER BY sort_order").pluck().all() as string[],
+    categories: categories.map((c) => c.name),
     brands: input.brands.map((b) => b.name),
     names: [...input.products, ...input.tasks].map((e) => e.name).slice(0, NAMES_FOR_AI),
   };
@@ -108,9 +109,13 @@ export async function memberSmartAiSearch(db: Db, memberId: string, provider: Sm
   };
   if (known && invented(known)) throw new HttpError(422, "搜尋條件不正確，請重新搜尋。");
   const condition = known ?? await understand();
+  const ids = {
+    brandId: input.brands.find((b) => b.name === condition.brand)?.brandId ?? null,
+    categoryId: categories.find((c) => c.name === condition.category)?.id ?? null,
+  };
   const understood = hasCondition(condition);
   const byKeyword = smartSearch(input);
-  const byCondition = understood ? smartSearchByCondition(input, condition) : byKeyword;
+  const byCondition = understood ? smartSearchByCondition(input, condition, ids) : byKeyword;
   return {
     // 依條件找不到、關鍵字卻找得到時，保留關鍵字的結果
     ...(found(byCondition) === 0 && found(byKeyword) > 0 ? byKeyword : byCondition),

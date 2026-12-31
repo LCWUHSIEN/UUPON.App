@@ -129,6 +129,12 @@ test("AI 失敗時說明並保留關鍵字結果", async ({ page }) => {
   await expect(aiDialog(page)).toBeHidden();
   await expect(notice).toBeVisible();
   await expect(page.getByText("找到 1 個任務。")).toBeVisible();
+  // 不改文字再按一次搜尋就會重試
+  const retried = page.waitForRequest("**/api/member/smart-search/ai");
+  await page.getByRole("button", { name: "搜尋" }).click();
+  await retried;
+  await expect(aiDialog(page)).toBeVisible();
+  await aiDialog(page).getByRole("button", { name: "知道了" }).click();
   // 換成不需要 AI 的關鍵字，不留下上一次的失敗
   await page.getByRole("textbox", { name: "關鍵字或一句話" }).fill("家常便當");
   await page.getByRole("button", { name: "搜尋" }).click();

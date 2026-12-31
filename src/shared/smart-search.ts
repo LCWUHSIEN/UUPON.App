@@ -56,10 +56,13 @@ const normalize = (text: string) => text.normalize("NFKC").toLowerCase();
  */
 function covers(text: string, term: string): boolean {
   if (text.includes(term)) return true;
-  for (let end = term.length - 2; end >= 2; end--) {
-    if (text.includes(term.slice(0, end)) && covers(text, term.slice(end))) return true;
+  // reached[n]：前 n 個字可以完整拆開。每個位置只算一次，輸入再長也不會重複嘗試
+  const reached = [true];
+  for (let start = 0; start < term.length; start++) {
+    if (!reached[start]) continue;
+    for (let end = start + 2; end <= term.length && text.includes(term.slice(start, end)); end++) reached[end] = true;
   }
-  return false;
+  return reached[term.length] ?? false;
 }
 
 const includesAll = (text: string, terms: string[]) => terms.every((term) => covers(normalize(text), term));
@@ -150,7 +153,7 @@ export type SearchKind = (typeof searchKinds)[number];
 /** AI 從一句話轉出的條件（格式由 smartSearchConditionSchema 檢查）；null 與空陣列表示不限 */
 export interface SearchCondition {
   kinds: SearchKind[];
-  /** true 只找問卷，false 只找問卷以外的任務 */
+  /** 只限制任務：true 只找問卷，false 不要問卷。沒有指定種類而填 true 時，只找問卷 */
   isSurvey: boolean | null;
   /** 既有的品牌名稱 */
   brand: string | null;
@@ -169,11 +172,16 @@ const pointsText = ({ minPoints: min, maxPoints: max }: SearchCondition) =>
 
 const kindNames: Record<SearchKind, string> = { task: "任務", product: "商品", brand: "品牌" };
 
+/** 要找的種類；空陣列表示不限 */
+const kindsOf = ({ kinds, isSurvey }: SearchCondition): SearchKind[] => (kinds.length === 0 && isSurvey ? ["task"] : kinds);
+
 /** 用文字說明 AI 理解到的條件；沒有任何條件時是空字串 */
 export function describeCondition(condition: SearchCondition): string {
-  const { kinds, isSurvey, brand, category, keywords } = condition;
+  const { isSurvey, brand, category, keywords } = condition;
+  const kinds = kindsOf(condition);
+  const taskName = isSurvey === null ? kindNames.task : isSurvey ? "問卷" : "問卷以外的任務";
   return [
-    ...(isSurvey === null ? kinds.map((k) => kindNames[k]) : [isSurvey ? "問卷" : "問卷以外的任務"]),
+    ...(kinds.length === 0 && isSurvey === false ? ["不含問卷"] : kinds.map((k) => (k === "task" ? taskName : kindNames[k]))),
     brand, category, keywords.map((k) => `「${k}」`).join(""), pointsText(condition),
   ].filter(Boolean).join("、");
 }
@@ -181,17 +189,22 @@ export function describeCondition(condition: SearchCondition): string {
 /** 條件能不能用來查詢；看不出任何條件時，不能把全部項目當成答案 */
 export const hasCondition = (condition: SearchCondition): boolean => describeCondition(condition) !== "";
 
-/** 依條件查詢。條件只用來篩選會員看得到的項目，結果內容一律來自平台資料。 */
-export function smartSearchByCondition<T, P, B>(input: SmartSearchInput<T, P, B>, condition: SearchCondition): SmartSearchResult<T, P, B> {
+/**
+ * 依條件查詢。條件只用來篩選會員看得到的項目，結果內容一律來自平台資料。
+ * ids 是條件裡品牌與類別名稱對應的編號，不限時是 null；以編號判斷，才不會混入說明裡剛好提到的其他項目。
+ */
+export function smartSearchByCondition<T, P, B>(
+  input: SmartSearchInput<T, P, B>, condition: SearchCondition, ids: { brandId: string | null; categoryId: string | null },
+): SmartSearchResult<T, P, B> {
   const { tasks, products, brands, past } = input;
-  const { kinds, isSurvey, brand, category, minPoints, maxPoints } = condition;
+  const { isSurvey, brand, category, minPoints, maxPoints } = condition;
+  const kinds = kindsOf(condition);
   const keywords = condition.keywords.map(normalize);
-  const about = (e: Searchable, text: string) => matches(e, termsOf(text));
-  const hits = (e: Searchable) => keywords.filter((k) => about(e, k)).length;
+  const hits = (e: Searchable) => keywords.filter((k) => matches(e, termsOf(k))).length;
   // 點數以外的條件；只差點數不符的項目當成相近項目
   const fits = (kind: SearchKind, e: Searchable) => (kinds.length === 0 || kinds.includes(kind))
-    && (isSurvey === null || (kind === "task" && e.isSurvey === isSurvey))
-    && (!brand || about(e, brand)) && (!category || about(e, category)) && (keywords.length === 0 || hits(e) > 0);
+    && (isSurvey === null || kind !== "task" || e.isSurvey === isSurvey)
+    && (ids.brandId === null || e.brandId === ids.brandId) && (ids.categoryId === null || e.categoryId === ids.categoryId) && (keywords.length === 0 || hits(e) > 0);
   const inRange = (e: Searchable) => (minPoints === null && maxPoints === null)
     || (e.points !== null && e.points >= (minPoints ?? 0) && e.points <= (maxPoints ?? Infinity));
   const pick = <V,>(kind: SearchKind, entries: SearchEntry<V>[]) => entries.filter((e) => fits(kind, e) && inRange(e))
@@ -215,6 +228,14 @@ const sentencePattern = /[?!,。、]|什麼|哪[些裡個家種]|怎麼|多少|�
 /** 需不需要請 AI 理解：輸入一句話，或關鍵字沒有找到任何項目 */
 export const needsAi = (q: string, found: number): boolean => found === 0 || sentencePattern.test(normalize(q));
 
-/** 明顯需要計算點數、份數或保留點數的說法。AI 漏報或失敗時，仍能轉到兌換助理 */
-const calculationPattern = /夠不夠|夠嗎|夠用|不夠|還差|(?:留|剩)下?\s*(?:下)?\s*\d+\s*點|剩(?:下)?(?:幾|多少)|最多.{0,4}換|換幾[個份杯碗張]|(?:每|一)人(?:各)?\s*[一兩二三\d]|各\s*[一兩二三\d]|點數?.{0,4}(?:可以|能)換|怎麼換|組合/;
+/**
+ * 明顯需要計算點數、份數或保留點數的說法。AI 漏報或失敗時，仍能轉到兌換助理。
+ * 只寫點數範圍（20 點以內可以換的）或和點數無關的（剩幾天）不算。
+ */
+const calculationPattern = new RegExp([
+  "夠不夠", "夠嗎", "夠用", "點數?不夠", "還差.{0,3}點",
+  "[留剩]下?\\s*\\d+\\s*點", "剩下?(?:幾|多少)點", "最多(?:可以|能|可)?換", "換幾[個份杯碗張]",
+  "[每一]人(?:各)?\\s*[一兩二三\\d]", "各\\s*[一兩二三\\d]", "點數.{0,4}(?:可以|能)換", "\\d+\\s*點(?:可以|能)換",
+  "怎麼(?:換|組合|搭配)", "點數?.{0,4}組合",
+].join("|"));
 export const asksToCalculate = (q: string): boolean => calculationPattern.test(normalize(q));

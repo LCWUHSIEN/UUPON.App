@@ -57,14 +57,14 @@ const understoodBefore = new Map<string, SearchCondition>();
 const REMEMBERED = 20;
 
 /** 失敗也當成結果回傳，和問句放在一起，換問句時才不會顯示上一次的失敗 */
-async function askAi(q: string): Promise<{ q: string; data?: SmartSearchAiResponse; failure?: Error }> {
+async function askAi(q: string, attempt: number): Promise<{ q: string; attempt: number; data?: SmartSearchAiResponse; failure?: Error }> {
   try {
     const data = await api<SmartSearchAiResponse>("/member/smart-search/ai", { method: "POST", body: { q, condition: understoodBefore.get(q) } });
     understoodBefore.set(q, data.ai.condition);
     if (understoodBefore.size > REMEMBERED) understoodBefore.delete([...understoodBefore.keys()][0]);
-    return { q, data };
+    return { q, attempt, data };
   } catch (error) {
-    return { q, failure: error as Error };
+    return { q, attempt, failure: error as Error };
   }
 }
 
@@ -81,13 +81,18 @@ export function SmartSearchPage() {
   // 換關鍵字時，不把上一次的結果當成這一次的答案
   const byKeyword = search.data?.q === q ? search.data : null;
   const needsAi = byKeyword?.needsAi ?? false;
-  const asked = useLoad(() => (needsAi ? askAi(q) : Promise.resolve(null)), [q, needsAi]);
-  const answer = needsAi && asked.data?.q === q ? asked.data : null;
+  const [attempt, setAttempt] = useState(0);
+  const asked = useLoad(() => (needsAi ? askAi(q, attempt) : Promise.resolve(null)), [q, needsAi, attempt]);
+  const answer = needsAi && asked.data?.q === q && asked.data.attempt === attempt ? asked.data : null;
   const thinking = needsAi && !answer;
   const ai = answer?.data?.ai;
   // AI 還在理解時先列關鍵字結果；關鍵字沒有結果就等 AI，不先說找不到
   const result = answer?.data ?? (thinking && byKeyword?.missing ? null : byKeyword);
-  const submit = () => setParams(text.trim() ? { q: text.trim() } : {}, { replace: true });
+  const submit = () => {
+    // 同一句話 AI 失敗過，再按一次搜尋就重試
+    if (text.trim() === q && answer?.failure) return setAttempt((n) => n + 1);
+    setParams(text.trim() ? { q: text.trim() } : {}, { replace: true });
+  };
 
   return (
     <Stack gap={16}>
@@ -105,7 +110,7 @@ export function SmartSearchPage() {
       {q && !byKeyword && !search.error && <Loading />}
       {thinking && <Alert tone="info">AI 正在理解你想找什麼，通常需要幾秒。</Alert>}
       <AiFailureDialog error={answer?.failure} />
-      {answer?.failure && <Alert tone="warn">{answer.failure.message}</Alert>}
+      {answer?.failure && <Alert tone="warn">{answer.failure.message}再按一次「搜尋」可以重試。</Alert>}
       {ai && (
         <Muted>
           {ai.understood ? `AI 理解為：${ai.reading}。` : "AI 看不出要找什麼，可以換個說法。"}
