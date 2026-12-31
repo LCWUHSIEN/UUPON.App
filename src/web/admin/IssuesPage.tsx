@@ -4,7 +4,6 @@ import { issueReasons, issueSources, type SystemIssue } from "../../shared/syste
 import { api } from "../api";
 import { Button, Heading, Muted, Row, Stack, TableCell, TableRow } from "../ui";
 import { useLoad } from "../useLoad";
-import { useOperator } from "./operator";
 import { DataTable } from "./DataTable";
 import { Pager } from "./Pager";
 
@@ -13,9 +12,8 @@ const reasonOf = (issue: SystemIssue) => issueReasons[issue.reason] ?? issueReas
 
 /** AI 失敗與伺服器錯誤的原因和建議處理方式，給工程人員排查 */
 export function IssuesPage() {
-  const operator = useOperator();
   const [page, setPage] = useState(1);
-  const { data, error, reload } = useLoad(() => api<LogPage<SystemIssue>>(`/admin/issues?page=${page}`, { operator }), [page]);
+  const { data, error, reload } = useLoad(() => api<LogPage<SystemIssue>>(`/admin/issues?page=${page}`), [page]);
   return (
     <Stack gap={16}>
       <Row align="between">

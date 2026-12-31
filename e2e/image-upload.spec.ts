@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { evidence } from "./evidence";
 
 /* 點鑽人員上傳品牌商標、活動圖與商品圖，會員端換成上傳的圖片。 */

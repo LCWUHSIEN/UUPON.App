@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { evidence } from "./evidence";
 
 const voucher = "雲豆咖啡燕麥拿鐵兌換券";
@@ -18,7 +19,7 @@ async function earnSurveyPoints(page: Page, request: APIRequestContext) {
   const id = "campaign-cloudbean-survey";
   for (const action of ["submit", "approve-and-publish"]) {
     expect((await request.post(`/api/admin/campaigns/${id}/actions`, {
-      data: { actor: "點鑽人員（展示）", action },
+      data: { action },
     })).ok()).toBe(true);
   }
   await page.goto(`/tasks/${id}`);

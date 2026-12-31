@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
-import { setOperator } from "./admin";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./test";
+import { logInAs } from "./admin";
 import { evidence } from "./evidence";
 
 // #12 咖啡品牌主線：企業評估者用同一個虛構品牌（雲豆咖啡）走完會員端與點鑽管理端。
@@ -25,8 +26,8 @@ test.beforeEach(resetDemoDatabase);
 test.afterAll(resetDemoDatabase);
 
 async function publish(page: Page, id: string) {
+  await logInAs(page, "mb01");
   await page.goto(`/admin/campaigns/${id}`);
-  await setOperator(page, "阿明");
   await page.getByRole("button", { name: "核准並發布" }).click();
   await expect(page.getByText(/^已發布/).first()).toBeVisible();
 }
@@ -47,8 +48,8 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await page.screenshot({ path: evidence("mvp-12/01-admin-drafts.png"), fullPage: true });
 
   // 點鑽人員在草稿修改開放式題目；會員的文字回覆之後由摘要歸納
+  await logInAs(page, "ep01");
   await page.goto(`/admin/campaigns/${survey}`);
-  await setOperator(page, "小美");
   await page.getByLabel("開放式題目（一行一題，會員自由填寫，每題最多 200 字，可留空）", { exact: true }).fill(openQuestion);
   await page.getByRole("button", { name: "儲存修改" }).click();
   await expect(page.getByText("已儲存")).toBeVisible();
@@ -57,8 +58,8 @@ test("咖啡品牌主線：草稿、核准並發布、推薦、問卷累點、�
   await publish(page, survey);
   // 活動紀錄依序記下修改、核准並發布
   await expect(page.getByRole("heading", { name: "活動紀錄" })).toBeVisible();
-  for (const [actor, action] of [["小美", "修改"], ["阿明", "核准並發布"]]) {
-    await expect(page.getByRole("row", { name: new RegExp(`${actor}（管理者） ${action}`) })).toBeVisible();
+  for (const [actor, action] of [["ep01（編輯）", "修改"], ["mb01（管理者）", "核准並發布"]]) {
+    await expect(page.getByRole("row", { name: new RegExp(`${actor} ${action}`) })).toBeVisible();
   }
   await page.screenshot({ path: evidence("mvp-12/02-admin-published.png"), fullPage: true });
   await publish(page, purchase);

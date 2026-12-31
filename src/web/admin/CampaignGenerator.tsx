@@ -69,9 +69,8 @@ export function CampaignGenerator() {
     try {
       const result = await api<GenerateResult>("/admin/campaign-draft", {
         method: "POST",
-        operator: op,
         body: {
-          actor: op.name, brandId: form.brandId, audienceId: form.audienceId || null, goal: form.goal,
+          brandId: form.brandId, audienceId: form.audienceId || null, goal: form.goal,
           publishDate: form.publishDate, startDate: form.startDate ?? "", endDate: form.endDate ?? "", budget: form.budget === "" ? null : Number(form.budget),
           templateId: form.templateId, constraints: form.constraints,
           autoPublish: mayPublish && form.autoPublish,

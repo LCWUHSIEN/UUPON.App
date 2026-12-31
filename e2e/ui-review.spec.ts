@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, test } from "./test";
 
 /* 協作者介面回饋的回歸測試：只看會員與點鑽人員看得到的結果。 */
 
@@ -19,7 +20,7 @@ test.afterAll(resetDemoDatabase);
 
 async function act(request: APIRequestContext, id: string, actions: string[]) {
   for (const action of actions) {
-    expect((await request.post(`/api/admin/campaigns/${id}/actions`, { data: { actor: "E2E", action } })).ok()).toBe(true);
+    expect((await request.post(`/api/admin/campaigns/${id}/actions`, { data: { action } })).ok()).toBe(true);
   }
 }
 
@@ -72,6 +73,21 @@ test("未使用的票券在我的票券清單按核銷，直接展開 QR code", 
   await expect(page.getByRole("button", { name: "確認核銷" })).toBeVisible();
 });
 
+test("首頁沒有容易完成的問卷時，指向其他活動", async ({ page, request }) => {
+  // 下架首頁列出的問卷，下一批會遞補，直到沒有為止；不寫死活動，示範資料增減時不必改這裡
+  for (;;) {
+    const { easyTasks } = await (await request.get("/api/member/home")).json() as { easyTasks: { id: string }[] };
+    if (easyTasks.length === 0) break;
+    for (const { id } of easyTasks) {
+      const res = await request.post(`/api/admin/campaigns/${id}/actions`, { data: { action: "take-down", reason: "測試空的首頁" } });
+      expect(res.ok()).toBe(true);
+    }
+  }
+  await page.goto("/");
+  await page.getByRole("link", { name: "看看其他活動" }).click();
+  await expect(page).toHaveURL(/\/tasks$/);
+});
+
 test("推薦區已出現的任務，不在精選與更多任務重複列出，也不會漏掉任務", async ({ page, request }) => {
   await act(request, coffeeSurvey, ["submit", "approve-and-publish"]);
   await act(request, coffeePurchase, ["submit", "approve-and-publish"]);
@@ -92,6 +108,19 @@ test("推薦區已出現的任務，不在精選與更多任務重複列出，�
   // 咖啡指定消費的版位是列表置頂：已經推薦就不在精選重複
   await expect(page.getByTestId(`recommendation-${coffeePurchase}`)).toBeVisible();
   await expect(page.getByTestId(`campaign-${coffeePurchase}`)).toHaveCount(0);
+});
+
+test("手機寬度下，商城的類別排成一列、可以滑到最後一個", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/rewards");
+  const chips = page.getByRole("group", { name: "商品類別" }).getByRole("button");
+  await expect(chips.first()).toBeVisible();
+  const boxes = await Promise.all((await chips.all()).map(async (c) => (await c.boundingBox())!));
+  expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(1);
+  for (const b of boxes) expect(b.height).toBeGreaterThanOrEqual(44);
+  await chips.last().scrollIntoViewIfNeeded();
+  await expect(chips.last()).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 
 test("手機寬度下，興趣選項都完整顯示", async ({ page }) => {

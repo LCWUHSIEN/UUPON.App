@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { evidence } from "./evidence";
 
 /* 每日簽到（ADR 0026）：平台固定任務，在「個人」 */

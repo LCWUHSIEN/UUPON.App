@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { evidence } from "./evidence";
 import { fact } from "./facts";
 
@@ -20,7 +21,7 @@ test.afterAll(resetDemoDatabase);
 async function publishCoffeeTasks(request: APIRequestContext) {
   for (const id of [coffeeSurvey, coffeePurchase]) {
     for (const action of ["submit", "approve-and-publish"]) {
-      expect((await request.post(`/api/admin/campaigns/${id}/actions`, { data: { actor: "E2E", action } })).ok()).toBe(true);
+      expect((await request.post(`/api/admin/campaigns/${id}/actions`, { data: { action } })).ok()).toBe(true);
     }
   }
 }

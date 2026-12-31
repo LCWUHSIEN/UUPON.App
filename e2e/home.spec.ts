@@ -87,3 +87,60 @@ test("320 與 390 寬度沒有水平捲動，文字不截斷", async ({ page }) 
     await page.screenshot({ path: evidence(`home/${width}.png`), fullPage: true });
   }
 });
+
+test("品牌圖卡介紹品牌：商標與情境圖載得出來，不放任務或點數，點了進入品牌頁", async ({ page }) => {
+  await page.goto("/");
+  const list = page.getByRole("list", { name: "品牌圖卡" });
+  await expect(list.getByRole("listitem")).toHaveCount(5);
+  const images = list.locator("img");
+  await expect(images).toHaveCount(10);
+  for (const image of await images.all()) {
+    await image.scrollIntoViewIfNeeded();
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  }
+  await expect(list).not.toContainText(/問卷|指定消費|\d+ 點/);
+  for (const link of await list.getByRole("link").all()) expect(await link.getAttribute("href")).toMatch(/^\/brands\/brand-/);
+  await list.getByRole("link", { name: "晴茶飲" }).click();
+  await expect(page).toHaveURL(/\/brands\/brand-sunnytea$/);
+});
+
+test("熱門兌點商品：圖片上不疊商標，點商品到商品頁，查看全部到商城", async ({ page }) => {
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "熱門兌點商品" });
+  const items = section.getByRole("listitem");
+  await expect(items).toHaveCount(3);
+  await expect(items.first()).toContainText("40 點");
+  // 每個商品只有商品圖和點數圖示
+  for (const item of await items.all()) await expect(item.locator("img")).toHaveCount(2);
+  await section.getByRole("link", { name: "雲豆咖啡燕麥拿鐵兌換券" }).click();
+  await expect(page).toHaveURL(/\/rewards\/redemption-cloudbean-latte$/);
+  await page.goBack();
+  await section.getByRole("link", { name: "查看全部" }).click();
+  await expect(page).toHaveURL(/\/rewards$/);
+});
+
+/* 以下原本在首頁檢查，元件移到別頁後在那裡繼續檢查 */
+
+test("品牌目錄的類別依字數由少到多排列", async ({ page }) => {
+  await page.goto("/brands");
+  const chips = page.getByRole("group", { name: "品牌類別" }).getByRole("button");
+  await expect(chips).toHaveCount(6);
+  for (const [i, name] of ["全部", "咖啡", "餐飲", "飲料", "烘焙甜點", "生活零售"].entries()) await expect(chips.nth(i)).toHaveAccessibleName(name);
+});
+
+test("活動卡的點數只標一次，說明在逗點後換行", async ({ page }) => {
+  await page.route("**/api/member/brands/brand-haoshi", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json() as { campaigns: { id: string; copy: string }[] };
+    json.campaigns.find((c) => c.id === "campaign-haoshi-survey")!.copy = "前半句，後半句";
+    await route.fulfill({ response, json });
+  });
+  await page.goto("/brands/brand-haoshi");
+  const card = page.getByTestId("campaign-campaign-haoshi-survey");
+  const [first, second] = [card.getByText("前半句，", { exact: true }), card.getByText("後半句", { exact: true })];
+  await expect(first).toBeVisible();
+  expect((await card.textContent())!.match(/\d+ 點/g)).toHaveLength(1);
+  const [above, below] = [(await first.boundingBox())!, (await second.boundingBox())!];
+  expect(below.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
+  expect(below.x).toBeCloseTo(above.x, 0);
+});

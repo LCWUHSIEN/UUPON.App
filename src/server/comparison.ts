@@ -10,6 +10,7 @@ import {
 } from "../shared/search-comparison";
 import { searchStatusLabels, testLocations, type SearchIntent, type SearchResult, type TestLocationId } from "../shared/search";
 import type { SearchIntentProvider } from "./ai/search-intent";
+import { DEMO_PASSWORD } from "./accounts";
 import { createApp } from "./app";
 import { openDatabase } from "./db";
 import { seedDemo } from "./seed";
@@ -129,27 +130,38 @@ export interface ComparisonReport {
 
 type App = ReturnType<typeof createApp>;
 
-async function call(app: App, method: string, path: string, body?: unknown) {
+async function call(app: App, method: string, path: string, body?: unknown, cookie = "") {
   const res = await app.request(path, {
     method,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", cookie },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
 }
 
-async function expectOk(app: App, method: string, path: string, body?: unknown) {
-  const res = await call(app, method, path, body);
+async function expectOk(app: App, method: string, path: string, body?: unknown, cookie?: string) {
+  const res = await call(app, method, path, body, cookie);
   if (res.status >= 400) throw new Error(`題目準備失敗：${method} ${path} → ${res.status} ${JSON.stringify(res.body)}`);
   return res.body;
+}
+
+/** 準備題目要發布活動與設定展示時間，以示範的管理者帳號登入 */
+async function logInAsAdmin(app: App): Promise<string> {
+  const res = await app.request("/api/admin/login", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: "mb01", password: DEMO_PASSWORD }),
+  });
+  const cookie = res.headers.get("set-cookie")?.split(";")[0];
+  if (!cookie) throw new Error(`題目準備失敗：無法登入管理端（${res.status}）`);
+  return cookie;
 }
 
 /** 透過真實的 API 流程建立會員狀態：完成 #2 問卷得 50 點；需要時再完成 #11 指定消費（+30）或兌換 #3 的拿鐵券（−40） */
 async function prepareMember(app: App, setup: MemberSetup) {
   if (setup === "fresh") return;
+  const cookie = await logInAsAdmin(app);
   const campaign = "campaign-cloudbean-survey";
   for (const action of ["submit", "approve-and-publish"]) {
-    await expectOk(app, "POST", `/api/admin/campaigns/${campaign}/actions`, { actor: "搜尋比較", action });
+    await expectOk(app, "POST", `/api/admin/campaigns/${campaign}/actions`, { action }, cookie);
   }
   const task = await expectOk(app, "GET", `/api/member/tasks/${campaign}`);
   const answers = task.questions.map((q: { index: number; kind: string }) =>
@@ -158,7 +170,7 @@ async function prepareMember(app: App, setup: MemberSetup) {
   if (setup === "points-80") {
     const purchase = "campaign-cloudbean-purchase";
     for (const action of ["submit", "approve-and-publish"]) {
-      await expectOk(app, "POST", `/api/admin/campaigns/${purchase}/actions`, { actor: "搜尋比較", action });
+      await expectOk(app, "POST", `/api/admin/campaigns/${purchase}/actions`, { action }, cookie);
     }
     await expectOk(app, "POST", `/api/member/tasks/${purchase}/purchase`, { transactionId: "demo-pos-180" });
   }
@@ -197,7 +209,7 @@ export async function runSearchComparison(options: ComparisonOptions = {}): Prom
       // 供應商資訊從設定取得，AI 全部失敗時報告也能正確標示是否為模擬
       ai = (await expectOk(app, "GET", "/api/member/search/options")).ai;
       await prepareMember(app, question.member);
-      await expectOk(app, "PUT", "/api/settings/display-time", { displayTime: question.displayTime });
+      await expectOk(app, "PUT", "/api/settings/display-time", { displayTime: question.displayTime }, await logInAsAdmin(app));
       const where = { location: question.location, radius: String(question.radiusKm) };
 
       const keywordRes = await expectOk(app, "GET", `/api/member/search?${new URLSearchParams({ ...where, q: question.text })}`);
