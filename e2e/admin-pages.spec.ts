@@ -48,9 +48,9 @@ test("活動列表沒有符合的活動時說明，並可以看全部活動", as
   await expect(page.getByRole("link", { name: "雲豆咖啡新品" })).toBeVisible();
 });
 
-test("AI 產生活動草稿：需求分組，說明自動發布的限制", async ({ page }) => {
+test("用關鍵字產生活動：需求分組，說明自動發布的限制", async ({ page }) => {
   await page.goto("/admin/campaigns/generate");
-  for (const name of ["品牌與目標", "任務、期間與預算", "其他限制", "產生後怎麼處理"]) {
+  for (const name of ["品牌與關鍵字", "任務、期間與預算", "贈品（選填）", "文案與其他限制", "產生後怎麼處理"]) {
     await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
   }
   await page.getByRole("button", { name: /這次改用自動發布/ }).click();
@@ -64,18 +64,19 @@ test("AI 產生活動草稿：需求分組，說明自動發布的限制", async
 test("AI 失敗的說明與重試就在按鈕的位置，不用往上捲", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/admin/campaigns/generate");
-  await page.getByLabel("品牌", { exact: true }).selectOption({ label: "雲豆咖啡" });
-  await page.getByLabel("行銷目標").fill("推廣冬季新品");
+  await page.getByLabel("合作品牌").selectOption({ label: "雲豆咖啡" });
+  await page.getByLabel("關鍵字").fill("推廣冬季新品");
   await page.getByLabel("任務模板").selectOption({ label: "品牌問卷" });
   await page.getByLabel("開始日").fill("2026-12-20");
   await page.getByLabel("結束日").fill("2027-01-31");
   await page.getByLabel("預算（點）").fill("5000");
-  await breakAi(page, "**/api/admin/campaign-draft", draftFailed, "quota");
-  await page.getByRole("button", { name: "產生草稿" }).click();
+  await breakAi(page, "**/api/admin/campaign-candidates", draftFailed, "quota");
+  await page.getByRole("button", { name: "產生 3 個方案" }).click();
+  await page.getByRole("dialog", { name: "有些欄位沒有填" }).getByRole("button", { name: "確認並產生" }).click();
   await aiDialog(page).getByRole("button", { name: "知道了" }).click();
   await expect(page.getByRole("button", { name: "重試" })).toBeInViewport();
   await expect(page.getByRole("link", { name: "手動建立活動" })).toBeInViewport();
-  await expect(page.getByRole("alert").filter({ hasText: "你填寫的內容已保留" })).toBeInViewport();
+  await expect(page.getByRole("alert").filter({ hasText: "你填寫的內容與已產生的方案都已保留" })).toBeInViewport();
 });
 
 test("問卷摘要：每個重點可以各自展開原文，同時對照多個重點", async ({ page }) => {

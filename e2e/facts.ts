@@ -1,7 +1,7 @@
-import { type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /** 「標籤＋內容」清單中，某個標籤的內容（例如任務頁的「資格」） */
-export const fact = (page: Page, label: string) =>
+export const fact = (page: Page | Locator, label: string) =>
   page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
 
 /** 每一題都有效的答案：選擇題選第一個選項，給直接呼叫 API 的測試使用 */
