@@ -132,7 +132,7 @@ test("會員端不下載點鑽管理端的程式", async ({ page }) => {
   const loaded: string[] = [];
   page.on("request", (r) => loaded.push(new URL(r.url()).pathname));
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "首頁精選" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "立即累點" })).toBeVisible();
   expect(loaded.filter((path) => path.includes("/admin/"))).toEqual([]);
 });
 

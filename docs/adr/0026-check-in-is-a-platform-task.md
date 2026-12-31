@@ -1,6 +1,6 @@
 # ADR 0026｜每日簽到是平台固定任務，不是活動
 
-已採用（2026-12-24，維護者決定）。取代 [ADR 0025](0025-check-in-grants-once-when-collected.md)。
+已採用（2026-12-24，維護者決定）。取代 [ADR 0025](0025-check-in-grants-once-when-collected.md)。首頁的位置由 [ADR 0038](0038-home-leads-with-easy-tasks.md) 更新：首頁的「立即累點」也能簽到。
 
 ## 決定
 
