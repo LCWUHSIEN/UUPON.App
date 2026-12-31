@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   demoMerchantBonus,
   isRedemptionItemAvailable,
+  isRedemptionItemExpired,
   popularItems,
   redemptionRejection,
   redemptionRejectionLabels,
@@ -59,6 +60,14 @@ export function redemptionItems(db: Db, category?: string): RedemptionItem[] {
       .filter(({ item, active }) => isRedemptionItemAvailable({ ...item, active }, today))
       .map(({ item }) => item);
   })();
+}
+
+/** 過了兌換期限、已不在商城的項目，供智慧搜尋說明找不到的原因 */
+export function expiredRedemptionItems(db: Db): RedemptionItem[] {
+  const today = displayDate(db);
+  return (db.prepare(`${itemQuery} ORDER BY i.id`).all() as ItemRow[]).map((row) => catalogItem(db, row))
+    .filter(({ item, active }) => isRedemptionItemExpired({ ...item, active }, today))
+    .map(({ item }) => item);
 }
 
 /** 首頁的熱門兌換商品，次數取自全部兌換紀錄 */

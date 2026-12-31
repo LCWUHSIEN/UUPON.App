@@ -135,7 +135,7 @@ function CampaignDialog({ campaign, brand, today, onClose, onSaved }: {
     setBusy(true);
     setError(null);
     try {
-      await api(`/admin/campaigns/${campaign.id}`, { method: "PUT", operator: op, body: { actor: op.name, draft: { ...toDraft(campaign), ...period } } });
+      await api(`/admin/campaigns/${campaign.id}`, { method: "PUT", body: { draft: { ...toDraft(campaign), ...period } } });
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

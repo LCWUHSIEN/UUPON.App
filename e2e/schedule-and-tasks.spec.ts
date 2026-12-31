@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { evidence } from "./evidence";
 import { fact, switchMember } from "./facts";
 
@@ -86,7 +87,7 @@ test("AI 產生離峰消費並排程：核准後顯示已排程，發布日出�
 
 test("開始日已過才核准：先提醒，再選擇今天開始或整段順延", async ({ page, request }) => {
   const id = "campaign-cloudbean-survey";
-  await request.post(`/api/admin/campaigns/${id}/actions`, { data: { actor: "E2E", action: "submit" } });
+  await request.post(`/api/admin/campaigns/${id}/actions`, { data: { action: "submit" } });
   await setNow(request, "2026-12-24T10:00");
   await page.goto("/admin");
   await expect(page.getByRole("row", { name: /雲豆咖啡新品/ }).getByText("已過發布日")).toBeVisible();

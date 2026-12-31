@@ -15,7 +15,7 @@ import { weekdayDisplayOrder, weekdayLabels, weekdaysText } from "../../shared/h
 import {
   approvalUrgencyLabels, effectivePublishDate, isStartPassed, lateStartOptions, periodDays, publishPlan, rescheduleLateStart, type LateStart,
 } from "../../shared/schedule";
-import { availableActions, can, roles, type Role } from "../../shared/roles";
+import { availableActions, can, roles, signature, type Role } from "../../shared/roles";
 import {
   choiceQuestions, defaultSurveyOptions, getTaskTemplate, MAX_SURVEY_OPTIONS, MIN_SURVEY_OPTIONS, type ChoiceQuestion, type TemplateField,
 } from "../../shared/templates";
@@ -375,14 +375,13 @@ export function CampaignEditor() {
     setActionMessage(null);
     try {
       if (!detail) {
-        const created = await api<CampaignDetail>("/admin/campaigns", { method: "POST", operator: op, body: { actor: op.name, draft } });
+        const created = await api<CampaignDetail>("/admin/campaigns", { method: "POST", body: { draft } });
         setSaveMessage({ tone: "ok", text: "已建立草稿" });
         navigate(`/admin/campaigns/${created.campaign.id}`);
       } else {
         const updated = await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}`, {
           method: "PUT",
-          operator: op,
-          body: { actor: op.name, draft },
+          body: { draft },
         });
         setDetail(updated);
         setDirty(false);
@@ -399,8 +398,7 @@ export function CampaignEditor() {
     try {
       const updated = await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}/actions`, {
         method: "POST",
-        operator: op,
-        body: { actor: op.name, action, reason, lateStart },
+        body: { action, reason, lateStart },
       });
       setDetail(updated);
       setDraft(toDraft(updated.campaign));
@@ -453,7 +451,7 @@ export function CampaignEditor() {
         )}
         {(actions.length > 0 || copyable) && (
           <>
-            <Heading level={2}>操作（{op.name}／{roles[op.role].label}）</Heading>
+            <Heading level={2}>操作：{signature(op)}</Heading>
             {latePlans && (
               <Stack>
                 <Text>開始日 {detail?.campaign.startDate} 已過，請選擇：</Text>

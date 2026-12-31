@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { aiDialog, breakAi, draftFailed } from "./ai-failure";
 import { demoAnswers } from "./facts";
 
@@ -113,7 +114,7 @@ test("兌換紀錄：空的時候說明下一步；有紀錄時可以依票券�
   await expect(main(page).getByText("目前沒有兌換紀錄。")).toBeVisible();
 
   const survey = "campaign-cloudbean-survey";
-  expect((await request.post(`/api/admin/campaigns/${survey}/actions`, { data: { actor: "E2E", action: "approve-and-publish" } })).ok()).toBe(true);
+  expect((await request.post(`/api/admin/campaigns/${survey}/actions`, { data: { action: "approve-and-publish" } })).ok()).toBe(true);
   expect((await request.post(`/api/member/tasks/${survey}/survey`, { data: { answers: demoAnswers } })).ok()).toBe(true);
   await page.goto("/rewards/redemption-cloudbean-latte");
   await page.getByRole("button", { name: "確認兌換" }).click();

@@ -38,7 +38,7 @@ async function propose(db: Db, provider: CampaignDraftProvider, input: Parameter
  * 產生後由 AI 送審，直接進入待審核，由點鑽人員核准並發布或退回（ADR 0011）。
  * 要求自動發布時，必須通過與人工核准相同的審核規則，並在活動紀錄標明為系統自動發布。
  */
-export async function generateCampaignDraft(db: Db, brief: Brief, provider: CampaignDraftProvider) {
+export async function generateCampaignDraft(db: Db, brief: Brief & { actor: string }, provider: CampaignDraftProvider) {
   const brand = db.prepare("SELECT id, name FROM brands WHERE id = ?").get(brief.brandId) as { id: string; name: string } | undefined;
   if (!brand) throw new HttpError(422, "找不到品牌");
   const audience = brief.audienceId
@@ -90,7 +90,7 @@ export function registerAiDraft(db: Db, { draft, actor, provider, autoPublish, n
     const autoPublished = autoPublish && violations.length === 0 && !isStartPassed(created, displayDate(db));
     performAction(db, created.id, autoPublished ? SYSTEM_ACTOR : AI_ACTOR, "submit");
     if (autoPublished) {
-      performAction(db, created.id, SYSTEM_ACTOR, "approve-and-publish", `系統自動發布（點鑽人員${actor}要求）：已通過審核規則，未經人工核准`);
+      performAction(db, created.id, SYSTEM_ACTOR, "approve-and-publish", `系統自動發布（點鑽人員 ${actor} 要求）：已通過審核規則，未經人工核准`);
     }
     return { campaign: withDisplayStatus(db, findCampaign(db, created.id)), violations, autoPublished };
   }).immediate();

@@ -10,9 +10,9 @@ export function displayDate(db: Db): string {
   return getDisplayTime(db).slice(0, 10);
 }
 
-/** 真實時間（台灣當地，到秒）。活動紀錄用它，判斷規則則用展示時間。 */
-export function wallClock(): string {
-  return new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 19);
+/** 真實時間（台灣當地，到秒），可以往後推幾小時。紀錄與登入期限用它，判斷規則則用展示時間。 */
+export function wallClock(hoursLater = 0): string {
+  return new Date(Date.now() + (8 + hoursLater) * 3_600_000).toISOString().slice(0, 19);
 }
 
 export function setDisplayTime(db: Db, value: string): void {

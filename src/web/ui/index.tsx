@@ -650,8 +650,8 @@ const inputWidths = { sm: 120, md: 200 } as const;
  * 單行輸入。文字用 Astryx TextInput；數字、日期與時間用原生元素：
  * NumberInput 要離開欄位才更新數值，也多一個空的 role="alert"；日期彈出視窗在 iOS 17 無法準確定位（ADR 0009）。
  */
-export function Input({ type = "text", size, value, onChange, disabled, placeholder, maxLength, step, autoFocus }: {
-  type?: "text" | "number" | "date" | "time" | "datetime-local";
+export function Input({ type = "text", size, value, onChange, disabled, placeholder, maxLength, step, autoFocus, autoComplete }: {
+  type?: "text" | "password" | "number" | "date" | "time" | "datetime-local";
   size?: keyof typeof inputWidths;
   value: string | number;
   onChange: (e: ChangeEvent<HTMLInputElement>) => void;
@@ -660,12 +660,13 @@ export function Input({ type = "text", size, value, onChange, disabled, placehol
   maxLength?: number;
   step?: string;
   autoFocus?: boolean;
+  autoComplete?: "username" | "current-password";
 }) {
   const id = useId();
   const field = useField(disabled);
-  if (type === "text") {
+  if (type === "text" || type === "password") {
     return (
-      <TextInput {...field} {...{ maxLength }} value={String(value)} onChange={(_, e) => onChange(e)}
+      <TextInput {...field} {...{ maxLength, autoComplete, autoCapitalize: autoComplete && "none" }} type={type} value={String(value)} onChange={(_, e) => onChange(e)}
         placeholder={placeholder} hasAutoFocus={autoFocus} width={size && inputWidths[size]} />
     );
   }
@@ -927,7 +928,7 @@ function CollapseToggle({ label, summary, controls, isOpen, onToggle }: { label:
 }
 
 /**
- * 點鑽管理端外框：上方是選單。「展示控制」不是正式功能，平常收合成右上角的按鈕，點開才顯示。
+ * 點鑽管理端外框：上方是選單。帳號與展示設定平常收合成右上角的按鈕，點開才顯示。
  * 767px 以下選單也收合成按鈕；選單與控制項只畫一次，收合只由樣式決定。
  */
 export function AdminFrame({ brand, navLabel, links, exit, controlsLabel, controlsSummary, controls, children }: {
@@ -967,6 +968,11 @@ export function AdminFrame({ brand, navLabel, links, exit, controlsLabel, contro
   );
 }
 
+/** 管理端登入前的外框：沒有選單，內容置中 */
+export function AdminLoginFrame({ children }: { children: ReactNode }) {
+  return <div className="ui-admin"><main className="ui-login"><SiteNameContext value="UUPON 點鑽管理端">{children}</SiteNameContext></main></div>;
+}
+
 /** 分頁圖示：24×24 的線條圖，旁邊一定有文字，所以對報讀器隱藏。 */
 const tabIcons = {
   home: "M3 11 12 3l9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6",
@@ -977,6 +983,8 @@ const tabIcons = {
 } as const;
 
 const bellIcon = "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4";
+
+const searchIcon = "M10.5 17.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14M15.5 15.5 21 21";
 
 /** 集點格：total 格，前 count 格打勾 */
 export function Stamps({ count, total, label }: { count: number; total: number; label: string }) {
@@ -1060,13 +1068,15 @@ export function Timeline({ label, days, ticks, today, rows, onPick }: {
  * 會員端外框。639px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
  * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
  */
-export function MemberFrame({ children, tabs, scene, motion, notifications }: {
+export function MemberFrame({ children, tabs, scene, motion, search, notifications }: {
   children: ReactNode;
   /** 頁首風景的場景 */
   scene: SceneName;
   /** 頁首風景怎麼動；子頁不傳，維持靜止 */
   motion?: SceneMotion;
   tabs: { to: string; text: string; icon: keyof typeof tabIcons; current: boolean }[];
+  /** 智慧搜尋的入口，在通知左邊 */
+  search: { to: string; current: boolean };
   /** 右上方的通知入口，和頁面的第一列（標題或返回連結）並排；unread 是未讀則數 */
   notifications: { to: string; unread: number; current: boolean };
 }) {
@@ -1085,6 +1095,9 @@ export function MemberFrame({ children, tabs, scene, motion, notifications }: {
       </nav>
       <main className="ui-member">
         <Scenery scene={scene} motion={motion} />
+        <Link className="ui-search" to={search.to} aria-current={search.current ? "page" : undefined} aria-label="智慧搜尋">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={searchIcon} /></svg>
+        </Link>
         {/* 在通知頁再按一次就關閉：回到打開通知之前的頁面；直接開啟通知網址時沒有上一頁，回首頁 */}
         <Link className="ui-bell" to={current ? "/" : to} state={current ? undefined : { bell: true }} aria-current={current ? "page" : undefined}
           onClick={(e) => { if (current && opened) { e.preventDefault(); navigate(-1); } }}

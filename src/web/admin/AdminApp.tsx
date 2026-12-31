@@ -8,14 +8,16 @@ import { CampaignList } from "./CampaignList";
 import { CatalogPage } from "./CatalogPage";
 import { IssuesPage } from "./IssuesPage";
 import { OperationsPage } from "./OperationsPage";
-import { RequirePermission } from "./operator";
+import { LoginPage } from "./LoginPage";
+import { RequireLogin, RequirePermission, SessionProvider } from "./operator";
 import { RedemptionsPage } from "./RedemptionsPage";
 
 /** 點鑽管理端的所有頁面。由 App.tsx 在進入 /admin 時才載入，會員端不必下載。 */
 export default function AdminApp() {
   return (
-    <Routes>
-      <Route element={<AdminLayout />}>
+    <SessionProvider><Routes>
+      <Route path="login" element={<LoginPage />} />
+      <Route element={<RequireLogin><AdminLayout /></RequireLogin>}>
         <Route index element={<CampaignList />} />
         <Route path="campaigns/generate" element={<RequirePermission permission="campaign-edit"><CampaignGenerator /></RequirePermission>} />
         <Route path="campaigns/plan" element={<RequirePermission permission="campaign-edit"><CampaignPlanner /></RequirePermission>} />
@@ -27,6 +29,6 @@ export default function AdminApp() {
         <Route path="operations" element={<RequirePermission permission="operations-view"><OperationsPage /></RequirePermission>} />
         <Route path="issues" element={<RequirePermission permission="issues-view"><IssuesPage /></RequirePermission>} />
       </Route>
-    </Routes>
+    </Routes></SessionProvider>
   );
 }

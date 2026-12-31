@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
+import { expect, test } from "./test";
 import { aiDialog, breakAi, searchFailed, shootDialog } from "./ai-failure";
 import { evidence } from "./evidence";
 
@@ -20,7 +21,7 @@ test.afterAll(resetDemoDatabase);
 async function earnAndRedeem(request: APIRequestContext) {
   const campaign = "campaign-cloudbean-survey";
   for (const action of ["submit", "approve-and-publish"]) {
-    expect((await request.post(`/api/admin/campaigns/${campaign}/actions`, { data: { actor: "E2E", action } })).ok()).toBe(true);
+    expect((await request.post(`/api/admin/campaigns/${campaign}/actions`, { data: { action } })).ok()).toBe(true);
   }
   const task = await (await request.get(`/api/member/tasks/${campaign}`)).json();
   const answers = task.questions.map((q: { index: number; kind: string }) =>

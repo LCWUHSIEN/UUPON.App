@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { fact } from "./facts";
 
 /* 活動編輯頁（Prompt 5）：不用捲動，就知道活動狀態、未通過的規則和下一步。 */
@@ -16,7 +17,7 @@ test.beforeEach(resetDemoDatabase);
 test.afterAll(resetDemoDatabase);
 
 async function submit(request: APIRequestContext) {
-  const res = await request.post(`/api/admin/campaigns/${survey}/actions`, { data: { actor: "E2E", action: "submit" } });
+  const res = await request.post(`/api/admin/campaigns/${survey}/actions`, { data: { action: "submit" } });
   expect(res.ok()).toBe(true);
 }
 
