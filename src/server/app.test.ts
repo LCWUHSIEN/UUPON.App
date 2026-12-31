@@ -1926,6 +1926,7 @@ describe("問卷摘要與原文回查（#9）", () => {
   it("重點有意見性質；沒有歸入任何重點的回覆另外列出並附原文，不會無聲漏掉", async () => {
     const { points, uncited, evidence } = (await summary(autumn)).body;
     expect(points.find((p: { title: string }) => p.title.includes("甜度")).kind).toBe("complaint");
+    expect(points).toContainEqual({ title: "假日人很多", kind: "other", responseIds: [expect.any(String)] });
     const cited = new Set(points.flatMap((p: { responseIds: string[] }) => p.responseIds));
     expect(cited.size + uncited.length).toBe(18);
     const texts = uncited.map((id: string) => evidence.find((r: { id: string }) => r.id === id).answers[1].answer);
@@ -2510,6 +2511,7 @@ describe("參與概況與問卷回覆數", () => {
     expect(second.responses.map((r: { number: number }) => r.number)).toEqual([11, 12, 13, 14, 15, 16, 17, 18]);
     expect((await page(0)).status).toBe(422);
     const summary = (await call("GET", `/api/admin/campaigns/${autumn}/survey-summary`)).body;
+    expect((await call("GET", `/api/admin/campaigns/${autumn}/survey-choices`)).body).toEqual(summary.choices);
     const known = new Set(summary.evidence.map((r: { id: string }) => r.id));
     for (const p of summary.points) for (const id of p.responseIds.slice(0, 10)) expect(known.has(id)).toBe(true);
   });
@@ -2780,6 +2782,20 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
     expect(res.body.campaign).toMatchObject({ name: "雲豆冬季新品問卷", storeIds: ["store-cloudbean-xinyi"], placement: "task-center-top" });
     expect(requests[0].model).toBe("smart-model");
     expect(Object.keys(z.toJSONSchema(requests[0].schema).properties as object)).not.toContain("templateFields");
+  });
+
+  it("其他意見須有原文支持，與同議題的不滿意分列", async () => {
+    const answers = [{ responseId: "r1", text: "假日人很多，空間太小" }];
+    const { model } = fakeModel(() => ({ opinions: [
+      { responseId: "r1", quote: "假日人很多", topic: "門市環境", kind: "other" },
+      { responseId: "r1", quote: "空間太小", topic: "門市環境", kind: "complaint" },
+      { responseId: "r1", quote: "平日人少", topic: "門市環境", kind: "other" },
+    ] }));
+    const provider = geminiProviders(model, models).surveySummary;
+    expect(await provider.summarize({ questions: [{ question: "想法？", answers }] })).toEqual({ points: [
+      { title: "假日人很多", kind: "other", responseIds: ["r1"] },
+      { title: "空間太小", kind: "complaint", responseIds: ["r1"] },
+    ] });
   });
 
   it("問卷摘要用較強的模型：先拆意見、依議題分組，再替有多個片段的組別寫標題；寫標題失敗時用原文", async () => {
