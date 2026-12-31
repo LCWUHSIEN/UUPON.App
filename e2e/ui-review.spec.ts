@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, test } from "./test";
 
 /* 協作者介面回饋的回歸測試：只看會員與點鑽人員看得到的結果。 */
 
@@ -19,7 +20,7 @@ test.afterAll(resetDemoDatabase);
 
 async function act(request: APIRequestContext, id: string, actions: string[]) {
   for (const action of actions) {
-    expect((await request.post(`/api/admin/campaigns/${id}/actions`, { data: { actor: "E2E", action } })).ok()).toBe(true);
+    expect((await request.post(`/api/admin/campaigns/${id}/actions`, { data: { action } })).ok()).toBe(true);
   }
 }
 
@@ -78,7 +79,7 @@ test("首頁沒有精選活動時說明原因並指向點鑽管理端；篩選�
   const featured = home.campaigns.filter((c) => c.placement === "home-featured").map((c) => c.id);
   expect(featured.length).toBeGreaterThan(0);
   for (const id of featured) {
-    const res = await request.post(`/api/admin/campaigns/${id}/actions`, { data: { actor: "E2E", action: "take-down", reason: "測試空的首頁" } });
+    const res = await request.post(`/api/admin/campaigns/${id}/actions`, { data: { action: "take-down", reason: "測試空的首頁" } });
     expect(res.ok()).toBe(true);
   }
   await page.goto("/");

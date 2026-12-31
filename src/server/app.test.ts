@@ -17,16 +17,34 @@ import { aiProvidersFromEnv, comparisonDelayMs } from "./ai/select";
 import { searchIntentSchema, surveySummarySchema } from "../shared/schemas";
 import { migrateDatabase, openDatabase, type Db } from "./db";
 import { comparisonQuestions, renderComparisonReport, runSearchComparison } from "./comparison";
+import { createAccount, ensureDemoAccounts } from "./accounts";
 import { seedDemo } from "./seed";
 
 type App = ReturnType<typeof createApp>;
 let app: App;
 let db: Db;
 
-async function call(method: string, path: string, body?: unknown) {
+/** 每個資料庫各帳號登入一次就好；密碼雜湊刻意算得慢 */
+const cookies = new WeakMap<Db, Map<string, string>>();
+async function cookieOf(account: string, target: App = app, database: Db = db) {
+  const known = cookies.get(database) ?? new Map<string, string>();
+  cookies.set(database, known);
+  if (!known.has(account)) {
+    const res = await target.request("/api/admin/login", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account, password: "000" }),
+    });
+    expect(res.status).toBe(200);
+    known.set(account, res.headers.get("set-cookie")!.split(";")[0]);
+  }
+  return known.get(account)!;
+}
+
+/** 會員端不需要登入；管理端預設以管理者 mb01 登入，account 是 null 時不登入 */
+async function call(method: string, path: string, body?: unknown, account: string | null = "mb01") {
+  const isAdmin = path.startsWith("/api/admin/") || method === "PUT" && path.startsWith("/api/settings/");
   const res = await app.request(path, {
     method,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...(isAdmin && account !== null ? { cookie: await cookieOf(account) } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
@@ -57,13 +75,13 @@ const validDraft = {
 };
 
 async function createDraft(overrides: Record<string, unknown> = {}) {
-  const res = await call("POST", "/api/admin/campaigns", { actor: "小美", draft: { ...validDraft, ...overrides } });
+  const res = await call("POST", "/api/admin/campaigns", { draft: { ...validDraft, ...overrides } });
   expect(res.status).toBe(201);
   return res.body.campaign.id as string;
 }
 
 const act = (id: string, action: string, reason?: string) =>
-  call("POST", `/api/admin/campaigns/${id}/actions`, { actor: "阿明", action, reason });
+  call("POST", `/api/admin/campaigns/${id}/actions`, { action, reason });
 
 async function homeCampaignIds() {
   const res = await call("GET", "/api/member/home");
@@ -77,6 +95,108 @@ beforeEach(() => {
 });
 
 afterEach(() => db.close());
+
+describe("管理端登入（ADR 0035）", () => {
+  const login = (account: string, password: string) => app.request("/api/admin/login", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account, password }),
+  });
+
+  it("未登入時管理端 API 與展示時間設定都回 401；登入後可以使用", async () => {
+    for (const [method, path] of [
+      ["GET", "/api/admin/campaigns"], ["GET", "/api/admin/brands"], ["GET", "/api/admin/redemptions"], ["GET", "/api/admin/operations"],
+      ["POST", "/api/admin/campaigns"], ["PUT", "/api/admin/brands/brand-cloudbean/logo"], ["PUT", "/api/settings/display-time"],
+    ]) expect((await app.request(path, { method })).status, `${method} ${path}`).toBe(401);
+
+    const res = await login("mb01", "000");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ account: { id: "mb01", role: "admin" } });
+    const cookie = res.headers.get("set-cookie")!.split(";")[0];
+    expect((await app.request("/api/admin/campaigns", { headers: { cookie } })).status).toBe(200);
+  });
+
+  it("會員端、門市與共用設定的讀取不需要登入", async () => {
+    for (const path of ["/api/member/home", "/api/store/stores", "/api/settings", "/api/categories"]) {
+      expect((await app.request(path)).status, path).toBe(200);
+    }
+  });
+
+  it("帳號或密碼錯誤時回同一句話，多次失敗也不鎖帳號；帳號不分大小寫", async () => {
+    for (const [account, password] of [["mb01", "001"], ["mb01", ""], ["nobody", "000"], ["", ""], ["mb01", "001"], ["mb01", "001"]]) {
+      const res = await login(account, password);
+      expect(res.status).toBe(401);
+      expect((await res.json()).error).toBe("帳號或密碼不正確");
+      expect(res.headers.get("set-cookie")).toBeNull();
+    }
+    expect((await login(" Mb01 ", "000")).status).toBe(200);
+    expect((await app.request("/api/admin/login", { method: "POST", body: "x" })).status).toBe(422);
+  });
+
+  it("自行送出角色或操作者的標頭、內容不會改變身分", async () => {
+    const cookie = await cookieOf("ep01");
+    const forged = { "content-type": "application/json", "x-role": "admin", "x-operator": "mb01" };
+    const create = (headers: Record<string, string>) => app.request("/api/admin/campaigns", {
+      method: "POST", headers, body: JSON.stringify({ actor: "mb01", draft: validDraft }),
+    });
+    expect((await create(forged)).status).toBe(401);
+    const created = await (await create({ ...forged, cookie })).json();
+    expect(created.log.at(-1).actor).toBe("ep01（編輯）");
+    const publish = await app.request(`/api/admin/campaigns/${created.campaign.id}/actions`, {
+      method: "POST", headers: { ...forged, cookie }, body: JSON.stringify({ actor: "mb01", action: "approve-and-publish" }),
+    });
+    expect(publish.status).toBe(403);
+  });
+
+  it("登入滿 8 小時失效，並分得出是失效還是沒登入過；展示時間不影響期限", async () => {
+    const session = async (cookie?: string) => (await app.request("/api/admin/session", { headers: cookie ? { cookie } : {} })).json();
+    const start = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now: start });
+    try {
+      const cookie = await cookieOf("mb01");
+      await setTime("2030-01-01T10:00");
+      vi.setSystemTime(start + 8 * 3_600_000 - 60_000);
+      expect(await session(cookie)).toEqual({ account: { id: "mb01", role: "admin" }, expired: false });
+      vi.setSystemTime(start + 8 * 3_600_000 + 1000);
+      expect(await session(cookie)).toEqual({ account: null, expired: true });
+      expect((await app.request("/api/admin/campaigns", { headers: { cookie } })).status).toBe(401);
+      expect(await session()).toEqual({ account: null, expired: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("登出後原本的登入憑證不能再用，其他登入不受影響", async () => {
+    const [one, two] = [await login("mb01", "000"), await login("mb01", "000")].map((r) => r.headers.get("set-cookie")!.split(";")[0]);
+    const out = await app.request("/api/admin/logout", { method: "POST", headers: { cookie: one } });
+    expect(out.status).toBe(200);
+    expect(out.headers.get("set-cookie")).toMatch(/^uupon_admin=;.*Max-Age=0/);
+    expect((await app.request("/api/admin/campaigns", { headers: { cookie: one } })).status).toBe(401);
+    expect((await app.request("/api/admin/campaigns", { headers: { cookie: two } })).status).toBe(200);
+  });
+
+  it("網頁程式讀不到 cookie，經 HTTPS 時只走 HTTPS；資料庫不保存密碼與憑證原文", async () => {
+    const res = await login("ep01", "000");
+    const cookie = res.headers.get("set-cookie")!;
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("SameSite=Strict");
+    expect(cookie).not.toContain("Secure");
+    const secure = await app.request("/api/admin/login", {
+      method: "POST", headers: { "x-forwarded-proto": "https" }, body: JSON.stringify({ account: "ep01", password: "000" }),
+    });
+    expect(secure.headers.get("set-cookie")).toContain("Secure");
+    const hashes = db.prepare("SELECT password_hash FROM admin_accounts").pluck().all() as string[];
+    expect(new Set(hashes).size).toBe(3);
+    expect(hashes.every((h) => h.length > 64)).toBe(true);
+    const token = cookie.split(";")[0].split("=")[1];
+    expect(JSON.stringify(db.prepare("SELECT * FROM admin_sessions").all())).not.toContain(token);
+  });
+
+  it("重建示範資料後要重新登入，示範帳號仍可使用", async () => {
+    const cookie = await cookieOf("mb01");
+    seedDemo(db);
+    expect((await app.request("/api/admin/campaigns", { headers: { cookie } })).status).toBe(401);
+    expect((await login("mb01", "000")).status).toBe(200);
+  });
+});
 
 describe("活動核准並發布後，會員首頁才看得到", () => {
   it("草稿、待審核都看不到；核准並發布後出現在設定的版位", async () => {
@@ -122,7 +242,7 @@ describe("審核規則擋下的活動不能發布", () => {
   });
 
   it("草稿可以先存不完整的內容，審核規則列出缺少的欄位", async () => {
-    const res = await call("POST", "/api/admin/campaigns", { actor: "小美", draft: { name: "只有名稱" } });
+    const res = await call("POST", "/api/admin/campaigns", { draft: { name: "只有名稱" } });
     expect(res.status).toBe(201);
     expect(res.body.violations.map((v: { code: string }) => v.code)).toContain("missing-field");
   });
@@ -152,7 +272,7 @@ describe("退回、取消與下架", () => {
     expect((await act(id, "return")).status).toBe(422);
     const res = await act(id, "return", "文案請加上活動期間");
     expect(res.body.campaign).toMatchObject({ status: "draft", returnReason: "文案請加上活動期間" });
-    expect(res.body.log.at(-1)).toMatchObject({ actor: "阿明", action: "return", detail: "文案請加上活動期間" });
+    expect(res.body.log.at(-1)).toMatchObject({ action: "return", detail: "文案請加上活動期間" });
   });
 
   it("下架必須附原因，活動立即從會員端消失且不能再發布", async () => {
@@ -183,12 +303,11 @@ describe("點鑽人員修改待審核的活動", () => {
     const id = await createDraft();
     await act(id, "submit");
     const res = await call("PUT", `/api/admin/campaigns/${id}`, {
-      actor: "阿明",
       draft: { ...validDraft, copy: "完成問卷立即送 50 點", placement: "task-center-top" },
     });
     expect(res.status).toBe(200);
     expect(res.body.campaign).toMatchObject({ status: "pending", placement: "task-center-top" });
-    expect(res.body.log.at(-1)).toMatchObject({ actor: "阿明", action: "edit", 
+    expect(res.body.log.at(-1)).toMatchObject({ action: "edit", 
       detail: "修改：活動文案（「完成問卷送 50 點」→「完成問卷立即送 50 點」）、版位（「首頁精選」→「列表置頂」）" });
   });
 
@@ -196,7 +315,7 @@ describe("點鑽人員修改待審核的活動", () => {
     const id = await createDraft();
     await act(id, "submit");
     await act(id, "approve-and-publish");
-    const res = await call("PUT", `/api/admin/campaigns/${id}`, { actor: "小美", draft: { ...validDraft, copy: "改" } });
+    const res = await call("PUT", `/api/admin/campaigns/${id}`, { draft: { ...validDraft, copy: "改" } });
     expect(res.status).toBe(409);
   });
 });
@@ -292,7 +411,10 @@ describe("維護品牌、產品或服務、目標客群與門市", () => {
 
 describe("審查後補充", () => {
   it("未建立示範資料的資料庫也有品牌類別清單，可以新增品牌", async () => {
-    app = createApp(openDatabase(":memory:"));
+    db.close();
+    db = openDatabase(":memory:");
+    ensureDemoAccounts(db);
+    app = createApp(db);
     const categories = await call("GET", "/api/categories");
     expect(categories.body.categories.map((c: { name: string }) => c.name)).toEqual(["咖啡", "餐飲", "飲料", "烘焙甜點", "生活零售"]);
     expect((await call("POST", "/api/admin/brands", { name: "新品牌", categoryId: "coffee" })).status).toBe(201);
@@ -620,11 +742,12 @@ it("migration 003 升級 v2 並保留原始活動、模板與活動紀錄", asyn
       INSERT INTO campaign_log (campaign_id, at, actor, action) VALUES ('legacy-campaign', 'at', '舊版操作者', 'create');`);
     migrateDatabase(legacy);
     migrateDatabase(legacy);
+    ensureDemoAccounts(legacy);
     const upgraded = createApp(legacy);
     expect(legacy.pragma("user_version", { simple: true })).toBe(migrationFiles.length);
     expect(legacy.prepare("SELECT id FROM members WHERE id = 'demo-member'").pluck().get()).toBe("demo-member");
     expect(legacy.pragma("foreign_key_check")).toEqual([]);
-    const campaign = await (await upgraded.request("/api/admin/campaigns/legacy-campaign")).json();
+    const campaign = await (await upgraded.request("/api/admin/campaigns/legacy-campaign", { headers: { cookie: await cookieOf("mb01", upgraded, legacy) } })).json();
     expect(campaign).toMatchObject({
       campaign: { name: "既有活動", brandId: "legacy-brand", templateFields: { questions: ["既有題目"] } },
       log: [{ actor: "舊版操作者", action: "create" }],
@@ -900,6 +1023,7 @@ it("migration 004 升級 v3 可保留原有產品、會員與點數台帳", asyn
       VALUES ('legacy-credit', 'demo-member', 'fixture', 'legacy', 50, '2026-12-20T09:00:00');`);
     migrateDatabase(legacy);
     migrateDatabase(legacy);
+    ensureDemoAccounts(legacy);
     const upgraded = createApp(legacy);
     expect(legacy.pragma("user_version", { simple: true })).toBe(migrationFiles.length);
     expect(legacy.pragma("foreign_key_check")).toEqual([]);
@@ -1416,6 +1540,7 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
 
     seedDemo(db);
     seedDemo(db);
+    cookies.delete(db); // 重建後要重新登入
     expect(db.pragma("foreign_key_check")).toEqual([]);
     expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(13);
     expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(12);
@@ -1563,7 +1688,7 @@ describe("任務推薦（#8）", () => {
 
   it("「為你推薦」不是版位；不指定版位的活動可以發布，並列在會員端", async () => {
     expect((await call("GET", "/api/templates")).body.placements.map((p: { name: string }) => p.name)).toEqual(["首頁精選", "列表置頂"]);
-    expect((await call("POST", "/api/admin/campaigns", { actor: "小美", draft: { ...validDraft, placement: "recommended" } })).status).toBe(422);
+    expect((await call("POST", "/api/admin/campaigns", { draft: { ...validDraft, placement: "recommended" } })).status).toBe(422);
     const id = await createDraft({ placement: null });
     expect((await act(id, "approve-and-publish")).status).toBe(200);
     expect(await homeCampaignIds()).toContain(id);
@@ -2408,7 +2533,7 @@ describe("門市核銷票券（#4）", () => {
 
 describe("AI 產生活動草稿與自動發布（#10）", () => {
   const brief = {
-    actor: "小美", brandId: "brand-cloudbean", audienceId: "audience-office", goal: "推廣冬季新品",
+    brandId: "brand-cloudbean", audienceId: "audience-office", goal: "推廣冬季新品",
     startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
   };
   const generate = (overrides: Record<string, unknown> = {}) => call("POST", "/api/admin/campaign-draft", { ...brief, ...overrides });
@@ -2489,9 +2614,9 @@ describe("AI 產生活動草稿與自動發布（#10）", () => {
   });
 
   it("自動發布的紀錄寫明是哪位點鑽人員要求的", async () => {
-    const { body } = await generate({ autoPublish: true, actor: "阿明" });
+    const { body } = await generate({ autoPublish: true });
     const log = (await call("GET", `/api/admin/campaigns/${body.campaign.id}`)).body.log as { actor: string; detail: string }[];
-    expect(log.at(-1)).toMatchObject({ actor: "系統（自動發布）", detail: expect.stringContaining("點鑽人員阿明") });
+    expect(log.at(-1)).toMatchObject({ actor: "系統（自動發布）", detail: expect.stringContaining("點鑽人員 mb01（管理者） 要求") });
   });
 
   it("限制寫獎勵 0 點或名額 0 時仍建立活動，列出不符的規則，不當成 AI 失敗", async () => {
@@ -2567,7 +2692,7 @@ describe("Gemini 供應商（ADR 0008，以假的模型測試，不連網）", (
     }));
     app = createApp(db, undefined, geminiProviders(model, models));
     const res = await call("POST", "/api/admin/campaign-draft", {
-      actor: "小美", brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品",
+      brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品",
       startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
     });
     expect(res.status).toBe(201);
@@ -2833,7 +2958,7 @@ describe("品牌與產品的圖片", () => {
     return bytes;
   };
   const upload = async (path: string, body: Uint8Array | string) => {
-    const res = await app.request(`/api/admin/${path}`, { method: "PUT", body: body as BodyInit });
+    const res = await app.request(`/api/admin/${path}`, { method: "PUT", headers: { cookie: await cookieOf("mb01") }, body: body as BodyInit });
     return { status: res.status, body: await res.json() };
   };
   const homeBrand = async () => (await call("GET", "/api/member/home")).body.campaigns
@@ -2889,7 +3014,7 @@ describe("品牌與產品的圖片", () => {
     expect(large).toMatchObject({ status: 422, body: { error: expect.stringContaining("1 MB") } });
     expect((await upload("brands/no-such-brand/logo", png(1))).status).toBe(404);
     // 產品沒有商標
-    expect((await app.request("/api/admin/products/product-cloudbean-latte/logo", { method: "PUT", body: png(1) })).status).toBe(404);
+    expect((await app.request("/api/admin/products/product-cloudbean-latte/logo", { method: "PUT", headers: { cookie: await cookieOf("mb01") }, body: png(1) })).status).toBe(404);
     expect(storedImages()).toBe(0);
   });
 
@@ -2902,25 +3027,18 @@ describe("品牌與產品的圖片", () => {
 });
 
 describe("操作紀錄", () => {
-  const as = async (operator: string | null, method: string, path: string, body?: unknown) => {
-    const res = await app.request(path, {
-      method,
-      headers: { "content-type": "application/json", ...(operator === null ? {} : { "x-operator": encodeURIComponent(operator) }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: res.status, body: await res.json() };
-  };
+  const as = (account: string, method: string, path: string, body?: unknown) => call(method, path, body, account);
   const operations = async (query = "") => (await call("GET", `/api/admin/operations${query}`)).body;
   const latest = async () => (await operations()).items[0];
 
   it("新增與修改品牌資料：記下操作者、對象與修改前後的內容", async () => {
-    const created = await as("小美", "POST", "/api/admin/brands", { name: "測試茶飲", categoryId: "drinks", description: "" });
+    const created = await as("ep01", "POST", "/api/admin/brands", { name: "測試茶飲", categoryId: "drinks", description: "" });
     const id = created.body.item.id;
-    expect(await latest()).toMatchObject({ actor: "小美", action: "create", targetKind: "brand", targetId: id, targetName: "測試茶飲" });
+    expect(await latest()).toMatchObject({ action: "create", targetKind: "brand", targetId: id, targetName: "測試茶飲" });
 
-    await as("阿明", "PUT", `/api/admin/brands/${id}`, { name: "測試茶館", categoryId: "coffee", description: "" });
+    await as("mb01", "PUT", `/api/admin/brands/${id}`, { name: "測試茶館", categoryId: "coffee", description: "" });
     expect(await latest()).toMatchObject({
-      actor: "阿明", action: "edit", targetName: "測試茶館",
+      actor: "mb01（管理者）", action: "edit", targetName: "測試茶館",
       detail: "修改：名稱（「測試茶飲」→「測試茶館」）、品牌類別（「飲料」→「咖啡」）",
     });
   });
@@ -2928,45 +3046,45 @@ describe("操作紀錄", () => {
   it("內容沒有改變、或被拒絕的操作不留紀錄", async () => {
     const before = (await operations()).total;
     const brand = (await call("GET", "/api/admin/brands")).body.items[0];
-    expect((await as("小美", "PUT", `/api/admin/brands/${brand.id}`, brand)).status).toBe(200);
-    expect((await as("小美", "POST", "/api/admin/products", { brandId: "nope", name: "x" })).status).toBe(422);
-    expect((await as("小美", "DELETE", `/api/admin/brands/${brand.id}/logo`)).status).toBe(200);
+    expect((await as("ep01", "PUT", `/api/admin/brands/${brand.id}`, brand)).status).toBe(200);
+    expect((await as("ep01", "POST", "/api/admin/products", { brandId: "nope", name: "x" })).status).toBe(422);
+    expect((await as("ep01", "DELETE", `/api/admin/brands/${brand.id}/logo`)).status).toBe(200);
     expect((await operations()).total).toBe(before);
   });
 
   it("上傳與移除圖片都留紀錄", async () => {
     const path = "/api/admin/brands/brand-dailypick/logo";
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
-    expect((await app.request(path, { method: "PUT", headers: { "x-operator": encodeURIComponent("小美") }, body: png })).status).toBe(200);
-    expect(await latest()).toMatchObject({ actor: "小美", action: "upload-image", targetName: "日日選物", detail: "商標" });
-    await as("阿明", "DELETE", path);
-    expect(await latest()).toMatchObject({ actor: "阿明", action: "remove-image", targetName: "日日選物", detail: "商標" });
+    expect((await app.request(path, { method: "PUT", headers: { cookie: await cookieOf("ep01") }, body: png })).status).toBe(200);
+    expect(await latest()).toMatchObject({ action: "upload-image", targetName: "日日選物", detail: "商標" });
+    await as("mb01", "DELETE", path);
+    expect(await latest()).toMatchObject({ action: "remove-image", targetName: "日日選物", detail: "商標" });
   });
 
   it("活動的發布與下架、共用設定的變更都在同一份紀錄，可以依動作篩選", async () => {
     const id = await createDraft();
     await act(id, "approve-and-publish");
     await act(id, "take-down", "品牌要求暫停");
-    await as("小美", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" });
+    await as("mb01", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" });
     const stop = await operations("?group=stop");
-    expect(stop.items[0]).toMatchObject({ actor: "阿明", action: "take-down", targetKind: "campaign", targetId: id, targetName: "冬季新品問卷", detail: "品牌要求暫停" });
+    expect(stop.items[0]).toMatchObject({ action: "take-down", targetKind: "campaign", targetId: id, targetName: "冬季新品問卷", detail: "品牌要求暫停" });
     expect(stop.items.every((o: { action: string }) => ["return", "cancel", "take-down"].includes(o.action))).toBe(true);
     expect((await operations("?group=publish")).items.some((o: { targetId: string; action: string }) => o.targetId === id && o.action === "approve-and-publish")).toBe(true);
     expect((await operations("?group=edit")).items).toContainEqual(expect.objectContaining({
-      actor: "小美", targetKind: "setting", targetName: "展示時間", detail: "修改：展示時間（「2026-12-20 10:00」→「2026-12-21 12:00」）",
+      actor: "mb01（管理者）", targetKind: "setting", targetName: "展示時間", detail: "修改：展示時間（「2026-12-20 10:00」→「2026-12-21 12:00」）",
     }));
     expect((await call("GET", "/api/admin/operations?group=nope")).status).toBe(422);
   });
 
   it("可以依日期與操作者篩選，並和動作一起使用；列出出現過的操作者", async () => {
-    await as("小美", "POST", "/api/admin/audiences", { name: "客群甲" });
-    await as("阿明", "POST", "/api/admin/audiences", { name: "客群乙" });
+    await as("ep01", "POST", "/api/admin/audiences", { name: "客群甲" });
+    await as("mb01", "POST", "/api/admin/audiences", { name: "客群乙" });
     const names = (body: { items: { targetName: string }[] }) => body.items.map((o) => o.targetName);
     const today = (await latest()).at.slice(0, 10);
-    const mine = await operations(`?actor=${encodeURIComponent("阿明")}&group=create&from=${today}&to=${today}`);
+    const mine = await operations(`?actor=${encodeURIComponent("mb01（管理者）")}&group=create&from=${today}&to=${today}`);
     expect(names(mine)).toEqual(["客群乙"]);
     expect(mine.total).toBe(1);
-    expect(mine.actors).toEqual(expect.arrayContaining(["小美", "阿明", "系統"]));
+    expect(mine.actors).toEqual(expect.arrayContaining(["ep01（編輯）", "mb01（管理者）", "系統"]));
     expect((await operations(`?to=${today}`)).total).toBe((await operations()).total);
     expect((await operations("?to=2000-01-01")).total).toBe(0);
     expect((await operations("?from=2999-01-01")).total).toBe(0);
@@ -2980,18 +3098,11 @@ describe("操作紀錄", () => {
   });
 
   it("分頁列出，不重複也不遺漏", async () => {
-    for (let i = 0; i < 25; i++) await as("小美", "POST", "/api/admin/audiences", { name: `客群 ${i}` });
+    for (let i = 0; i < 25; i++) await as("ep01", "POST", "/api/admin/audiences", { name: `客群 ${i}` });
     const [one, two] = [await operations("?group=create&page=1"), await operations("?group=create&page=2")];
     expect(one.items).toHaveLength(one.pageSize);
     const names = [...one.items, ...two.items].filter((o: { targetKind: string }) => o.targetKind === "audience").map((o: { targetName: string }) => o.targetName);
     expect(new Set(names).size).toBe(25);
-  });
-
-  it("沒有提供操作者時照樣留紀錄並標明；格式錯誤時拒絕", async () => {
-    await as(null, "POST", "/api/admin/audiences", { name: "客群" });
-    expect((await latest()).actor).toBe("（未提供操作者）");
-    const bad = await app.request("/api/admin/audiences", { method: "POST", headers: { "x-operator": "%E0%A4%A" }, body: JSON.stringify({ name: "x" }) });
-    expect(bad.status).toBe(422);
   });
 });
 
@@ -3033,7 +3144,7 @@ describe("系統問題", () => {
   it("產生草稿失敗時，點鑽人員看得到原因", async () => {
     app = createApp(db, undefined, geminiProviders(failing(status(429)), models));
     const res = await call("POST", "/api/admin/campaign-draft", {
-      actor: "小美", brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品",
+      brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品",
       startDate: "2026-12-20", endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "", autoPublish: false,
     });
     expect(res.body.error).toContain("原因：API 額度用完或請求太頻繁");
@@ -3053,24 +3164,23 @@ describe("系統問題", () => {
   });
 });
 
-describe("展示用角色的權限", () => {
-  const as = async (role: string, method: string, path: string, body?: unknown) => {
-    const res = await app.request(path, {
-      method,
-      headers: { "content-type": "application/json", "x-role": role, "x-operator": encodeURIComponent("小美") },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: res.status, body: await res.json() };
-  };
+describe("角色的權限", () => {
+  // 審核者與工程人員還沒有開帳號，測試時建立，確認權限表的四種角色都有效
+  beforeEach(() => {
+    createAccount(db, { id: "rv01", role: "reviewer" }, "000");
+    createAccount(db, { id: "en01", role: "engineer" }, "000");
+  });
+  const accounts: Record<string, string> = { editor: "ep01", admin: "mb01", reviewer: "rv01", engineer: "en01" };
+  const as = (role: string, method: string, path: string, body?: unknown) => call(method, path, body, accounts[role]);
   const action = (role: string, id: string, name: string, reason?: string) =>
-    as(role, "POST", `/api/admin/campaigns/${id}/actions`, { actor: "小美", action: name, reason });
+    as(role, "POST", `/api/admin/campaigns/${id}/actions`, { action: name, reason });
   const brief = {
-    actor: "小美", brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品", startDate: "2026-12-20",
+    brandId: "brand-cloudbean", audienceId: null, goal: "推廣冬季新品", startDate: "2026-12-20",
     endDate: "2027-01-31", budget: 5000, templateId: "survey", constraints: "",
   };
 
   it("編輯建立並送審，審核者核准並發布；紀錄寫明角色", async () => {
-    const created = await as("editor", "POST", "/api/admin/campaigns", { actor: "小美", draft: validDraft });
+    const created = await as("editor", "POST", "/api/admin/campaigns", { draft: validDraft });
     expect(created.status).toBe(201);
     const id = created.body.campaign.id;
     expect((await action("reviewer", id, "approve-and-publish")).status).toBe(403);
@@ -3080,7 +3190,7 @@ describe("展示用角色的權限", () => {
     expect(await homeCampaignIds()).not.toContain(id);
     const published = await action("reviewer", id, "approve-and-publish");
     expect(published.body.campaign.status).toBe("published");
-    expect(published.body.log.map((l: { actor: string }) => l.actor)).toEqual(["小美（編輯）", "小美（編輯）", "小美（審核者）"]);
+    expect(published.body.log.map((l: { actor: string }) => l.actor)).toEqual(["ep01（編輯）", "ep01（編輯）", "rv01（審核者）"]);
   });
 
   it("編輯不能用自動發布繞過審核", async () => {
@@ -3091,8 +3201,8 @@ describe("展示用角色的權限", () => {
   });
 
   it.each([
-    ["reviewer", "PUT", "/api/admin/campaigns/campaign-cloudbean-survey", { actor: "小美", draft: validDraft }],
-    ["engineer", "POST", "/api/admin/campaigns", { actor: "小美", draft: validDraft }],
+    ["reviewer", "PUT", "/api/admin/campaigns/campaign-cloudbean-survey", { draft: validDraft }],
+    ["engineer", "POST", "/api/admin/campaigns", { draft: validDraft }],
     ["reviewer", "POST", "/api/admin/audiences", { name: "x" }],
     ["engineer", "PUT", "/api/admin/brands/brand-cloudbean", { name: "x", categoryId: "coffee" }],
     ["engineer", "DELETE", "/api/admin/brands/brand-cloudbean/logo", undefined],
@@ -3105,11 +3215,10 @@ describe("展示用角色的權限", () => {
     expect((await as(role, method, path, body)).status).toBe(403);
   });
 
-  it("工程人員可以看系統問題與操作紀錄、調整展示設定；不存在的角色會被拒絕", async () => {
+  it("工程人員可以看系統問題與操作紀錄、調整展示設定", async () => {
     expect((await as("engineer", "GET", "/api/admin/issues")).status).toBe(200);
     expect((await as("engineer", "GET", "/api/admin/operations")).status).toBe(200);
     expect((await as("engineer", "PUT", "/api/settings/display-time", { displayTime: "2026-12-21T12:00" })).status).toBe(200);
-    expect((await as("boss", "POST", "/api/admin/audiences", { name: "x" })).status).toBe(422);
   });
 });
 
@@ -3372,7 +3481,7 @@ describe("排程發布（ADR 0023）", () => {
     const blocked = await act(first, "approve-and-publish");
     expect(blocked).toMatchObject({ status: 422, body: { violations: [{ code: "start-passed" }] } });
     const approve = (id: string, lateStart: string) =>
-      call("POST", `/api/admin/campaigns/${id}/actions`, { actor: "阿明", action: "approve-and-publish", lateStart });
+      call("POST", `/api/admin/campaigns/${id}/actions`, { action: "approve-and-publish", lateStart });
     expect((await approve(first, "start-today")).body.campaign).toMatchObject({ status: "published", startDate: "2026-12-20", endDate: "2026-12-28" });
     const shifted = await approve(await createDraft(dates), "shift");
     expect(shifted.body.campaign).toMatchObject({ startDate: "2026-12-20", endDate: "2027-01-02" });
@@ -3381,7 +3490,7 @@ describe("排程發布（ADR 0023）", () => {
 
   it("順延後仍要通過審核規則，沒通過時不會改到期間", async () => {
     const id = await createDraft({ startDate: "2026-12-15", endDate: "2026-12-28", budget: 1 });
-    const res = await call("POST", `/api/admin/campaigns/${id}/actions`, { actor: "阿明", action: "approve-and-publish", lateStart: "shift" });
+    const res = await call("POST", `/api/admin/campaigns/${id}/actions`, { action: "approve-and-publish", lateStart: "shift" });
     expect(res.status).toBe(422);
     expect((await call("GET", `/api/admin/campaigns/${id}`)).body.campaign).toMatchObject({ status: "draft", startDate: "2026-12-15" });
   });
@@ -3396,7 +3505,7 @@ describe("排程發布（ADR 0023）", () => {
   });
 
   it("AI 產生活動草稿可以指定發布日；自動發布後成為已排程，開始日已過則停在待審核", async () => {
-    const brief = { actor: "小美", brandId: "brand-cloudbean", goal: "推廣冬季新品", endDate: "2027-01-31", budget: 5000, templateId: "off-peak", autoPublish: true };
+    const brief = { brandId: "brand-cloudbean", goal: "推廣冬季新品", endDate: "2027-01-31", budget: 5000, templateId: "off-peak", autoPublish: true };
     const planned = await call("POST", "/api/admin/campaign-draft", { ...brief, publishDate: "2026-12-28", startDate: "2026-12-31" });
     expect(planned.body).toMatchObject({ autoPublished: true, campaign: { displayStatus: "scheduled", publishDate: "2026-12-28" } });
     const late = await call("POST", "/api/admin/campaign-draft", { ...brief, startDate: "2026-12-19" });
@@ -3557,11 +3666,11 @@ describe("版位改為選填（ADR 0027）", () => {
 });
 
 describe("從文件產生活動（ADR 0028）", () => {
-  const post = async (files: [string, string | Uint8Array<ArrayBuffer>][], fields: Record<string, string> = {}, role = "admin", target: App = app) => {
+  const post = async (files: [string, string | Uint8Array<ArrayBuffer>][], fields: Record<string, string> = {}, role: "admin" | "editor" | "reviewer" = "admin", target: App = app) => {
     const form = new FormData();
-    for (const [key, value] of Object.entries({ actor: "小美", ...fields })) form.append(key, value);
+    for (const [key, value] of Object.entries(fields)) form.append(key, value);
     for (const [name, content] of files) form.append("files", new File([content], name));
-    const res = await target.request("/api/admin/campaign-plan", { method: "POST", headers: { "x-role": role }, body: form });
+    const res = await target.request("/api/admin/campaign-plan", { method: "POST", headers: { cookie: await cookieOf({ admin: "mb01", editor: "ep01", reviewer: "rv01" }[role]) }, body: form });
     return { status: res.status, body: await res.json() };
   };
   const count = () => db.prepare("SELECT COUNT(*) FROM campaigns").pluck().get();
@@ -3610,7 +3719,7 @@ describe("從文件產生活動（ADR 0028）", () => {
     expect((await post(Array.from({ length: 6 }, (_, i) => [`${i}.txt`, plan]))).body.error).toContain("最多上傳 5 個");
     expect((await post([["a.txt", "字".repeat(30_001)]])).body.error).toContain("文字內容太長");
     expect(await post([["a.pdf", new Uint8Array(10_200_000)]])).toMatchObject({ status: 422, body: { error: "檔案太大，合計上限是 10 MB" } });
-    expect((await call("POST", "/api/admin/campaign-plan", { actor: "小美" })).status).toBe(422);
+    expect((await call("POST", "/api/admin/campaign-plan", {})).status).toBe(422);
     expect(count()).toBe(before);
   });
 
@@ -3621,6 +3730,7 @@ describe("從文件產生活動（ADR 0028）", () => {
   });
 
   it("需要編輯權限；自動發布另外需要審核權限", async () => {
+    createAccount(db, { id: "rv01", role: "reviewer" }, "000");
     expect((await post([["a.txt", plan]], {}, "reviewer")).status).toBe(403);
     expect((await post([["a.txt", plan]], { autoPublish: "true" }, "editor")).status).toBe(403);
     expect((await post([["a.txt", plan]], {}, "editor")).status).toBe(201);

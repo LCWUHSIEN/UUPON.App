@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { evidence } from "./evidence";
 
 /* 品牌識別：商標、點數圖示、任務圖卡的商品圖，以及兩端的主色。 */

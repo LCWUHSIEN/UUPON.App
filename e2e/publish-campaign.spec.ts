@@ -1,12 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
-import { setOperator } from "./admin";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./test";
+import { logInAs } from "./admin";
 import { evidence } from "./evidence";
 import { fact } from "./facts";
 
 test("活動核准並發布後，會員首頁才看得到，並可前往品牌與門市頁", async ({ page }) => {
   // 點鑽人員建立草稿
+  await logInAs(page, "ep01");
   await page.goto("/admin");
-  await setOperator(page, "小美");
   await page.getByRole("link", { name: "新增活動" }).click();
   await page.getByLabel("活動名稱", { exact: true }).fill("冬季新品問卷");
   await page.getByLabel("品牌", { exact: true }).selectOption({ label: "雲豆咖啡" });
@@ -36,8 +37,8 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await page.screenshot({ path: evidence("mvp-01/1-member-home-before-publish.png"), fullPage: true });
 
   // 核准並發布
+  await logInAs(page, "mb01");
   await page.goto(campaignUrl);
-  await setOperator(page, "阿明");
   await page.getByRole("button", { name: "核准並發布" }).click();
   await expect(page.getByText("已發布", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("cell", { name: "核准並發布" })).toBeVisible();
@@ -77,8 +78,8 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
 });
 
 test("超出預算的活動核准並發布時被擋下並列出原因", async ({ page }) => {
+  await logInAs(page, "ep01");
   await page.goto("/admin");
-  await setOperator(page, "小美");
   await page.getByRole("link", { name: "新增活動" }).click();
   await page.getByLabel("活動名稱", { exact: true }).fill("超支測試活動");
   await page.getByLabel("品牌", { exact: true }).selectOption({ label: "雲豆咖啡" });
@@ -94,7 +95,8 @@ test("超出預算的活動核准並發布時被擋下並列出原因", async ({
   await page.getByLabel("預算（點）", { exact: true }).fill("5000");
   await page.getByRole("button", { name: "建立草稿" }).click();
   await expect(page.getByText("獎勵 × 名額共 10000 點，超過預算 5000 點")).toBeVisible();
-  await setOperator(page, "阿明");
+  await logInAs(page, "mb01");
+  await page.reload();
   await page.getByRole("button", { name: "核准並發布" }).click();
   await expect(page.getByRole("alert")).toContainText("未通過審核規則");
   await expect(page.getByText("草稿", { exact: true }).first()).toBeVisible();

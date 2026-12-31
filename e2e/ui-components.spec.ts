@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 /* 介面元件換成 Astryx 後，仍要維持的操作行為（ADR 0009）。 */
 

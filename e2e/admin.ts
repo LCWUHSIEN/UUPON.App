@@ -1,20 +1,9 @@
 import { expect, type Page } from "@playwright/test";
+import { logIn } from "./test";
 
-/** 管理端的展示控制平常收合，要改操作者、角色或展示時間時先點開 */
-export async function openControls(page: Page) {
-  const toggle = page.getByRole("button", { name: /^展示控制/ });
-  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
-  const controls = page.getByRole("region", { name: "展示控制" });
-  await expect(controls.getByLabel("操作者", { exact: true })).toBeVisible();
-  return controls;
-}
-
-export async function setOperator(page: Page, name: string) {
-  await (await openControls(page)).getByLabel("操作者", { exact: true }).fill(name);
-}
-
-export async function switchRole(page: Page, role: string) {
-  await (await openControls(page)).getByLabel("角色", { exact: true }).selectOption({ label: role });
+/** 換成另一個管理端帳號；直接呼叫登入 API，登入頁本身由 admin-login.spec.ts 檢查。已開啟的頁面要重新載入 */
+export async function logInAs(page: Page, account: "ep01" | "ep02" | "mb01") {
+  await logIn(page.request, account);
 }
 
 /** AI 產生活動時改用自動發布，會再問一次 */

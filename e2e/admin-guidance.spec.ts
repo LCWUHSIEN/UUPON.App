@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
-import { setOperator, switchRole } from "./admin";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { evidence } from "./evidence";
 
 /* 管理端可用性：先看到待辦、找得到活動；已發布的先看成效；新增與下架時說明清楚。 */
@@ -18,7 +18,7 @@ const names = (page: Page) => page.getByRole("row").getByRole("link", { name: /^
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
 test("活動清單：待辦排前面，標籤顯示數量；搜尋與品牌篩選看完活動返回時還在", async ({ page, request }) => {
-  expect((await request.post(`/api/admin/campaigns/${survey}/actions`, { data: { actor: "E2E", action: "submit" } })).ok()).toBe(true);
+  expect((await request.post(`/api/admin/campaigns/${survey}/actions`, { data: { action: "submit" } })).ok()).toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/admin");
   await expect(names(page).first()).toHaveText("雲豆咖啡新品");
@@ -86,7 +86,7 @@ test("已發布的活動：最上面是參與概況；下架前說明影響，�
   await expect(page.getByRole("link", { name: "複製為新活動" })).toBeVisible();
 });
 
-test("複製為新活動：帶入內容、日期要重填，建立草稿後才儲存；審核者不能複製", async ({ page, request }) => {
+test("複製為新活動：帶入內容、日期要重填，建立草稿後才儲存", async ({ page, request }) => {
   const count = async () => (await (await request.get("/api/admin/campaigns")).json()).campaigns.length;
   const before = await count();
   await page.goto(`/admin/campaigns/${published}`);
@@ -101,12 +101,6 @@ test("複製為新活動：帶入內容、日期要重填，建立草稿後才�
   await page.getByRole("button", { name: "建立草稿" }).click();
   await expect(page.getByText("已通過所有審核規則。")).toBeVisible();
   expect(await count()).toBe(before + 1);
-
-  await page.goto(`/admin/campaigns/${published}`);
-  await setOperator(page, "阿明");
-  await switchRole(page, "審核者");
-  await expect(page.getByRole("button", { name: "下架", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "複製為新活動" })).toHaveCount(0);
 });
 
 test("會員端預覽和會員看到的題目、選項相同，還沒儲存的修改也看得到", async ({ page }) => {
