@@ -496,25 +496,6 @@ export function ImageFileButton({ label, onPick }: { label: string; onPick: (fil
   );
 }
 
-/** 選擇多個檔案，也可以把檔案拖進來 */
-export function FileDrop({ label, hint, accept, disabled, onPick }: {
-  label: string; hint: string; accept: string; disabled?: boolean; onPick: (files: File[]) => void;
-}) {
-  const [over, setOver] = useState(false);
-  return (
-    <label className="ui-file-drop" data-over={over || undefined}
-      onDragEnter={() => setOver(true)} onDragLeave={() => setOver(false)} onDrop={() => setOver(false)}>
-      <input type="file" multiple accept={accept} disabled={disabled} onChange={(e) => {
-        const files = [...(e.target.files ?? [])];
-        e.target.value = "";
-        if (files.length > 0) onPick(files);
-      }} />
-      <span className="ui-file-drop-label">{label}</span>
-      <Muted>{hint}</Muted>
-    </label>
-  );
-}
-
 /** 圖片在會員端的樣子：商標（圓形）、商城商品卡、任務圖卡的直版與寬版。裁切與淡出和實際卡片相同。 */
 export function ImagePreview({ src, shape, caption }: { src: string; shape: "logo" | "tile" | "card-narrow" | "card-wide"; caption: string }) {
   return (
@@ -1102,6 +1083,12 @@ export function SideLayout({ side, sideLabel, label, children }: {
       <section aria-label={label}>{children}</section>
     </div>
   );
+}
+
+export { campaignImage } from "./campaignImage";
+
+export function CampaignPhoto({ src }: { src?: string }) {
+  return src ? <img data-testid="campaign-photo" className="ui-campaign-photo" src={src} alt="" /> : null;
 }
 
 const chartColors = ["blue", "orange", "green", "purple", "cyan", "red", "brown", "pink", "indigo", "teal"];

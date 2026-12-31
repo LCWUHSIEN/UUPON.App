@@ -540,15 +540,6 @@ html:has(.ui-save-bar) { scroll-padding-block-end: calc(6rem + env(safe-area-ins
   border-radius: var(--radius-full); color: var(--color-text-secondary); font-size: var(--font-size-sm); }
 .ui-stamps [data-done] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
 
-/* 上傳區：透明的檔案欄位蓋滿整塊，所以點擊與拖放都有效 */
-.ui-file-drop { position: relative; display: grid; justify-items: center; gap: var(--spacing-1); padding: var(--spacing-6) var(--spacing-4); text-align: center;
-  border: 2px dashed var(--color-border-control); border-radius: var(--radius-element); background: var(--color-background-surface); }
-.ui-file-drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.ui-file-drop input:disabled { cursor: not-allowed; }
-.ui-file-drop[data-over] { border-color: var(--color-accent); background: var(--color-success-muted); }
-.ui-file-drop:focus-within { outline: var(--focus-outline-width) solid var(--focus-outline-color); outline-offset: 2px; }
-.ui-file-drop-label { font-weight: 600; }
-
 /* 時間軸：每天一欄，每週一條淡線；活動的長條沿用月曆的樣式 */
 .ui-timeline { overflow-x: auto; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-element); background: var(--color-background-surface); }
 .ui-timeline-row { display: grid; grid-template-columns: 6.5rem minmax(36rem, 1fr); min-width: fit-content; }
@@ -589,6 +580,7 @@ html:has(.ui-save-bar) { scroll-padding-block-end: calc(6rem + env(safe-area-ins
   border-radius: var(--radius-element);
 }
 
+.ui-campaign-photo { display: block; width: 100%; height: clamp(8rem, 30vw, 15rem); object-fit: cover; object-position: right center; border-radius: var(--radius-container); }
 .ui-distribution { margin: 0; min-width: 0; border-top: 1px solid var(--color-border); padding-top: var(--spacing-4); overflow-wrap: anywhere; }
 .ui-distribution-body { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: var(--spacing-4); }
 .ui-distribution-pie { width: min(9rem, 100%); aspect-ratio: 1; border-radius: 50%; }

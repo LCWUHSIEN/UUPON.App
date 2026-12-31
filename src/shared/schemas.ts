@@ -1,5 +1,4 @@
 import { searchKinds } from "./smart-search";
-import { planFieldIds } from "./campaign-plan";
 import { z } from "zod";
 import { ASSISTANT_HISTORY_TURNS, assistantTools } from "./assistant";
 import { BRAND_VOICE_MAX } from "./brand";
@@ -85,6 +84,22 @@ const hoursOfDay = z
 export const imageUploadSchema = z.instanceof(Uint8Array)
   .refine((bytes) => bytes.byteLength <= MAX_IMAGE_BYTES, { error: "圖片太大，上限是 1 MB", abort: true })
   .refine((bytes) => detectImageType(bytes) !== null, "圖片格式只接受 JPG、PNG 或 WebP");
+
+/** 圖片與草稿一起送出，省略保留原圖，null 移除。 */
+export const campaignWriteSchema = z.object({
+  draft: campaignDraftSchema,
+  photo: z.string().max(4 * Math.ceil(MAX_IMAGE_BYTES / 3), { error: "圖片太大，上限是 1 MB", abort: true })
+    .transform((value, ctx) => {
+      try {
+        return Uint8Array.from(atob(value), c => c.charCodeAt(0));
+      } catch {
+        ctx.addIssue({ code: "custom", message: "圖片編碼錯誤" });
+        return z.NEVER;
+      }
+    }).pipe(imageUploadSchema).nullable().optional(),
+});
+
+export const campaignCreateSchema = campaignWriteSchema.extend({ copyFrom: z.string().min(1).optional() });
 
 export const brandSchema = z.object({
   name: z.string().trim().min(1, "請填寫品牌名稱"),
@@ -322,41 +337,4 @@ export const candidateReplacementSchema = z.strictObject({
 export const candidateCampaignsSchema = z.strictObject({
   brief: campaignBriefSchema,
   candidates: z.array(z.object(aiCandidateSchema.shape)).min(1, "請至少選一個方案").max(CANDIDATE_COUNT),
-});
-
-/** AI 從文件讀出的一個活動。evidence 是每個欄位的依據，由 completeProposal 核對 */
-export const aiPlannedCampaignSchema = z.strictObject({
-  name: z.string().trim().min(1).max(60),
-  copy: z.string().trim().min(1).max(300),
-  brandId: z.string().nullable(),
-  storeIds: z.array(z.string()).max(50),
-  templateId: z.string().nullable(),
-  templateFields: z.array(z.strictObject({ key: z.string(), values: z.array(z.string().max(300)).max(20) })).max(10),
-  publishDate: z.iso.date().nullable(),
-  startDate: z.iso.date().nullable(),
-  endDate: z.iso.date().nullable(),
-  reward: z.number().int().min(0).nullable(),
-  quota: z.number().int().min(0).nullable(),
-  budget: z.number().int().min(0).nullable(),
-  placement: placementSchema.nullable(),
-  evidence: z.array(z.strictObject({
-    field: z.enum(planFieldIds),
-    origin: z.enum(["document", "note", "ai"]),
-    quote: z.string().max(1000).nullable(),
-    reason: z.string().max(1000).nullable(),
-  })).max(30),
-});
-
-export const MAX_PLANNED_CAMPAIGNS = 10;
-/** AI 從文件讀出的整批活動；不符合這個格式就視為 AI 失敗 */
-export const aiCampaignPlanSchema = z.strictObject({
-  campaigns: z.array(aiPlannedCampaignSchema).max(MAX_PLANNED_CAMPAIGNS),
-  /** 文件裡有、但現有任務模板做不到的活動 */
-  skipped: z.array(z.strictObject({ title: z.string().trim().min(1).max(100), reason: z.string().trim().min(1).max(300) })).max(20),
-});
-
-/** 從文件產生活動的表單欄位（檔案另外檢查） */
-export const campaignPlanFormSchema = z.object({
-  note: z.string().trim().max(1000, "補充說明最多 1000 字").default(""),
-  autoPublish: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
 });

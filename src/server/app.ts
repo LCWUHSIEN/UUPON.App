@@ -8,10 +8,10 @@ import {
   audienceSchema,
   brandSchema,
   campaignBriefSchema,
-  campaignPlanFormSchema,
+  campaignCreateSchema,
+  campaignWriteSchema,
   candidateCampaignsSchema,
   candidateReplacementSchema,
-  campaignDraftSchema,
   displayTimeSchema,
   imageUploadSchema,
   logPageSchema,
@@ -70,9 +70,7 @@ import { scriptedRedemptionAssistant, type RedemptionAssistantProvider } from ".
 import { askAssistant } from "./assistant";
 import { ruleBasedSearchIntent, type SearchIntentProvider } from "./ai/search-intent";
 import { ruleBasedCampaignCandidates, type CampaignCandidatesProvider } from "./ai/campaign-candidates";
-import { MAX_DOCUMENTS_BYTES } from "../shared/documents";
-import { ruleBasedCampaignPlan, type CampaignPlanProvider } from "./ai/campaign-plan";
-import { campaignSource, generateCampaignPlan, planIds, readPlanFiles } from "./campaign-plan";
+import { campaignSource, planIds } from "./campaign-sources";
 import { createFromCandidates, generateCandidates, replaceCandidate } from "./campaign-candidates";
 import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-summary";
 import { memberNotifications, readNotifications } from "./notifications";
@@ -86,7 +84,6 @@ import { checkInToday, memberCheckIn } from "./check-ins";
 import { submitTicketTask } from "./ticket-tasks";
 import { campaignParticipation, passedCounts, campaignTaskRecords, memberTask, submitSurvey } from "./tasks";
 
-const campaignWriteSchema = z.object({ draft: campaignDraftSchema });
 const actionSchema = z.object({
   action: z.enum(campaignActions),
   reason: z.string().optional(),
@@ -132,8 +129,6 @@ export interface AppOptions {
   surveySummary?: SurveySummaryProvider;
   /** 用關鍵字產生活動方案；預設為規則對照的模擬 AI */
   campaignCandidates?: CampaignCandidatesProvider;
-  /** 從文件產生活動；預設為規則對照的模擬 AI */
-  campaignPlan?: CampaignPlanProvider;
   /** 兌換助理；預設為只回答範例提問的模擬 AI */
   assistant?: RedemptionAssistantProvider;
 }
@@ -145,7 +140,6 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   const surveySummary = options.surveySummary ?? keywordSurveySummary;
   const summaryCache: SummaryCache = new Map();
   const candidatesProvider = options.campaignCandidates ?? ruleBasedCampaignCandidates;
-  const planProvider = options.campaignPlan ?? ruleBasedCampaignPlan;
   /** 展示用的會員切換（ADR 0018）：畫面用 x-member 標頭帶入，沒有提供時是預設會員 */
   const member = (c: Context) => {
     const id = c.req.header("x-member");
@@ -288,17 +282,6 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     if (brief.autoPublish) requirePermission(c, "campaign-review");
     return c.json(createFromCandidates(db, brief, candidates, operator(c), candidatesProvider), 201);
   });
-  app.get("/admin/campaign-plan/options", (c) => c.json({ ai: { provider: planProvider.name, simulated: planProvider.simulated } }));
-  // 表單的外框也算在大小內，多留一點
-  const planLimit = bodyLimit({ maxSize: MAX_DOCUMENTS_BYTES + 100_000, onError: () => { throw new HttpError(422, `檔案太大，合計上限是 ${MAX_DOCUMENTS_BYTES / 1_000_000} MB`); } });
-  app.post("/admin/campaign-plan", planLimit, async (c) => {
-    requirePermission(c, "campaign-edit");
-    const { files, ...form } = await c.req.parseBody({ all: true }).catch(() => { throw new HttpError(422, "讀不到上傳的內容，請重新選擇檔案"); });
-    const input = validate(campaignPlanFormSchema, form);
-    if (input.autoPublish) requirePermission(c, "campaign-review");
-    const uploads = [files].flat().filter((f) => f instanceof File);
-    return c.json(await generateCampaignPlan(db, { ...input, actor: operator(c), files: await readPlanFiles(uploads) }, planProvider), 201);
-  });
   app.get("/admin/campaigns", (c) => {
     const counts = surveyResponseCounts(db);
     const passed = passedCounts(db);
@@ -313,14 +296,14 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/admin/campaigns/:id", (c) => c.json(detail(c.req.param("id"))));
   app.post("/admin/campaigns", async (c) => {
     requirePermission(c, "campaign-edit");
-    const { draft } = await parse(c, campaignWriteSchema);
-    const created = createCampaign(db, operator(c), draft);
+    const { draft, photo, copyFrom } = await parse(c, campaignCreateSchema);
+    const created = createCampaign(db, operator(c), draft, photo, copyFrom);
     return c.json(detail(created.id), 201);
   });
   app.put("/admin/campaigns/:id", async (c) => {
     requirePermission(c, "campaign-edit");
-    const { draft } = await parse(c, campaignWriteSchema);
-    updateCampaign(db, c.req.param("id"), operator(c), draft);
+    const { draft, photo } = await parse(c, campaignWriteSchema);
+    updateCampaign(db, c.req.param("id"), operator(c), draft, photo);
     return c.json(detail(c.req.param("id")));
   });
   app.post("/admin/campaigns/:id/actions", async (c) => {

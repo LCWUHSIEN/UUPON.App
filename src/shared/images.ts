@@ -14,3 +14,7 @@ export function detectImageType(bytes: Uint8Array): ImageType | null {
   if (startsWith(bytes, ascii("RIFF")) && startsWith(bytes, ascii("WEBP"), 8)) return "image/webp";
   return null;
 }
+
+export function selectCampaignImage(photo: string | null, brandPhoto: string | null, illustration?: string) {
+  return photo ?? brandPhoto ?? illustration;
+}

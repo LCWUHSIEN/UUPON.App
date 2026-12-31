@@ -12,6 +12,7 @@ interface Slot {
   hint: string;
   maxEdge: number;
   transparent: boolean;
+  emptyHint?: string;
   previews: { shape: "logo" | "tile" | "card-narrow" | "card-wide"; caption: string }[];
 }
 
@@ -34,6 +35,20 @@ export const imageSlots: Record<"brands" | "products", Slot[]> = {
     },
   ],
 };
+
+export const campaignSlots: Slot[] = [{
+  ...imageSlots.brands[1], label: "活動圖片", emptyHint: "尚未上傳，會員端沿用品牌活動圖或示意圖。",
+  hint: "只用於這個活動。建議上傳橫式圖片，主體放在右半邊。",
+}];
+
+export function encodePhoto(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = () => reject(new Error("讀取活動圖片失敗"));
+    reader.readAsDataURL(blob);
+  });
+}
 
 function ImageField({ slot, savedUrl, change, onChange }: {
   slot: Slot;
@@ -58,7 +73,7 @@ function ImageField({ slot, savedUrl, change, onChange }: {
       <Muted>{slot.hint}</Muted>
       {src
         ? <Row>{slot.previews.map((p) => <ImagePreview key={p.shape} src={src} {...p} />)}</Row>
-        : <Muted>尚未上傳，會員端顯示示意圖。</Muted>}
+        : <Muted>{slot.emptyHint ?? "尚未上傳，會員端顯示示意圖。"}</Muted>}
       {error && <Alert tone="danger">{error}</Alert>}
       <Row>
         <ImageFileButton label={`${src ? "更換" : "上傳"}${slot.label}`} onPick={(file) => void pick(file)} />

@@ -27,6 +27,8 @@ interface Brief {
   budget: number | null; reward: number | null; giveaway: Giveaway | null; copyLimit: number | null; copyStyle: CopyStyle | null; autoPublish: boolean;
 }
 interface CreatedItem { campaign: Campaign; violations: Violation[]; autoPublished: boolean; toConfirm: string[] }
+/** planId 是這次產生的編號，時間軸用來只顯示這一批 */
+interface Created { planId: string; items: CreatedItem[] }
 
 const emptyBrief: Brief = {
   brandId: "", audienceId: null, keywords: "", templateId: "", constraints: "", publishDate: null, startDate: null, endDate: null,
@@ -54,7 +56,7 @@ export function CampaignGenerator() {
   const [result, setResult] = useState<{ brief: Brief; candidates: Candidate[] } | null>(null);
   const [selected, setSelected] = useState<boolean[]>([]);
   const [view, setView] = useState<"form" | "candidates">("form");
-  const [created, setCreated] = useState<CreatedItem[] | null>(null);
+  const [created, setCreated] = useState<Created | null>(null);
   const [asking, setAsking] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState<"generate" | "create" | number | null>(null);
@@ -122,12 +124,12 @@ export function CampaignGenerator() {
 
   const chosen = result?.candidates.filter((_, i) => selected[i]) ?? [];
   const create = () => result && run("create", async () => {
-    const { items } = await post<{ items: CreatedItem[] }>("/campaigns", {
+    const { planId, items } = await post<Created>("/campaigns", {
       brief: result.brief,
       candidates: chosen.map(({ angle, name, copy, copyStyle, storeIds, reward, quota, placement }) => ({ angle, name, copy, copyStyle, storeIds, reward, quota, placement })),
     });
     if (items.length === 1) navigate(`/admin/campaigns/${items[0].campaign.id}`);
-    else setCreated(items);
+    else setCreated({ planId, items });
   });
 
   const simulated = refs.data && (
@@ -135,7 +137,7 @@ export function CampaignGenerator() {
   );
   const failure = error && <Alert tone="danger" items={error.items}>{error.text}</Alert>;
 
-  if (created) return <CreatedCampaigns items={created} />;
+  if (created) return <CreatedCampaigns {...created} />;
 
   if (view === "candidates" && result) {
     const { brief, candidates } = result;
@@ -176,7 +178,7 @@ export function CampaignGenerator() {
     <Stack gap={16}>
       <BackToList />
       <Heading level={1}>用關鍵字產生活動</Heading>
-      <Muted>填寫關鍵字與活動條件，一次得到 3 個方案，選中的才建立活動。已經有企劃書時，可以<TextLink to="/admin/campaigns/plan">從文件產生活動</TextLink>。</Muted>
+      <Muted>填寫關鍵字與活動條件，一次得到 3 個方案，選中的才建立活動。</Muted>
       {simulated}
       {refs.error && <Alert tone="danger">{refs.error}</Alert>}
       <Card>
@@ -288,7 +290,7 @@ export function CampaignGenerator() {
   );
 }
 
-function CreatedCampaigns({ items }: { items: CreatedItem[] }) {
+function CreatedCampaigns({ planId, items }: Created) {
   const published = items.filter((i) => i.autoPublished).length;
   return (
     <Stack gap={16}>
@@ -306,7 +308,10 @@ function CreatedCampaigns({ items }: { items: CreatedItem[] }) {
           ))}
         </RecordList>
       </Card>
-      <Row><ButtonLink variant="primary" to="/admin">查看活動清單</ButtonLink></Row>
+      <Row>
+        <ButtonLink variant="primary" to="/admin">查看活動清單</ButtonLink>
+        <ButtonLink to={`/admin/campaigns/calendar?plan=${planId}`}>在時間軸上查看</ButtonLink>
+      </Row>
     </Stack>
   );
 }

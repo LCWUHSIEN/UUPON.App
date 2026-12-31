@@ -1,6 +1,6 @@
 import type { Violation } from "../../shared/campaign";
 import { copyStyles, type CandidateText, type CopyStyle } from "../../shared/campaign-candidates";
-import { originLabels, type FieldSources, type SourceField } from "../../shared/campaign-plan";
+import { originLabels, type FieldSources, type SourceField } from "../../shared/campaign-sources";
 import type { BudgetEstimate } from "../../shared/campaign-draft";
 import type { Placement } from "../../shared/campaign";
 import type { Giveaway } from "../../shared/giveaway";
