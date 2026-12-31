@@ -123,7 +123,7 @@ export function completeProposal(ai: AiPlannedCampaign, ctx: PlanContext): { dra
   const brand = ctx.brands.find((b) => b.id === ai.brandId);
   const template = getTaskTemplate(ai.templateId);
   const draft: CampaignDraft = {
-    name: ai.name, copy: ai.copy, brandId: brand?.id ?? null, placement: ai.placement,
+    name: ai.name, copy: ai.copy, brandId: brand?.id ?? null, placement: ai.placement, giveaway: null,
     storeIds: brand ? [...new Set(ai.storeIds)].filter((id) => brand.storeIds.includes(id)) : [],
     templateId: template?.id ?? null,
     templateFields: template ? readTemplateFields(template, ai.templateFields, { brandName: brand?.name ?? "", goal: ai.name }) : {},

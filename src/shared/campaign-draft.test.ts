@@ -24,14 +24,14 @@ describe("活動需求（AI 草稿的輸入）", () => {
 describe("AI 草稿提案的格式", () => {
   const proposal = {
     name: "活動", copy: "文案", storeIds: ["s1"], templateFields: { questions: ["q"] },
-    reward: 50, quota: 100, placement: "home-featured",
+    reward: 50, quota: 100, placement: "task-center-top",
   };
 
   it("只接受規定欄位，獎勵與名額須為非負整數、版位須存在", () => {
     expect(aiDraftProposalSchema.safeParse(proposal).success).toBe(true);
     // 0 點、0 名額格式正確，由審核規則列為違規供修正，不當成 AI 失敗
     expect(aiDraftProposalSchema.safeParse({ ...proposal, reward: 0, quota: 0 }).success).toBe(true);
-    for (const bad of [{ reward: -1 }, { quota: 1.5 }, { placement: "nowhere" }, { storeIds: [] }, { name: "" }, { extra: 1 }]) {
+    for (const bad of [{ reward: -1 }, { quota: 1.5 }, { placement: "nowhere" }, { placement: "home-featured" }, { storeIds: [] }, { name: "" }, { extra: 1 }]) {
       expect(aiDraftProposalSchema.safeParse({ ...proposal, ...bad }).success).toBe(false);
     }
   });
@@ -81,7 +81,8 @@ describe("預算自動帶入", () => {
 describe("複製為新活動", () => {
   const source = {
     name: "冬季問卷", brandId: "b", storeIds: ["s"], templateId: "survey", templateFields: { questions: ["q"] }, copy: "文案",
-    publishDate: "2026-12-18", startDate: "2026-12-20", endDate: "2027-01-31", reward: 50, quota: 100, budget: 5000, placement: "home-featured" as const,
+    publishDate: "2026-12-18", startDate: "2026-12-20", endDate: "2027-01-31", reward: 50, quota: 100, budget: 5000, placement: "task-center-top" as const,
+    giveaway: { name: "隨行杯", quantity: 100, pickup: "到店領取" },
   };
   it("帶入內容、名稱加上（複製），日期要重新填", () => {
     expect(copyDraft(source)).toEqual({ ...source, name: "冬季問卷（複製）", publishDate: null, startDate: null, endDate: null });

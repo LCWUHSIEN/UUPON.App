@@ -2,6 +2,7 @@ import { useState } from "react";
 import { taskDecisionLabels, type TaskCompletion, type TicketTaskDetail } from "../../shared/task-verification";
 import { api, ApiError } from "../api";
 import { Alert, BackLink, CampaignPhoto, campaignImage, Button, ButtonLink, Card, Fact, Facts, Field, Fieldset, Heading, Muted, Points, Row, Select, SceneNote, Stack, Text, TextLink } from "../ui";
+import { giveawayFacts } from "../giveawayFacts";
 import { taskKinds, withVerb } from "./taskKind";
 import { taskPlaces } from "./TaskPlaces";
 
@@ -38,6 +39,7 @@ export function TicketTask({ path, data, reload }: { path: string; data: TicketT
             <Fact label="獎勵"><Points>{data.reward ?? "—"} 點</Points></Fact>
             <Fact label="完成條件">{data.requirement}</Fact>
             <Fact label="活動期間">{data.startDate} 至 {data.endDate}</Fact>
+            {giveawayFacts(data.giveaway)}
             <Fact label="資格">{taskDecisionLabels[eligibility]}</Fact>
             {taskPlaces(data)}
           </Facts>

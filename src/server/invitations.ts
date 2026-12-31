@@ -9,8 +9,8 @@ export function purchaseHistory(db: Db, memberId: string, brandId: string | null
     .pluck().all(memberId, brandId) as string[];
 }
 
-/** 會員是不是活動的對象；由任務模板決定，大部分任務不限制 */
-export function isInvited(db: Db, memberId: string, campaign: Campaign): boolean {
+/** 會員是不是活動的對象；由任務模板決定，大部分任務不限制。at：改用其他時間判斷，省略時用展示時間 */
+export function isInvited(db: Db, memberId: string, campaign: Campaign, at = getDisplayTime(db)): boolean {
   const invites = getTaskTemplate(campaign.templateId)?.purchase?.invites;
-  return !invites || invites(campaign, getDisplayTime(db), purchaseHistory(db, memberId, campaign.brandId));
+  return !invites || invites(campaign, at, purchaseHistory(db, memberId, campaign.brandId));
 }

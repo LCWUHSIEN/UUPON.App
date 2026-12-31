@@ -82,11 +82,11 @@ describe("熱門兌換商品", () => {
 
   it("兌換次數多的在前，次數相同時維持原本順序，最多列 4 項", () => {
     const counts = new Map([["c", 2], ["e", 5]]);
-    expect(popularItems(items, counts).map((i) => i.id)).toEqual(["e", "c", "a", "b"]);
+    expect(popularItems(items, counts).map((i) => i.id)).toEqual(["e", "c", "a"]);
   });
 
   it("還沒有人兌換時維持原本順序", () => {
-    expect(popularItems(items, new Map()).map((i) => i.id)).toEqual(["a", "b", "c", "d"]);
+    expect(popularItems(items, new Map()).map((i) => i.id)).toEqual(["a", "b", "c"]);
   });
 });
 

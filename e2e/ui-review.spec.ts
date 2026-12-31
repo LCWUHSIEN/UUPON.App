@@ -45,7 +45,7 @@ test("點數不夠時，主按鈕寫還差幾點並帶會員去賺點數；現�
 
 test("首頁可以找到品牌目錄與點數紀錄，票券頁也看得到點數", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "品牌目錄" }).click();
+  await page.getByRole("link", { name: "看全部品牌" }).click();
   await expect(page.getByRole("heading", { name: "品牌目錄" })).toBeVisible();
   await page.goto("/");
   await page.getByRole("link", { name: "點數紀錄" }).click();
@@ -73,20 +73,19 @@ test("未使用的票券在我的票券清單按核銷，直接展開 QR code", 
   await expect(page.getByRole("button", { name: "確認核銷" })).toBeVisible();
 });
 
-test("首頁沒有精選活動時說明原因並指向點鑽管理端；篩選類別時改用中性說明", async ({ page, request }) => {
-  // 先下架會員首頁上所有首頁精選的活動，才看得到空的首頁；不寫死活動，示範資料增減時不必改這裡
-  const home = await (await request.get("/api/member/home")).json() as { campaigns: { id: string; placement: string }[] };
-  const featured = home.campaigns.filter((c) => c.placement === "home-featured").map((c) => c.id);
-  expect(featured.length).toBeGreaterThan(0);
-  for (const id of featured) {
-    const res = await request.post(`/api/admin/campaigns/${id}/actions`, { data: { action: "take-down", reason: "測試空的首頁" } });
-    expect(res.ok()).toBe(true);
+test("首頁沒有容易完成的問卷時，指向其他活動", async ({ page, request }) => {
+  // 下架首頁列出的問卷，下一批會遞補，直到沒有為止；不寫死活動，示範資料增減時不必改這裡
+  for (;;) {
+    const { easyTasks } = await (await request.get("/api/member/home")).json() as { easyTasks: { id: string }[] };
+    if (easyTasks.length === 0) break;
+    for (const { id } of easyTasks) {
+      const res = await request.post(`/api/admin/campaigns/${id}/actions`, { data: { action: "take-down", reason: "測試空的首頁" } });
+      expect(res.ok()).toBe(true);
+    }
   }
   await page.goto("/");
-  await expect(page.getByRole("main").getByText("點鑽人員核准並發布活動後")).toBeVisible();
-  await expect(page.getByRole("main").getByRole("link", { name: "點鑽管理端" })).toHaveAttribute("href", "/admin");
-  await page.getByRole("button", { name: "烘焙甜點" }).click();
-  await expect(page.getByRole("main").getByText("這個類別目前沒有精選活動。")).toBeVisible();
+  await page.getByRole("link", { name: "看看其他活動" }).click();
+  await expect(page).toHaveURL(/\/tasks$/);
 });
 
 test("推薦區已出現的任務，不在精選與更多任務重複列出，也不會漏掉任務", async ({ page, request }) => {
@@ -111,17 +110,21 @@ test("推薦區已出現的任務，不在精選與更多任務重複列出，�
   await expect(page.getByTestId(`campaign-${coffeePurchase}`)).toHaveCount(0);
 });
 
-test("手機寬度下，首頁類別排成一列、可以滑到最後一個；興趣選項都完整顯示", async ({ page }) => {
+test("手機寬度下，商城的類別排成一列、可以滑到最後一個", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: "生活零售" })).toBeVisible();
-  const chips = page.getByRole("group", { name: "品牌類別" }).getByRole("button");
+  await page.goto("/rewards");
+  const chips = page.getByRole("group", { name: "商品類別" }).getByRole("button");
+  await expect(chips.first()).toBeVisible();
   const boxes = await Promise.all((await chips.all()).map(async (c) => (await c.boundingBox())!));
   expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(1);
   for (const b of boxes) expect(b.height).toBeGreaterThanOrEqual(44);
-  await page.getByRole("button", { name: "生活零售" }).scrollIntoViewIfNeeded();
-  await expect(page.getByRole("button", { name: "生活零售" })).toBeInViewport({ ratio: 1 });
+  await chips.last().scrollIntoViewIfNeeded();
+  await expect(chips.last()).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("手機寬度下，興趣選項都完整顯示", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/me");
   await page.getByRole("button", { name: /感興趣的類別/ }).click();
   await expect(page.getByLabel("生活零售", { exact: true })).toBeVisible();

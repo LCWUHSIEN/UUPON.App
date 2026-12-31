@@ -406,87 +406,56 @@ export function ShelfItem({ to, label, image, brand, title, points }: {
   );
 }
 
-const BANNER_INTERVAL_MS = 4_000;
-const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** 一列一件事的清單，用在首頁的立即累點 */
+export function EarnList({ children }: { children: ReactNode }) {
+  return <ul className="ui-earn">{children}</ul>;
+}
 
 /**
- * 輪播圖卡：每 4 秒換下一張，最後一張之後回到第一張；也可以左右滑動或點圓點。
- * 游標停留在圖卡上、圖卡取得焦點或系統設定減少動態效果時不自動切換。
- * 目前是第幾張由捲動位置決定，所以滑動、圓點與自動切換的結果一致。
+ * 示意圖、名稱、一行說明，右邊是點數與動作。有 to 時整列可點。
+ * 高度固定得很緊：390×664 的首頁要不捲動就看得到四列。
  */
-export function Banners({ label, items }: {
-  label: string;
-  items: { id: string; to: string; logo?: string; scene?: string; category: string; eyebrow: string; title: string; description: ReactNode }[];
+export function EarnRow({ image, title, note, points, to, action, testId }: {
+  image?: string;
+  title: string;
+  note: ReactNode;
+  points?: ReactNode;
+  to?: string;
+  action?: ReactNode;
+  testId?: string;
 }) {
-  const track = useRef<HTMLUListElement>(null);
-  const [current, setCurrent] = useState(0);
-  const [reducedMotion, setReducedMotion] = useState(prefersReducedMotion);
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const count = items.length;
-  const active = !reducedMotion && !hovered && !focused && count > 1;
-
-  const show = (index: number) => {
-    const list = track.current!;
-    const slide = list.children[index] as HTMLElement;
-    list.scrollTo({
-      left: slide.offsetLeft - (list.clientWidth - slide.offsetWidth) / 2,
-      behavior: prefersReducedMotion() ? "auto" : "smooth",
-    });
-  };
-  const syncCurrent = () => {
-    const list = track.current!;
-    const middle = list.scrollLeft + list.clientWidth / 2;
-    const distances = [...list.children].map((el) => Math.abs((el as HTMLElement).offsetLeft + (el as HTMLElement).offsetWidth / 2 - middle));
-    setCurrent(distances.indexOf(Math.min(...distances)));
-  };
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReducedMotion(query.matches);
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-
-  // 換到新的一張就重新計時，手動滑動後不會馬上又被換掉
-  useEffect(() => {
-    if (!active) return;
-    const timer = setTimeout(() => show((current + 1) % count), BANNER_INTERVAL_MS);
-    return () => clearTimeout(timer);
-  }, [active, current, count]);
-
   return (
-    <section aria-label={label} className="ui-banners">
-      <ul ref={track} className="ui-banner-track" onScroll={syncCurrent}
-        onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}
-        onPointerLeave={(event) => { if (event.pointerType === "mouse") setHovered(false); }}
-        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-        {items.map((item) => (
-          <li key={item.id} className="ui-banner" data-category={item.category}>
-            <div className={item.scene ? "ui-banner-identity ui-banner-identity--scene" : "ui-banner-identity"} aria-hidden="true">
-              {item.scene
-                ? <img className="ui-banner-scene" src={item.scene} alt="" />
-                : item.logo ? <img className="ui-banner-logo" src={item.logo} alt="" /> : <span>{Array.from(item.title.trim()).slice(0, 2).join("")}</span>}
-            </div>
-            <div className="ui-banner-body">
-              <div className="ui-banner-kicker">
-                {item.scene && item.logo && <img className="ui-banner-logo" src={item.logo} alt="" width={40} height={40} />}
-                <span className="ui-banner-eyebrow">{item.eyebrow}</span>
-              </div>
-              <Link to={item.to} className="ui-banner-title">{item.title}</Link>
-              <div className="ui-banner-description">{item.description}</div>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {count > 1 && (
-        <div className="ui-banner-controls">
-          {items.map((item, i) => (
-            <button key={item.id} type="button" className="ui-banner-dot" aria-label={`第 ${i + 1} 張：${item.title}`}
-              aria-current={i === current ? "true" : undefined} onClick={() => show(i)} />
-          ))}
-        </div>
-      )}
-    </section>
+    <li className="ui-earn-row" data-testid={testId}>
+      <span className="ui-earn-media">{image && <img src={image} alt="" width={56} height={56} />}</span>
+      <span className="ui-earn-body">
+        {to ? <Link to={to} className="ui-earn-title ui-earn-title--link">{title}</Link> : <span className="ui-earn-title">{title}</span>}
+        <span className="ui-earn-note">{note}</span>
+      </span>
+      {(points || action) && <span className="ui-earn-end">{points}{action}</span>}
+    </li>
+  );
+}
+
+/** 品牌圖卡：兩兩並排，整塊可點進入品牌頁 */
+export function BrandTiles({ label, items }: {
+  label: string;
+  items: { id: string; to: string; image?: string; logo?: string; eyebrow: string; title: string }[];
+}) {
+  return (
+    <ul className="ui-brand-tiles" aria-label={label}>
+      {items.map((item) => (
+        <li key={item.id} className="ui-brand-tile">
+          <span className="ui-brand-tile-media">{item.image && <img src={item.image} alt="" loading="lazy" />}</span>
+          <span className="ui-brand-tile-body">
+            {item.logo && <img className="ui-brand-tile-logo" src={item.logo} alt="" width={32} height={32} />}
+            <span>
+              <Muted>{item.eyebrow}</Muted>
+              <Link to={item.to} className="ui-brand-tile-title">{item.title}</Link>
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -840,6 +809,11 @@ export function ChipScroller({ children }: { children: ReactNode }) {
   return <div className="ui-chip-scroller">{children}</div>;
 }
 
+/** 清單上方的一排下拉選單，平均分配寬度；放不下時換行 */
+export function ListFilters({ label, children }: { label: string; children: ReactNode }) {
+  return <div role="group" aria-label={label} className="ui-list-filters">{children}</div>;
+}
+
 /** 圓角標籤樣式的勾選項，外觀與 Chips 一致，可以複選。 */
 export function CheckChip({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
@@ -984,6 +958,8 @@ const tabIcons = {
 
 const bellIcon = "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4";
 
+const searchIcon = "M10.5 17.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14M15.5 15.5 21 21";
+
 /** 集點格：total 格，前 count 格打勾 */
 export function Stamps({ count, total, label }: { count: number; total: number; label: string }) {
   return (
@@ -1066,13 +1042,15 @@ export function Timeline({ label, days, ticks, today, rows, onPick }: {
  * 會員端外框。639px 以下導覽固定在底部，以上放到內容上方；兩者是同一份導覽，位置只由樣式決定。
  * 目前分頁由頁面決定，因為子頁的網址不一定以分頁網址開頭。
  */
-export function MemberFrame({ children, tabs, scene, motion, notifications }: {
+export function MemberFrame({ children, tabs, scene, motion, search, notifications }: {
   children: ReactNode;
   /** 頁首風景的場景 */
   scene: SceneName;
   /** 頁首風景怎麼動；子頁不傳，維持靜止 */
   motion?: SceneMotion;
   tabs: { to: string; text: string; icon: keyof typeof tabIcons; current: boolean }[];
+  /** 智慧搜尋的入口，在通知左邊 */
+  search: { to: string; current: boolean };
   /** 右上方的通知入口，和頁面的第一列（標題或返回連結）並排；unread 是未讀則數 */
   notifications: { to: string; unread: number; current: boolean };
 }) {
@@ -1091,6 +1069,9 @@ export function MemberFrame({ children, tabs, scene, motion, notifications }: {
       </nav>
       <main className="ui-member">
         <Scenery scene={scene} motion={motion} />
+        <Link className="ui-search" to={search.to} aria-current={search.current ? "page" : undefined} aria-label="智慧搜尋">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={searchIcon} /></svg>
+        </Link>
         {/* 在通知頁再按一次就關閉：回到打開通知之前的頁面；直接開啟通知網址時沒有上一頁，回首頁 */}
         <Link className="ui-bell" to={current ? "/" : to} state={current ? undefined : { bell: true }} aria-current={current ? "page" : undefined}
           onClick={(e) => { if (current && opened) { e.preventDefault(); navigate(-1); } }}
@@ -1127,4 +1108,56 @@ export { campaignImage } from "./campaignImage";
 
 export function CampaignPhoto({ src }: { src?: string }) {
   return src ? <img data-testid="campaign-photo" className="ui-campaign-photo" src={src} alt="" /> : null;
+}
+
+const chartColors = ["blue", "orange", "green", "purple", "cyan", "red", "brown", "pink", "indigo", "teal"];
+const chartColor = (index: number) => `var(--color-data-categorical-${chartColors[index % chartColors.length]})`;
+
+/** 圖像為輔助，完整資料由可讀的文字清單提供。 */
+export function DistributionChart({ title, caption, data, initial, unit }: {
+  title: string;
+  caption?: string;
+  data: { total: number; rows: { label: string; count: number; percent: number }[] };
+  initial: "bar" | "pie";
+  unit: string;
+}) {
+  const [mode, setMode] = useState(initial);
+  const { rows, total } = data;
+  let end = 0;
+  const slices = rows.map(({ count }, i) => {
+    const start = end;
+    end += count / total;
+    return `${chartColor(i)} ${start}turn ${end}turn`;
+  });
+  return (
+    <figure aria-label={title} className="ui-distribution">
+      <Stack gap={8}>
+        <Row align="between">
+          <strong>{title}</strong>
+          {total > 0 && <Chips label={`${title}圖型`} value={mode} onChange={setMode}
+            items={[{ value: "bar", label: "柱狀圖" }, { value: "pie", label: "圓餅圖" }]} />}
+        </Row>
+        {caption && <Muted>{caption}</Muted>}
+        {total === 0 ? <Muted>目前沒有可統計的資料。</Muted> : (
+          <div className="ui-distribution-body">
+            {mode === "pie" && <div aria-hidden="true" className="ui-distribution-pie"
+              style={{ background: `conic-gradient(${slices.join(",")})` }} />}
+            <ul>
+              {rows.map(({ label, count, percent }, i) => (
+                <li key={i}>
+                  <div>
+                    <span><i aria-hidden="true" style={{ background: chartColor(i) }} />{label}</span>
+                    <strong>{count} {unit}（{percent}%）</strong>
+                  </div>
+                  {mode === "bar" && <div aria-hidden="true" className="ui-distribution-track">
+                    <span style={{ width: `${count / total * 100}%`, background: chartColor(i) }} />
+                  </div>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Stack>
+    </figure>
+  );
 }

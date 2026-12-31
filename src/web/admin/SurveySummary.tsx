@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
-  EVIDENCE_PER_POINT, opinionKindLabels, opinionKinds, type OpinionKind, type SurveyResponses, type SurveyResponseView, type SurveySummary as Summary,
+  distribution, tallyOpinions, type ChoiceTally, EVIDENCE_PER_POINT, opinionKindLabels, opinionKinds, type OpinionKind, type SurveyResponses, type SurveyResponseView, type SurveySummary as Summary,
 } from "../../shared/survey-summary";
 import { api } from "../api";
-import { Alert, Badge, Button, Card, Chips, Disclosure, Heading, Muted, Row, Stack, Table, TableCell, TableRow } from "../ui";
+import { Alert, Badge, Button, Card, Chips, DistributionChart, Disclosure, Heading, Muted, Row, Stack, Table, TableCell, TableRow } from "../ui";
 import { AiFailureDialog } from "../AiFailureDialog";
 import { useLoad } from "../useLoad";
 import { Pager } from "./Pager";
@@ -44,7 +44,7 @@ function Responses({ base, defaultOpen }: { base: string; defaultOpen: boolean }
   );
 }
 
-const kindTones = { complaint: "danger", suggestion: "warn", praise: "ok" } as const;
+const kindTones = { complaint: "danger", suggestion: "warn", praise: "ok", other: "neutral" } as const;
 
 /** 一組原文，按下才展開。摘要重點與未歸入重點的回覆共用。 */
 function Evidence({ title, kind, share, ids, byId, testId }: {
@@ -76,15 +76,30 @@ function Evidence({ title, kind, share, ids, byId, testId }: {
   );
 }
 
+function Choices({ choices }: { choices: ChoiceTally[] }) {
+  return choices.map(({ question, counts }, i) => (
+    <DistributionChart key={i} title={question} initial="bar" unit="票" data={distribution(counts)} />
+  ));
+}
+
+function FallbackChoices({ base }: { base: string }) {
+  const { data, error } = useLoad(() => api<ChoiceTally[]>(`${base}/survey-choices`), [base]);
+  if (error) return <Alert tone="warn">{error}</Alert>;
+  return data ? <Choices choices={data} /> : <Muted>載入選擇題統計中…</Muted>;
+}
+
 /** 摘要重點：可依意見性質篩選；沒有歸入任何重點的回覆另外列出，讓點鑽人員檢查遺漏。 */
 function SummaryPoints({ summary }: { summary: Summary }) {
   const [kind, setKind] = useState<OpinionKind | "all">("all");
   const { points, uncited, responseCount } = summary;
   const byId = new Map(summary.evidence.map((r) => [r.id, r]));
+  const opinions = tallyOpinions(points);
   if (points.length === 0 && uncited.length === 0) return <Muted>目前沒有可摘要的文字回覆。</Muted>;
   const countOf = (k: OpinionKind) => points.filter((p) => p.kind === k).length;
   return (
     <Stack gap={8}>
+      <DistributionChart title="意見性質分布" initial="pie" data={opinions} unit="個"
+        caption={`共 ${opinions.responses} 則回覆、${opinions.total} 個意見。同一則回覆每提到一個重點算一個意見，未歸入重點的回覆不計。`} />
       <Heading level={3}>摘要重點</Heading>
       <Muted>依提到的回覆數由多到少排列。一則回覆可能提到多個重點，所以比例加總可能超過 100%。</Muted>
       <Chips label="意見性質" value={kind} onChange={setKind} items={[
@@ -130,6 +145,7 @@ function SummaryResult({ campaignId, refresh, onRefresh }: { campaignId: string;
             {ready && <Button onClick={onRefresh}>重新產生摘要</Button>}
           </Row>
           {summary.error && <Alert tone="warn">{summary.error}</Alert>}
+          {summary.error && <FallbackChoices base={base} />}
           {!summary.data && !summary.error && <Muted>產生摘要中…</Muted>}
           {summary.data && (
             <>
@@ -138,17 +154,8 @@ function SummaryResult({ campaignId, refresh, onRefresh }: { campaignId: string;
                   ? "目前為模擬 AI（關鍵字對照），只驗證操作流程，不代表真實模型的成效。請逐項開啟原文覆核。"
                   : "由 AI 產生，請確認內容。請逐項開啟原文覆核。"}
               </Alert>
-              <Muted>共 {summary.data.responseCount} 則去識別化回覆。選擇題的統計由平台計算，重點由 AI 歸納。</Muted>
-              {summary.data.choices.map(({ question, counts }) => (
-                <Table key={question} head={[question, "回答數"]}>
-                  {counts.map(({ label, count }) => (
-                    <TableRow key={label}>
-                      <TableCell>{label}</TableCell>
-                      <TableCell>{count}</TableCell>
-                    </TableRow>
-                  ))}
-                </Table>
-              ))}
+              <Muted>共 {summary.data.responseCount} 則去識別化回覆。圖表數字由平台計算，重點由 AI 歸納。</Muted>
+              <Choices choices={summary.data.choices} />
               <SummaryPoints summary={summary.data} />
             </>
           )}

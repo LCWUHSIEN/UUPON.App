@@ -32,12 +32,12 @@ export function memberTask(db: Db, memberId: string, campaignId: string): TaskDe
     const template = getTaskTemplate(campaign.templateId);
     if (eligibility === "inactive") throw new HttpError(404, "找不到可參與的任務");
 
-    const { name, copy, startDate, endDate, reward } = campaign;
+    const { name, copy, startDate, endDate, reward, giveaway } = campaign;
     const brand = db.prepare("SELECT id, name, category_id, photo_image_id FROM brands WHERE id = ?")
       .get(campaign.brandId) as TaskDetail["brand"] & { category_id: string; photo_image_id: string | null };
     const common = {
       campaignId, photoUrl: campaign.photoUrl, brandPhotoUrl: imageUrl(brand.photo_image_id), categoryId: brand.category_id,
-      name, copy, startDate, endDate, reward, eligibility,
+      name, copy, startDate, endDate, reward, giveaway, eligibility,
       brand: { id: brand.id, name: brand.name },
       stores: campaign.storeIds.map((id) => db.prepare("SELECT id, name FROM stores WHERE id = ?").get(id) as TaskDetail["stores"][number]),
       progress: usage.claimed ? "completed" as const : "not-started" as const,

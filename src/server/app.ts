@@ -27,6 +27,8 @@ import {
   nearbySchema,
   responsePageSchema,
   searchQuerySchema,
+  smartSearchAiSchema,
+  smartSearchQuerySchema,
   storeSchema,
   giftSchema,
   ticketUseSchema,
@@ -74,7 +76,9 @@ import { generateCampaignDraft } from "./campaign-draft";
 import { keywordSurveySummary, type SurveySummaryProvider } from "./ai/survey-summary";
 import { memberNotifications, readNotifications } from "./notifications";
 import { memberInterests, memberRecommendations, setMemberInterests } from "./recommendations";
-import { summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
+import { surveyChoices, summarizeSurvey, surveyResponseCounts, surveyResponses, type SummaryCache } from "./survey-summary";
+import { ruleBasedSmartSearch, type SmartSearchProvider } from "./ai/smart-search";
+import { memberSmartAiSearch, memberSmartSearch } from "./smart-search";
 import { memberAiSearch, memberNearby, memberSearch } from "./search";
 import { displayDate, getDisplayTime, setDisplayTime } from "./settings";
 import { checkInToday, memberCheckIn } from "./check-ins";
@@ -121,6 +125,7 @@ const operator = (c: Context<AdminEnv>) => signature(c.get("account"));
 export interface AppOptions {
   /** 折抵搜尋的 AI；預設為規則對照的模擬 AI */
   searchIntent?: SearchIntentProvider;
+  smartSearch?: SmartSearchProvider;
   /** 問卷摘要的 AI；預設為關鍵字對照的模擬 AI */
   surveySummary?: SurveySummaryProvider;
   /** AI 產生活動草稿；預設為規則對照的模擬 AI */
@@ -133,6 +138,7 @@ export interface AppOptions {
 
 export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions = {}) {
   const assistant = options.assistant ?? scriptedRedemptionAssistant;
+  const smartSearch = options.smartSearch ?? ruleBasedSmartSearch;
   const searchIntent = options.searchIntent ?? ruleBasedSearchIntent;
   const surveySummary = options.surveySummary ?? keywordSurveySummary;
   const summaryCache: SummaryCache = new Map();
@@ -315,6 +321,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   });
 
   app.get("/admin/campaigns/:id/task-records", (c) => c.json(campaignTaskRecords(db, c.req.param("id"))));
+  app.get("/admin/campaigns/:id/survey-choices", (c) => c.json(surveyChoices(db, c.req.param("id"))));
   app.get("/admin/campaigns/:id/survey-responses", (c) => 
     c.json(surveyResponses(db, c.req.param("id"), validate(responsePageSchema, c.req.query()).page)));
   app.get("/admin/campaigns/:id/participation", (c) => c.json(campaignParticipation(db, c.req.param("id"))));
@@ -348,6 +355,9 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.put("/member/interests", async (c) =>
     c.json(setMemberInterests(db, member(c), (await parse(c, interestsSchema)).categoryIds)));
   app.get("/member/recommendations", (c) => c.json(memberRecommendations(db, member(c))));
+  app.get("/member/smart-search", (c) => c.json(memberSmartSearch(db, member(c), validate(smartSearchQuerySchema, c.req.query()).q)));
+  // 只查詢，不改變資料；用 POST 是因為會用掉 AI 額度，不該被快取或預先載入
+  app.post("/member/smart-search/ai", async (c) => c.json(await memberSmartAiSearch(db, member(c), smartSearch, await parse(c, smartSearchAiSchema))));
   app.get("/member/search/options", (c) => c.json({
     locations: testLocations.map(({ id, name }) => ({ id, name })),
     radiusOptions,

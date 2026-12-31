@@ -1,7 +1,10 @@
+import { searchKinds } from "./smart-search";
 import { planFieldIds } from "./campaign-plan";
 import { z } from "zod";
 import { ASSISTANT_HISTORY_TURNS, assistantTools } from "./assistant";
+import { BRAND_VOICE_MAX } from "./brand";
 import { GIFT_MESSAGE_MAX } from "./gift";
+import { GIVEAWAY_NAME_MAX, GIVEAWAY_PICKUP_MAX, giveawayOrNull } from "./giveaway";
 import { placements } from "./campaign";
 import { detectImageType, MAX_IMAGE_BYTES } from "./images";
 import { DEFAULT_LOCATION_ID, DEFAULT_RADIUS_KM, radiusOptions, testLocations, type TestLocationId } from "./search";
@@ -35,6 +38,16 @@ export const ticketUseSchema = z.strictObject({
 const optionalText = z.string().trim().nullable().transform((v) => (v === "" ? null : v));
 const optionalInt = z.number().int().nullable();
 
+const giveawaySchema = z.object({
+  name: z.string().trim().max(GIVEAWAY_NAME_MAX, `贈品名稱最多 ${GIVEAWAY_NAME_MAX} 字`).default(""),
+  quantity: optionalInt.default(null),
+  pickup: z.string().trim().max(GIVEAWAY_PICKUP_MAX, `領取方式最多 ${GIVEAWAY_PICKUP_MAX} 字`).default(""),
+}).transform(giveawayOrNull);
+
+/** 舊的版位代碼（首頁精選、為你推薦）一律拒絕，並說明現在能選什麼 */
+const placementSchema = z.enum(Object.keys(placements) as [keyof typeof placements],
+  { error: `版位只能選「${Object.values(placements).join("」、「")}」或不指定；「首頁精選」已經移除` });
+
 /** 活動草稿的輸入格式。欄位可以留空，必要欄位留到審核時才檢查。 */
 export const campaignDraftSchema = z.object({
   name: z.string().default(""),
@@ -49,7 +62,8 @@ export const campaignDraftSchema = z.object({
   reward: optionalInt.default(null),
   quota: optionalInt.default(null),
   budget: optionalInt.default(null),
-  placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable().default(null),
+  placement: placementSchema.nullable().default(null),
+  giveaway: giveawaySchema.nullable().default(null),
 });
 
 /** 手機鍵盤常自動把第一個字改成大寫，帳號不分大小寫 */
@@ -91,6 +105,7 @@ export const brandSchema = z.object({
   name: z.string().trim().min(1, "請填寫品牌名稱"),
   categoryId: z.string().min(1, "請選擇品牌類別"),
   description: z.string().default(""),
+  voice: z.string().trim().max(BRAND_VOICE_MAX, `品牌語氣最多 ${BRAND_VOICE_MAX} 字`).default(""),
 });
 
 export const productSchema = z.object({
@@ -129,6 +144,31 @@ export const searchQuerySchema = z.object({
   radius: z.coerce.number()
     .refine((r) => (radiusOptions as readonly number[]).includes(r), "不支援的搜尋範圍")
     .default(DEFAULT_RADIUS_KM),
+});
+
+/** 智慧搜尋：任務、商品與品牌的關鍵字 */
+export const smartSearchQuerySchema = z.object({
+  q: z.string({ error: "請輸入關鍵字" }).trim().min(1, "請輸入關鍵字").max(100, "關鍵字最多 100 個字"),
+});
+
+const pointsLimitSchema = z.number().int().min(0).max(100_000).nullable();
+
+/** 智慧搜尋的 AI 輸出；不符合這個格式就視為 AI 失敗 */
+export const smartSearchConditionSchema = z.strictObject({
+  kinds: z.array(z.enum(searchKinds)).max(3),
+  isSurvey: z.boolean().nullable(),
+  brand: z.string().trim().min(1).max(50).nullable(),
+  category: z.string().trim().min(1).max(20).nullable(),
+  keywords: z.array(z.string().trim().min(1).max(30)).max(5),
+  minPoints: pointsLimitSchema,
+  maxPoints: pointsLimitSchema,
+  needsCalculation: z.boolean(),
+});
+
+/** 智慧搜尋的一句話；condition 是畫面帶回的先前條件，有帶時不再呼叫 AI */
+export const smartSearchAiSchema = z.strictObject({
+  ...smartSearchQuerySchema.shape,
+  condition: smartSearchConditionSchema.optional(),
 });
 
 /** AI 搜尋：以問句取代關鍵字，其餘條件與關鍵字搜尋相同 */
@@ -271,7 +311,7 @@ export const aiDraftProposalSchema = z.strictObject({
   // 數值合不合理交給審核規則判斷（列出違規供修正），這裡只檢查格式
   reward: z.number().int().min(0),
   quota: z.number().int().min(0),
-  placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable(),
+  placement: placementSchema.nullable(),
 });
 
 /** AI 從文件讀出的一個活動。evidence 是每個欄位的依據，由 completeProposal 核對 */
@@ -288,7 +328,7 @@ export const aiPlannedCampaignSchema = z.strictObject({
   reward: z.number().int().min(0).nullable(),
   quota: z.number().int().min(0).nullable(),
   budget: z.number().int().min(0).nullable(),
-  placement: z.enum(Object.keys(placements) as [keyof typeof placements]).nullable(),
+  placement: placementSchema.nullable(),
   evidence: z.array(z.strictObject({
     field: z.enum(planFieldIds),
     origin: z.enum(["document", "note", "ai"]),

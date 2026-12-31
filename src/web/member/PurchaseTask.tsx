@@ -3,6 +3,7 @@ import { taskDecisionLabels, type PurchaseTaskDetail, type TaskCompletion } from
 import { api, ApiError } from "../api";
 import { Alert, BackLink, CampaignPhoto, campaignImage, Card, Fact, Facts, Heading, Muted, Points, SceneNote, Stack, Text, TextLink } from "../ui";
 import { RedeemPanel } from "./RedeemPanel";
+import { giveawayFacts } from "../giveawayFacts";
 import { taskKinds, withVerb } from "./taskKind";
 import { taskPlaces } from "./TaskPlaces";
 
@@ -45,6 +46,7 @@ export function PurchaseTask({ path, data, reload }: {
             <Fact label="最低消費">NT${data.minSpend ?? "—"}</Fact>
             <Fact label="完成條件">{data.requirement}</Fact>
             <Fact label="活動期間">{data.startDate} 至 {data.endDate}</Fact>
+            {giveawayFacts(data.giveaway)}
             <Fact label="資格">{taskDecisionLabels[eligibility]}</Fact>
             {eligibility === "eligible" && purchase && (
               <Fact label="這次消費">{purchase.storeName}，NT${purchase.amountNtd}，{purchase.occurredAt.replace("T", " ")}</Fact>

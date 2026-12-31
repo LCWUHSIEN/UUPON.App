@@ -5,6 +5,7 @@ import { findCampaign, listCampaigns, type Campaign } from "./campaigns";
 import type { Db } from "./db";
 import { imageUrl } from "./images";
 import { isInvited } from "./invitations";
+import { easyTasks } from "./recommendations";
 import { displayDate, getDisplayTime } from "./settings";
 
 interface BrandRow {
@@ -30,12 +31,12 @@ const toBrand = (r: BrandRow) => ({
 });
 
 /** 會員看得到的活動，包含還沒開始的預告；只給部分會員的任務，不符合的會員看不到 */
-function visibleCampaigns(db: Db, memberId: string): Campaign[] {
+export function visibleCampaigns(db: Db, memberId: string): Campaign[] {
   const today = displayDate(db);
   return listCampaigns(db).filter((c) => isVisibleToMembers(c, today) && isInvited(db, memberId, c));
 }
 
-function memberCampaign(db: Db, c: Campaign) {
+export function memberCampaign(db: Db, c: Campaign) {
   const brand = db.prepare(`${brandQuery} WHERE b.id = ?`).get(c.brandId) as BrandRow;
   return {
     id: c.id,
@@ -57,7 +58,9 @@ export function memberHome(db: Db, memberId: string, categoryId?: string) {
   const campaigns = visibleCampaigns(db, memberId)
     .map((c) => memberCampaign(db, c))
     .filter((c) => !categoryId || c.brand.category.id === categoryId);
-  return { displayTime: getDisplayTime(db), campaigns };
+  const easy = easyTasks(db, memberId)
+    .map(({ id, questionCount }) => ({ ...memberCampaign(db, findCampaign(db, id)), questionCount }));
+  return { displayTime: getDisplayTime(db), campaigns, easyTasks: easy };
 }
 
 /** 會員已完成（已取得點數）的任務，最近完成的在前。任務結束後仍列出。 */

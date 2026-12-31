@@ -1,3 +1,4 @@
+import { pickEasyTasks, surveyQuestionCount } from "../shared/easy-tasks";
 import { HABIT_WINDOW, pickRecommendations, type RecommendedTask, type Recommendations } from "../shared/recommendation";
 import { TASK_GRANT_SOURCE } from "../shared/points";
 import { taskGrantEligibility } from "../shared/task-verification";
@@ -70,6 +71,7 @@ export function eligibleTasks(db: Db, memberId: string) {
       return [{
         id: c.id, name: c.name, copy: c.copy, brand, reward: c.reward, startDate: c.startDate ?? "", endDate: c.endDate ?? "",
         requirement: template.requirement(c.templateFields), isSurvey: Boolean(template.survey),
+        questionCount: surveyQuestionCount(c.templateId, c.templateFields),
       }];
     });
 }
@@ -77,6 +79,10 @@ export function eligibleTasks(db: Db, memberId: string) {
 /** 會員的興趣，加上最近使用紀錄的類別 */
 export const preferredCategoryIds = (db: Db, memberId: string): string[] =>
   [...memberInterests(db, memberId).selected, ...habitCategoryIds(db, memberId)];
+
+/** 首頁的立即累點：可參與的任務裡容易完成的（ADR 0038），活動內容由呼叫端補上 */
+export const easyTasks = (db: Db, memberId: string) =>
+  pickEasyTasks(eligibleTasks(db, memberId)).map(({ id, questionCount }) => ({ id, questionCount: questionCount! }));
 
 /**
  * 任務推薦：可參與與否與挑選方式都由平台規則決定，不呼叫 AI（ADR 0016、0030）。
@@ -87,6 +93,6 @@ export function memberRecommendations(db: Db, memberId: string): Recommendations
   return {
     personalized: preferred.length > 0,
     tasks: pickRecommendations(eligibleTasks(db, memberId), preferred)
-      .map(({ startDate: _start, endDate: _end, ...t }) => ({ ...t, eligibility: "eligible" })),
+      .map(({ startDate: _start, endDate: _end, questionCount: _count, ...t }) => ({ ...t, eligibility: "eligible" })),
   };
 }

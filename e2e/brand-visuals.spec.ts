@@ -4,6 +4,8 @@ import { evidence } from "./evidence";
 
 /* 品牌識別：商標、點數圖示、任務圖卡的商品圖，以及兩端的主色。 */
 
+/** 品牌頁的活動卡，和清單上的是同一個元件 */
+const cardPage = "/brands/brand-haoshi";
 const card = (page: Page) => page.getByTestId("campaign-campaign-haoshi-survey");
 const box = async (page: Page, selector: string) => (await card(page).locator(selector).first().boundingBox())!;
 
@@ -22,7 +24,7 @@ test("首頁標題是商標，報讀器仍唸 UUPON；點數餘額前有點數�
 for (const width of [320, 390, 639]) {
   test(`${width}px 直版：商品圖與文字各佔一半`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto("/");
+    await page.goto(cardPage);
     await expect(card(page)).toBeVisible();
     const [outer, image, text] = [(await card(page).boundingBox())!, await box(page, "img"), await box(page, "p")];
     expect(Math.abs(image.x - (outer.x + outer.width / 2))).toBeLessThan(2);
@@ -37,7 +39,7 @@ for (const width of [320, 390, 639]) {
 for (const width of [640, 1024, 1280]) {
   test(`${width}px 寬版：商品圖在上，文字在下`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
+    await page.goto(cardPage);
     await expect(card(page)).toBeVisible();
     const [outer, image, title] = [(await card(page).boundingBox())!, await box(page, "img"), (await card(page).getByRole("heading").boundingBox())!];
     expect(image.width).toBeGreaterThan(outer.width - 6);
@@ -79,7 +81,7 @@ test("示範活動與問卷各用不同圖片，點圖片也能進入任務", as
       sources.add(source!);
     }
   }
-  await page.goto("/");
+  await page.goto(cardPage);
   await expect(card(page)).toBeVisible();
   await card(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
   const image = await box(page, "img");
@@ -95,9 +97,9 @@ test("會員端主色是商標綠，卡片一律白底；管理端主色仍是�
   await expect(claim).toHaveCSS("color", "rgb(255, 255, 255)");
   await page.goto("/");
   await expect(page.locator("html")).toHaveCSS("background-color", "rgb(246, 248, 243)");
-  await expect(page.getByRole("button", { name: "全部" })).toHaveCSS("background-color", "rgb(58, 119, 38)");
-  const banner = page.getByRole("region", { name: "品牌圖卡" }).getByRole("listitem").first();
-  for (const white of [banner, card(page), page.getByTestId("points-balance")]) {
+  await expect(page.getByRole("button", { name: "簽到" })).toHaveCSS("background-color", "rgb(58, 119, 38)");
+  const tile = page.getByRole("list", { name: "品牌圖卡" }).getByRole("listitem").first();
+  for (const white of [tile, page.getByTestId("points-balance")]) {
     await expect(white).toHaveCSS("background-color", "rgb(255, 255, 255)");
     await expect(white).toHaveCSS("background-image", "none");
   }
@@ -202,7 +204,7 @@ for (const width of [320, 390, 1280]) {
 
 test("會員端各頁在手機直式的樣子", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [name, path, text] of [["1-home", "/", "熱門兌換商品"], ["2-activities", "/tasks", "為你推薦"], ["3-mall", "/rewards", "全部商品"], ["7-surveys", "/surveys", "U 問卷"], ["8-brand", "/brands/brand-cloudbean", "門市"],
+  for (const [name, path, text] of [["1-home", "/", "熱門兌點商品"], ["2-activities", "/tasks", "為你推薦"], ["3-mall", "/rewards", "全部商品"], ["7-surveys", "/surveys", "U 問卷"], ["8-brand", "/brands/brand-cloudbean", "門市"],
     ["4-me", "/me", "目前沒有未使用的票券。"], ["5-points", "/points", "點數扣除紀錄"], ["6-birthday", "/birthday", "生日快樂！"]]) {
     await page.goto(path);
     await expect(page.getByText(text).first()).toBeVisible();

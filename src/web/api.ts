@@ -3,6 +3,9 @@ import type { DisplayStatus, StoredStatus } from "../shared/lifecycle";
 import type { WeeklyHours } from "../shared/hours";
 import type { AiFailureReason } from "../shared/system-issues";
 import type { FieldSources } from "../shared/campaign-plan";
+import type { RedemptionItem } from "../shared/redemption";
+import type { SearchCondition, SmartSearchResult } from "../shared/smart-search";
+import type { TaskEligibility } from "../shared/task-verification";
 import type { ApprovalUrgency } from "../shared/schedule";
 import type { TemplateField } from "../shared/templates";
 import { currentMemberId } from "./memberIdentity";
@@ -56,7 +59,7 @@ export const uploadImage = <T>(path: string, image: Blob): Promise<T> =>
   send(path, { method: "PUT", headers: { "content-type": image.type }, body: image });
 
 export interface Category { id: string; name: string }
-export interface Brand { id: string; name: string; categoryId: string; description: string; logoUrl: string | null; photoUrl: string | null }
+export interface Brand { id: string; name: string; categoryId: string; description: string; /** 品牌語氣，沒有填寫時是空字串 */ voice: string; logoUrl: string | null; photoUrl: string | null }
 export interface Product { id: string; brandId: string; name: string; description: string; photoUrl: string | null }
 export interface Audience { id: string; name: string; description: string }
 export interface Store { id: string; brandId: string; name: string; address: string; lat: number | null; lng: number | null; hours: WeeklyHours }
@@ -94,6 +97,13 @@ export interface MemberCampaign {
   stores: { id: string; name: string }[];
   brand: MemberBrand;
 }
+/** 智慧搜尋的結果；eligibility 是平台判定會員現在能不能領取點數 */
+export type SmartSearchTask = MemberCampaign & { eligibility: TaskEligibility };
+type SmartSearchFound = SmartSearchResult<SmartSearchTask, RedemptionItem, MemberBrand> & { /** 需要計算點數，可以轉到兌換助理 */ needsCalculation: boolean };
+export type SmartSearchResponse = SmartSearchFound & { needsAi: boolean };
+export type SmartSearchAiResponse = SmartSearchFound & {
+  ai: { provider: string; simulated: boolean; understood: boolean; condition: SearchCondition; /** 用文字說明理解到的條件 */ reading: string };
+};
 /** 已完成的任務：完成時間為實際時間 */
 export interface CompletedTask extends MemberCampaign { completedAt: string; pointsEarned: number }
 export interface MemberStore { id: string; brandId: string; name: string; address: string; hours: WeeklyHours; openNow: boolean }

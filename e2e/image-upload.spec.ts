@@ -43,11 +43,11 @@ test("上傳品牌商標與活動圖：先預覽，儲存後會員端換成新�
   await save(page);
 
   await page.goto("/");
-  const bannerLogo = page.getByRole("region", { name: "品牌圖卡" }).getByRole("listitem")
-    .filter({ has: page.getByRole("link", { name: "日日選物", exact: true }) }).locator(".ui-banner-logo");
+  const bannerLogo = page.getByRole("list", { name: "品牌圖卡" }).getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: "日日選物", exact: true }) }).locator(".ui-brand-tile-logo");
   await expect(bannerLogo).toHaveAttribute("src", /^\/api\/images\//);
   await loaded(bannerLogo);
-  const cardPhoto = page.getByTestId("campaign-campaign-dailypick-survey").locator("img").first();
+  const cardPhoto = page.getByTestId("earn-campaign-dailypick-survey").locator("img").first();
   await expect(cardPhoto).toHaveAttribute("src", /^\/api\/images\//);
   await loaded(cardPhoto);
   await page.goto("/rewards");
