@@ -98,7 +98,7 @@ test("複製為新活動：帶入內容、日期要重填，建立草稿後才�
   expect(await count()).toBe(before);
   await page.getByLabel("開始日", { exact: true }).fill("2026-12-25");
   await page.getByLabel("結束日", { exact: true }).fill("2027-01-10");
-  await page.getByRole("button", { name: "建立草稿" }).click();
+  await page.getByRole("button", { name: "建立草稿", exact: true }).click();
   await expect(page.getByText("已通過所有審核規則。")).toBeVisible();
   expect(await count()).toBe(before + 1);
 });

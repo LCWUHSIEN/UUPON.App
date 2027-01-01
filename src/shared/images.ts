@@ -22,6 +22,10 @@ export function selectCampaignImage(photo: string | null, brandPhoto: string | n
   return photo ?? brandPhoto ?? illustration;
 }
 
+/** 產生圖片用的主題：活動名稱加文案。兩者都空白時是空字串，不能產生圖片。 */
+export const imageTheme = ({ name, copy }: { name: string; copy: string }) => [name.trim(), copy.trim()].filter(Boolean).join(" ");
+export const MISSING_THEME_MESSAGE = "請先填寫活動名稱或活動文案，才能產生圖片。";
+
 export const GENERATION_LIMIT = 3;
 export interface ImageGeneration {
   count: number;

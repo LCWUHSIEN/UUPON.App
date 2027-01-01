@@ -134,5 +134,5 @@ test("有未儲存的修改：不能操作並說明原因；儲存按鈕留在�
 test("找不到活動時顯示錯誤，不顯示空白的新增表單", async ({ page }) => {
   await page.goto("/admin/campaigns/no-such-campaign");
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
-  await expect(page.getByRole("button", { name: "建立草稿" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "建立草稿", exact: true })).toHaveCount(0);
 });

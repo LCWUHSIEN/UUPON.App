@@ -1,6 +1,6 @@
 import { GeneratedImages } from "./GeneratedImages";
 import { useEffect, useState, type ReactNode } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { COPY_MAX, copyLength, reviewCopy, type CampaignDraft, type Placement } from "../../shared/campaign";
 import { copyDraft, emptyDraft, toDraft, withAutoBudget } from "../../shared/campaign-draft";
 import { giveawayText } from "../../shared/giveaway";
@@ -280,6 +280,7 @@ export function CampaignEditor() {
   /** 複製為新活動：從哪一個活動帶入內容 */
   const copyFrom = useSearchParams()[0].get("from");
   const navigate = useNavigate();
+  const location = useLocation();
   const op = useOperator();
   const refs = useLoad<Refs>(async () => {
     const [b, s, t, settings] = await Promise.all([
@@ -355,14 +356,15 @@ export function CampaignEditor() {
     ? { tone: "danger", text: e.message, items: e.violations.map((v) => v.message) }
     : { tone: "danger", text: String(e) };
 
-  const save = async () => {
+  /** 儲存成功時回傳最新的活動；失敗，或建立草稿後換到活動頁時回傳 null。generateImage：換頁後接著產生圖片 */
+  const save = async (generateImage = false): Promise<CampaignDetail | null> => {
     setActionMessage(null);
     try {
       const photo = images.photo ? await encodePhoto(images.photo.blob) : images.photo;
       if (!detail) {
         const created = await api<CampaignDetail>("/admin/campaigns", { method: "POST", body: { draft, photo, copyFrom: copied?.from } });
         setSaveMessage({ tone: "ok", text: "已建立草稿" });
-        navigate(`/admin/campaigns/${created.campaign.id}`);
+        navigate(`/admin/campaigns/${created.campaign.id}`, { state: { generateImage } });
       } else {
         const updated = await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}`, {
           method: "PUT",
@@ -372,10 +374,12 @@ export function CampaignEditor() {
         setImages({});
         setDirty(false);
         setSaveMessage({ tone: "ok", text: "已儲存" });
+        return updated;
       }
     } catch (e) {
       setSaveMessage(failure(e));
     }
+    return null;
   };
 
   const run = async (action: CampaignAction, lateStart?: LateStart) => {
@@ -528,17 +532,18 @@ export function CampaignEditor() {
                   />
                 ))}
               </Fieldset>
-              <ImageFields slots={campaignSlots} item={{ photoUrl: savedPhoto }} changes={images}
-                onChange={(changes) => { setImages(changes); setDirty(true); }} />
-              {detail?.generation.source && images.photo === undefined && <Muted>圖片來源：{detail.generation.source}</Muted>}
-              {detail ? <GeneratedImages key={detail.campaign.id} detail={detail} dirty={dirty}
-                onChange={(next) => setDetail(current => current?.campaign.id === next.campaign.id ? next : current)} />
-                : <Muted>儲存活動後即可產生圖片。</Muted>}
               <Field label="活動文案" required>
                 <TextArea value={draft.copy} onChange={(e) => update({ copy: e.target.value })} />
               </Field>
               <Muted>{copyLength(draft.copy)}／{COPY_MAX} 字</Muted>
               {reviewCopy(draft.copy).map(({ code, message }) => <Alert key={code} tone="warn">{message}</Alert>)}
+              <ImageFields slots={campaignSlots} item={{ photoUrl: savedPhoto }} changes={images}
+                onChange={(changes) => { setImages(changes); setDirty(true); }} />
+              {detail?.generation.source && images.photo === undefined && <Muted>圖片來源：{detail.generation.source}</Muted>}
+              <GeneratedImages key={detail?.campaign.id ?? "new"} detail={detail} draft={draft} dirty={dirty}
+                save={() => save(true)} autoStart={detail !== null && location.state?.generateImage === true}
+                onAutoStart={() => navigate(location.pathname, { replace: true, state: null })}
+                onChange={(next) => setDetail(current => current?.campaign.id === next.campaign.id ? next : current)} />
             </Stack>
           </Card>
           <Card>
@@ -610,7 +615,7 @@ export function CampaignEditor() {
             <GiveawayFields value={draft.giveaway} onChange={(giveaway) => update({ giveaway })} />
           </Card>
           <SaveBar>
-            <Button variant="primary" onClick={save} disabled={detail !== null && !dirty}>
+            <Button variant="primary" onClick={() => save()} disabled={detail !== null && !dirty}>
               {detail ? "儲存修改" : "建立草稿"}
             </Button>
             {saveMessage ? <MessageAlert message={saveMessage} /> : detail && dirty && <Muted>有未儲存的修改</Muted>}

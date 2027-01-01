@@ -27,7 +27,7 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await page.getByLabel("獎勵點數", { exact: true }).fill("50");
   await page.getByLabel("名額", { exact: true }).fill("100");
   await page.getByLabel("預算（點）", { exact: true }).fill("5000");
-  await page.getByRole("button", { name: "建立草稿" }).click();
+  await page.getByRole("button", { name: "建立草稿", exact: true }).click();
   await expect(page.getByText("草稿", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("已通過所有審核規則。")).toBeVisible();
 
@@ -96,7 +96,7 @@ test("超出預算的活動核准並發布時被擋下並列出原因", async ({
   await page.getByLabel("獎勵點數", { exact: true }).fill("100");
   await page.getByLabel("名額", { exact: true }).fill("100");
   await page.getByLabel("預算（點）", { exact: true }).fill("5000");
-  await page.getByRole("button", { name: "建立草稿" }).click();
+  await page.getByRole("button", { name: "建立草稿", exact: true }).click();
   await expect(page.getByText("獎勵 × 名額共 10000 點，超過預算 5000 點")).toBeVisible();
   await logInAs(page, "mb01");
   await page.reload();
