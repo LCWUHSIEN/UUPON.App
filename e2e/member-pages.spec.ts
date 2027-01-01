@@ -14,8 +14,8 @@ test.afterAll(resetDemoDatabase);
 
 const surveys = { "campaign-sunnytea-survey": 30, "campaign-dailypick-survey": 50, "campaign-haoshi-survey": 30, "campaign-wheatfield-demo": 30 };
 
-async function completeSurveys(request: APIRequestContext) {
-  for (const id of Object.keys(surveys)) {
+async function completeSurveys(request: APIRequestContext, ids = Object.keys(surveys)) {
+  for (const id of ids) {
     const { questions } = await (await request.get(`/api/member/tasks/${id}`)).json();
     expect((await request.post(`/api/member/tasks/${id}/survey`, { data: { answers: answersTo(questions) } })).ok()).toBe(true);
   }
@@ -41,7 +41,7 @@ test("390px 時，活動與 U 問卷第一張卡的標題在第一屏", async ({
 });
 
 test("問卷都填完後，U 問卷引導會員到活動", async ({ page, request }) => {
-  await completeSurveys(request);
+  await completeSurveys(request, [...Object.keys(surveys), "campaign-muhe-survey", "campaign-huantu-survey"]);
   await page.goto("/surveys");
   await expect(page.getByRole("main").getByText("目前沒有可以填的問卷。")).toBeVisible();
   await page.getByRole("main").getByRole("link", { name: "看看活動" }).click();

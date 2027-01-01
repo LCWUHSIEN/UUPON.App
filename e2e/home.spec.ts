@@ -29,7 +29,7 @@ test("區塊依序是點數、立即累點、熱門兌點商品、品牌圖卡�
   await expect(page.getByRole("group", { name: "品牌類別" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "熱門兌點商品" }).getByRole("listitem")).toHaveCount(3);
   const tiles = page.getByRole("list", { name: "品牌圖卡" }).getByRole("listitem");
-  await expect(tiles).toHaveCount(5);
+  await expect(tiles).toHaveCount(6);
   await page.getByRole("link", { name: "看全部品牌" }).click();
   await expect(page).toHaveURL(/\/brands$/);
 });
@@ -98,9 +98,9 @@ test("320 與 390 寬度沒有水平捲動，文字不截斷；商品三個並�
 test("品牌圖卡介紹品牌：商標與情境圖載得出來，不放任務或點數，點了進入品牌頁", async ({ page }) => {
   await page.goto("/");
   const list = page.getByRole("list", { name: "品牌圖卡" });
-  await expect(list.getByRole("listitem")).toHaveCount(5);
+  await expect(list.getByRole("listitem")).toHaveCount(6);
   const images = list.locator("img");
-  await expect(images).toHaveCount(10);
+  await expect(images).toHaveCount(12);
   for (const image of await images.all()) {
     await image.scrollIntoViewIfNeeded();
     await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
@@ -131,8 +131,8 @@ test("熱門兌點商品：圖片上不疊商標，點商品到商品頁，查�
 test("品牌目錄的類別依字數由少到多排列，選了只列出那一類的品牌", async ({ page }) => {
   await page.goto("/brands");
   const chips = page.getByRole("group", { name: "品牌類別" }).getByRole("button");
-  await expect(chips).toHaveCount(6);
-  for (const [i, name] of ["全部", "咖啡", "餐飲", "飲料", "烘焙甜點", "生活零售"].entries()) await expect(chips.nth(i)).toHaveAccessibleName(name);
+  await expect(chips).toHaveCount(8);
+  for (const [i, name] of ["全部", "咖啡", "餐飲", "飲料", "美妝", "汽車", "烘焙甜點", "生活零售"].entries()) await expect(chips.nth(i)).toHaveAccessibleName(name);
   await page.getByRole("button", { name: "飲料" }).click();
   await expect(page.getByRole("link", { name: "晴茶飲" })).toBeVisible();
   await expect(page.getByRole("link", { name: "好食堂" })).toHaveCount(0);

@@ -9,6 +9,8 @@ import notebook from "./images/items/dailypick-notebook.webp";
 import tote from "./images/items/dailypick-tote.webp";
 import rice from "./images/items/haoshi-rice.webp";
 import soup from "./images/items/haoshi-soup.webp";
+import wash from "./images/items/huantu-wash.webp";
+import lotion from "./images/items/muhe-lotion.webp";
 import oolong from "./images/items/sunnytea-oolong.webp";
 import wintermelon from "./images/items/sunnytea-wintermelon.webp";
 /*
@@ -28,6 +30,8 @@ const itemImages: Record<string, string> = {
   "redemption-haoshi-soup": soup,
   "redemption-sunnytea-oolong": oolong,
   "redemption-sunnytea-wintermelon": wintermelon,
+  "redemption-muhe-lotion": lotion,
+  "redemption-huantu-wash": wash,
 };
 
 export const itemImage = (item: RedemptionItem): string | undefined => item.photoUrl ?? itemImages[item.id];

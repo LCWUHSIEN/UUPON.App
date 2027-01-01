@@ -75,13 +75,13 @@ test("商城可以篩選換得起的商品與類別，並依點數排序；從�
   await page.goto("/rewards");
   const cards = page.getByTestId(/^redemption-/);
   const costs = async () => (await cards.locator(".ui-points").allTextContents()).map((t) => parseInt(t, 10));
-  await expect(cards).toHaveCount(12);
+  await expect(cards).toHaveCount(14);
   expect(await costs()).toEqual([...await costs()].sort((a, b) => a - b));
   await page.screenshot({ path: evidence("member-guidance/2-mall.png") });
 
   await page.getByLabel("我換得起").check();
   await expect(cards).toHaveCount(0);
-  await expect(page.getByText("今天就能拿 70 點，拿到後可以換 10 件商品。", { exact: true })).toBeVisible();
+  await expect(page.getByText("今天就能拿 70 點，拿到後可以換 11 件商品。", { exact: true })).toBeVisible();
   await page.screenshot({ path: evidence("member-guidance/3-mall-affordable.png") });
 
   await earn50(request);
