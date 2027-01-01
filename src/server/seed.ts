@@ -267,9 +267,9 @@ function seedAutumnSurvey(db: Db, now: string) {
 }
 
 /**
- * 讓會員端不至於空蕩的示範商家：飲料、餐飲、生活零售各一個品牌，活動已發布。
+ * 讓會員端不至於空蕩的示範商家：飲料、餐飲、生活零售、美妝、汽車各一個品牌，活動已發布。
  * 會員可以完成問卷或指定消費累點，再兌換這些品牌的票券。
- * 門市放在士林、內湖、南港，刻意在搜尋比較（#7）題庫的範圍外，題庫的標註與驗收結果才不會因此改變。
+ * 門市放在士林、內湖、南港、文山，刻意在搜尋比較（#7）題庫的範圍外，題庫的標註與驗收結果才不會因此改變。
  */
 function seedMoreMerchants(db: Db, now: string) {
   const brand = db.prepare("INSERT INTO brands (id, name, category_id, description) VALUES (?, ?, ?, ?)");
@@ -339,7 +339,18 @@ function seedMoreMerchants(db: Db, now: string) {
   extra("dailypick-cutlery", "brand-dailypick", "不鏽鋼餐具組", "筷子、湯匙與收納盒，外食自備", "product", "日日選物不鏽鋼餐具組", 70, "store-dailypick-nangang");
   extra("dailypick-notebook", "brand-dailypick", "再生紙筆記本", "用回收紙製作的 A5 筆記本", "product", "日日選物再生紙筆記本", 40, "store-dailypick-nangang");
 
-  // 每個已發布的品牌都有問卷與指定消費兩種任務；指定消費任務的模擬 POS 交易在 seedDemo 建立
+  // 美妝與汽車各有一份問卷與一個兌換項目（#76）
+  brand.run("brand-muhe", "沐禾日常", "beauty", "以植物成分為主的虛構保養品牌，僅供展示。");
+  store.run("store-muhe-wenshan", "brand-muhe", "沐禾日常 文山店", "台北市文山區木柵路一段 150 號",
+    24.9880, 121.5560, JSON.stringify(everyDay("11:00", "21:00")));
+  extra("muhe-lotion", "brand-muhe", "保濕身體乳", "清爽不黏膩的 300ml 身體乳", "product", "沐禾日常保濕身體乳", 60, "store-muhe-wenshan");
+
+  brand.run("brand-huantu", "緩途車坊", "auto", "提供手工洗車與車內清潔的虛構車坊，僅供展示。");
+  store.run("store-huantu-wenshan", "brand-huantu", "緩途車坊 文山店", "台北市文山區興隆路四段 80 號",
+    24.9860, 121.5620, JSON.stringify(everyDay("09:00", "18:00")));
+  extra("huantu-wash", "brand-huantu", "手工洗車", "一般轎車外觀手工清洗一次", "coupon", "緩途車坊手工洗車兌換券", 90, "store-huantu-wenshan");
+
+  // 每個已發布的品牌都有問卷，晴茶飲、好食堂、日日選物與麥穗烘焙所另有指定消費；指定消費任務的模擬 POS 交易在 seedDemo 建立
   const more = [
     { id: "campaign-wheatfield-purchase", name: "麥穗烘焙所麵包", brandId: "brand-wheatfield", templateId: "purchase",
       fields: { minSpend: 100 }, copy: "於中山店消費滿 NT$100",
@@ -353,6 +364,18 @@ function seedMoreMerchants(db: Db, now: string) {
     { id: "campaign-dailypick-purchase", name: "日日選物購物", brandId: "brand-dailypick", templateId: "purchase",
       fields: { minSpend: 200 }, copy: "於南港店消費滿 NT$200",
       reward: 40, quota: 150, budget: 6000, placement: "task-center-top", storeId: "store-dailypick-nangang" },
+    { id: "campaign-muhe-survey", name: "沐禾日常保養習慣", brandId: "brand-muhe", templateId: "survey",
+      fields: { questions: [
+        { text: "你洗完臉後通常會擦幾樣保養品？", options: ["不擦", "1 樣", "2 到 3 樣", "4 樣以上"] },
+        { text: "你挑保養品時最在意什麼？", options: ["保濕", "清爽不黏膩", "味道", "成分單純"] },
+      ], openQuestions: ["你希望我們推出什麼樣的保養品？"] }, copy: "聊聊你的保養習慣",
+      reward: 25, quota: 200, budget: 5000, placement: null, storeId: "store-muhe-wenshan" },
+    { id: "campaign-huantu-survey", name: "緩途車坊洗車習慣", brandId: "brand-huantu", templateId: "survey",
+      fields: { questions: [
+        { text: "你多久洗一次車？", options: ["每週", "每個月", "髒了才洗", "我沒有開車"] },
+        { text: "你通常怎麼洗車？", options: ["自己動手洗", "自助洗車", "送店家洗", "我沒有開車"] },
+      ], openQuestions: ["什麼會讓你想試試手工洗車？"] }, copy: "告訴我們你怎麼照顧愛車",
+      reward: 20, quota: 200, budget: 4000, placement: null, storeId: "store-huantu-wenshan" },
   ];
   for (const c of more) {
     campaign.run(c.id, c.name, c.brandId, c.templateId, JSON.stringify(c.fields), c.copy,

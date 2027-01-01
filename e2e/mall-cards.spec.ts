@@ -47,7 +47,7 @@ test("名稱一行時不留空白；較長的名稱最多兩行，同一排仍�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/rewards");
   const cards = page.getByTestId(/^redemption-/);
-  await expect(cards).toHaveCount(12);
+  await expect(cards).toHaveCount(14);
   for (const c of await cards.all()) {
     const title = (await c.getByRole("heading").boundingBox())!;
     const points = (await c.locator(".ui-points").boundingBox())!;
@@ -77,7 +77,7 @@ test("手機一排兩張、平板三張、電腦四張，同一排一樣大", as
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/rewards");
     const cards = page.getByTestId(/^redemption-/);
-    await expect(cards).toHaveCount(12);
+    await expect(cards).toHaveCount(14);
     const boxes = await Promise.all((await cards.all()).map(async (c) => (await c.boundingBox())!));
     expect(boxes.filter((b) => Math.abs(b.y - boxes[0].y) < 1), `${width}`).toHaveLength(columns);
     for (const b of boxes) {

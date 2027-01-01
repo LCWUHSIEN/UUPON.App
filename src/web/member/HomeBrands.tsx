@@ -4,6 +4,8 @@ import { brandLogo } from "./brandLogo";
 import cloudbean from "./images/brand-scenes/cloudbean.webp";
 import dailypick from "./images/brand-scenes/dailypick.webp";
 import haoshi from "./images/brand-scenes/haoshi.webp";
+import huantu from "./images/brand-scenes/huantu.webp";
+import muhe from "./images/brand-scenes/muhe.webp";
 import sunnytea from "./images/brand-scenes/sunnytea.webp";
 import wheatfield from "./images/brand-scenes/wheatfield.webp";
 
@@ -11,6 +13,8 @@ const brandScenes: Record<string, string> = {
   "brand-cloudbean": cloudbean,
   "brand-dailypick": dailypick,
   "brand-haoshi": haoshi,
+  "brand-huantu": huantu,
+  "brand-muhe": muhe,
   "brand-sunnytea": sunnytea,
   "brand-wheatfield": wheatfield,
 };

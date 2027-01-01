@@ -43,10 +43,6 @@ test("上傳品牌商標與活動圖：先預覽，儲存後會員端換成新�
   await save(page);
 
   await page.goto("/");
-  const bannerLogo = page.getByRole("list", { name: "品牌圖卡" }).getByRole("listitem")
-    .filter({ has: page.getByRole("link", { name: "日日選物", exact: true }) }).locator(".ui-brand-tile-logo");
-  await expect(bannerLogo).toHaveAttribute("src", /^\/api\/images\//);
-  await loaded(bannerLogo);
   const cardPhoto = page.getByTestId("earn-campaign-dailypick-survey").locator("img").first();
   await expect(cardPhoto).toHaveAttribute("src", /^\/api\/images\//);
   await loaded(cardPhoto);
@@ -60,6 +56,18 @@ test("上傳品牌商標與活動圖：先預覽，儲存後會員端換成新�
   await save(page);
   await page.goto("/rewards");
   await expect(mallImages.nth(1)).not.toHaveAttribute("src", /^\/api\/images\//);
+});
+
+test("上傳品牌商標後，首頁的品牌圖卡換成新商標", async ({ page }) => {
+  await edit(page, "品牌", "好食堂");
+  await page.getByLabel("上傳商標").setInputFiles(icon);
+  await expect(page.getByRole("img", { name: "商標預覽" })).toBeVisible();
+  await save(page);
+  await page.goto("/");
+  const tileLogo = page.getByRole("list", { name: "品牌圖卡" }).getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: "好食堂", exact: true }) }).locator(".ui-brand-tile-logo");
+  await expect(tileLogo).toHaveAttribute("src", /^\/api\/images\//);
+  await loaded(tileLogo);
 });
 
 test("上傳商品圖後，商城商品卡換成新圖；大圖會先縮小", async ({ page }) => {

@@ -364,7 +364,7 @@ describe("會員端的類別、品牌與門市", () => {
 
   it("品牌目錄依類別列出品牌", async () => {
     const all = await call("GET", "/api/member/brands");
-    expect(all.body.brands.map((b: { name: string }) => b.name)).toEqual(["雲豆咖啡", "好食堂", "晴茶飲", "麥穗烘焙所", "日日選物"]);
+    expect(all.body.brands.map((b: { name: string }) => b.name)).toEqual(["雲豆咖啡", "好食堂", "晴茶飲", "沐禾日常", "緩途車坊", "麥穗烘焙所", "日日選物"]);
     const bakery = await call("GET", "/api/member/brands?category=bakery");
     expect(bakery.body.brands.map((b: { name: string }) => b.name)).toEqual(["麥穗烘焙所"]);
   });
@@ -434,7 +434,7 @@ describe("審查後補充", () => {
     ensureDemoAccounts(db);
     app = createApp(db);
     const categories = await call("GET", "/api/categories");
-    expect(categories.body.categories.map((c: { name: string }) => c.name)).toEqual(["咖啡", "餐飲", "飲料", "烘焙甜點", "生活零售"]);
+    expect(categories.body.categories.map((c: { name: string }) => c.name)).toEqual(["咖啡", "餐飲", "飲料", "美妝", "汽車", "烘焙甜點", "生活零售"]);
     expect((await call("POST", "/api/admin/brands", { name: "新品牌", categoryId: "coffee" })).status).toBe(201);
   });
 
@@ -1022,7 +1022,7 @@ describe("商城、兌換與票券", () => {
     seedDemo(db);
     expect((await ticketList()).body.tickets).toEqual([]);
     expect((await adminRedemptions()).body.redemptions).toEqual([]);
-    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(12);
+    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(14);
     expect((await call("GET", "/api/member/points")).body.balance).toBe(0);
   });
 });
@@ -1732,7 +1732,7 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
     cookies.delete(db); // 重建後要重新登入
     expect(db.pragma("foreign_key_check")).toEqual([]);
     expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(13);
-    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(12);
+    expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(14);
     expect((await ticketList()).body.tickets).toEqual([]);
     expect((await points()).body).toEqual({ balance: 0, transactions: [] });
     expect((await call("GET", `/api/admin/campaigns/${purchase}/task-records`)).body).toEqual({ verifications: [], grants: [] });
@@ -1823,7 +1823,7 @@ describe("任務推薦（#8）", () => {
 
   it("會員可以讀取類別清單並儲存興趣；不存在的類別會被拒絕", async () => {
     const initial = await call("GET", "/api/member/interests");
-    expect(initial.body.categories.map((c: { name: string }) => c.name)).toEqual(["咖啡", "餐飲", "飲料", "烘焙甜點", "生活零售"]);
+    expect(initial.body.categories.map((c: { name: string }) => c.name)).toEqual(["咖啡", "餐飲", "飲料", "美妝", "汽車", "烘焙甜點", "生活零售"]);
     expect(initial.body.selected).toEqual([]);
     expect((await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] })).status).toBe(200);
     expect((await call("GET", "/api/member/interests")).body.selected).toEqual(["coffee"]);
@@ -2121,7 +2121,7 @@ describe("附近可兌換", () => {
     const res = await nearby({ location: "xinyi" });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ location: { id: "xinyi" }, radiusKm: 10, balance: 50 });
-    expect(ids(res)).toHaveLength(12);
+    expect(ids(res)).toHaveLength(14);
     expect(ids(res).slice(0, 2)).toEqual([latte, "redemption-haoshi-rice"]);
     expect(res.body.offers[0]).toMatchObject({ store: { name: "雲豆咖啡 信義店", openNow: true }, pointsShort: 0, ticketId: null, item: { pointCost: 40 } });
     expect(res.body.offers.at(-1).pointsShort).toBeGreaterThan(0);
@@ -2209,7 +2209,7 @@ describe("兌換助理", () => {
     expect(seen).toHaveLength(1);
     const { nearby } = seen[0];
     expect(nearby).toMatchObject({ radiusKm: 10, hasMore: false });
-    expect(nearby.items).toHaveLength(12);
+    expect(nearby.items).toHaveLength(14);
     expect(nearby.items.find((i) => i.itemId === latte)).toMatchObject({ pointCost: 40, storeIds: ["store-cloudbean-xinyi", "store-cloudbean-daan"] });
     expect(nearby.stores.find((s) => s.storeId === "store-cloudbean-daan")).toMatchObject({ openNow: true, hours: "週一公休、週二三四五六日 09:00–18:00" });
   });
@@ -3195,6 +3195,26 @@ describe("示範商家與任務：累點與兌點", () => {
     return call("POST", `${taskPath(id)}/survey`, { answers });
   };
 
+  it("美妝與汽車各有一間門市、一份 5 題以內的已發布問卷與一個兌換項目，標明虛構；填完問卷可以累點", async () => {
+    const categories = (await call("GET", "/api/categories")).body.categories.map((c: { name: string }) => c.name);
+    expect(categories).toEqual(["咖啡", "餐飲", "飲料", "美妝", "汽車", "烘焙甜點", "生活零售"]);
+    for (const [id, category, reward] of [["muhe", "beauty", 25], ["huantu", "auto", 20]] as const) {
+      const { brand, stores } = (await call("GET", `/api/member/brands/brand-${id}`)).body;
+      expect(brand).toMatchObject({ description: expect.stringMatching(/虛構.*僅供展示/) });
+      expect(stores).toHaveLength(1);
+      const campaigns = (await call("GET", `/api/member/home?category=${category}`)).body.campaigns as { id: string }[];
+      expect(campaigns.map((c) => c.id)).toEqual([`campaign-${id}-survey`]);
+      const items = (await call("GET", "/api/member/redemption-items")).body.items as { brand: { id: string } }[];
+      expect(items.filter((i) => i.brand.id === `brand-${id}`)).toHaveLength(1);
+
+      const { questions } = (await call("GET", taskPath(`campaign-${id}-survey`))).body;
+      expect(questions.length).toBeLessThanOrEqual(5);
+      const before = await balance();
+      expect((await answerAll(`campaign-${id}-survey`)).status).toBe(201);
+      expect(await balance()).toBe(before + reward);
+    }
+  });
+
   it("環保習慣問卷問的是頻率，選項也是頻率，不能用其他問卷的預設選項回答", async () => {
     const [question] = (await call("GET", taskPath(daily.survey))).body.questions;
     expect(question.options.map((o: { label: string }) => o.label)).toEqual(["每次都會", "偶爾", "很少", "從不"]);
@@ -3240,14 +3260,14 @@ describe("示範商家與任務：累點與兌點", () => {
   });
 });
 
-describe("示範商家都有問卷與指定消費兩種任務", () => {
-  it("每個品牌都有問卷與指定消費任務，指定消費任務在示範會員的模擬 POS 有可驗證的交易", async () => {
+describe("示範商家的任務", () => {
+  it("每個品牌都有問卷，美妝與汽車以外也有指定消費任務；指定消費任務在示範會員的模擬 POS 有可驗證的交易", async () => {
     const campaigns = (await call("GET", "/api/admin/campaigns")).body.campaigns as { brandId: string; templateId: string }[];
     const brands = (await call("GET", "/api/member/brands")).body.brands as { id: string }[];
-    expect(brands.length).toBe(5);
+    expect(brands.length).toBe(7);
     for (const brand of brands) {
       const kinds = new Set(campaigns.filter((c) => c.brandId === brand.id).map((c) => c.templateId));
-      expect([brand.id, [...kinds]]).toEqual([brand.id, expect.arrayContaining(["purchase", "survey"])]);
+      expect([brand.id, [...kinds]]).toEqual([brand.id, ["brand-muhe", "brand-huantu"].includes(brand.id) ? ["survey"] : expect.arrayContaining(["purchase", "survey"])]);
     }
     for (const [id, pos] of [
       ["campaign-wheatfield-purchase", "demo-pos-wheatfield"],
@@ -3773,7 +3793,7 @@ describe("App 內通知", () => {
   const read = (keys: string[], memberId = "demo-member") => as(memberId, "POST", "/read", { keys });
 
   it("列出還能參與的新活動；完成後不再通知", async () => {
-    const survey = (await list()).find((n) => n.key.startsWith("campaign:") && n.key.includes("sunnytea"))!;
+    const survey = (await list()).find((n) => n.key.startsWith("campaign:") && n.key.includes("haoshi"))!;
     expect(survey).toMatchObject({ read: false });
     const id = survey.key.slice("campaign:".length);
     db.prepare("UPDATE campaigns SET status = 'taken-down' WHERE id = ?").run(id);

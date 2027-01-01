@@ -26,7 +26,7 @@ test("從商城切換到附近可兌換：直接列出商品，點數足夠的�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/rewards");
   await page.getByRole("button", { name: "附近可兌換" }).click();
-  await expect(page.getByText("10 公里內有 12 項商品，其中 8 項點數足夠")).toBeVisible();
+  await expect(page.getByText("10 公里內有 14 項商品，其中 8 項點數足夠")).toBeVisible();
   expect((await names(page)).slice(0, 2)).toEqual(["燕麥拿鐵兌換券", "滷肉飯兌換券"]);
   const latte = page.getByTestId("redemption-redemption-cloudbean-latte");
   await expect(latte).toContainText("0.4 公里・營業中");
@@ -46,7 +46,7 @@ test("從商城切換到附近可兌換：直接列出商品，點數足夠的�
   await latte.getByRole("link", { name: "查看票券" }).click();
   await expect(page).toHaveURL(/\/tickets\//);
   await page.goBack();
-  await expect(page.getByText(/公里內有 12 項商品/)).toBeVisible();
+  await expect(page.getByText(/公里內有 14 項商品/)).toBeVisible();
 });
 
 test("我的位置：點選後才詢問定位；座標不出現在網址，只取到約 100 公尺", async ({ page, context }) => {
@@ -55,7 +55,7 @@ test("我的位置：點選後才詢問定位；座標不出現在網址，只�
   const sent: { url: string; body: string | null }[] = [];
   page.on("request", (r) => { if (r.url().includes("/api/")) sent.push({ url: r.url(), body: r.postData() }); });
   await page.goto("/rewards?view=nearby");
-  await expect(cards(page)).toHaveCount(12);
+  await expect(cards(page)).toHaveCount(14);
   expect(sent.some(({ body }) => body?.includes("lat"))).toBe(false);
   await place(page, "我的位置").click();
   await expect(page.getByTestId("redemption-redemption-cloudbean-latte")).toContainText("雲豆咖啡 大安店");
@@ -72,7 +72,7 @@ test("附近沒有合作門市時說明原因，一鍵改看信義區", async ({
   await expect(page.getByText("我的位置 10 公里內沒有可兌換的商品。示範門市都在台北市。")).toBeVisible();
   await expect(cards(page)).toHaveCount(0);
   await page.getByRole("button", { name: "改看信義區附近" }).click();
-  await expect(cards(page)).toHaveCount(12);
+  await expect(cards(page)).toHaveCount(14);
   await expect(place(page, "信義區")).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -81,10 +81,10 @@ test("不允許定位時保留原本的清單，仍可選擇地區", async ({ pa
     navigator.geolocation.getCurrentPosition = (_ok, fail) => fail?.({ code: 1 } as GeolocationPositionError);
   });
   await page.goto("/rewards?view=nearby");
-  await expect(cards(page)).toHaveCount(12);
+  await expect(cards(page)).toHaveCount(14);
   await place(page, "我的位置").click();
   await expect(page.getByText(/無法取得你的位置/)).toBeVisible();
-  await expect(cards(page)).toHaveCount(12);
+  await expect(cards(page)).toHaveCount(14);
   await expect(place(page, "信義區")).toHaveAttribute("aria-pressed", "true");
   await place(page, "中山區").click();
   await expect(page.getByText(/無法取得你的位置/)).toHaveCount(0);
@@ -101,7 +101,7 @@ test("兌換助理：提問、追問、兌換組合裡的品項；AI 不會自�
   await page.setViewportSize({ width: 390, height: 844 });
   await openAssistant(page, "小樂");
   await expect(page.getByText(/目前為模擬 AI，只能回答下面的範例提問，只驗證操作流程/)).toBeVisible();
-  await expect(cards(page)).toHaveCount(12);
+  await expect(cards(page)).toHaveCount(14);
   await page.screenshot({ path: evidence("assistant/1-open.png"), fullPage: true });
 
   await page.getByRole("button", { name: "三個人中午各吃一個便當，點數夠嗎？" }).click();
@@ -133,7 +133,7 @@ test("兌換助理：提問、追問、兌換組合裡的品項；AI 不會自�
 
   await page.getByRole("button", { name: "重新開始" }).click();
   await expect(page.getByTestId("assistant-reply")).toHaveCount(0);
-  await expect(cards(page)).toHaveCount(12);
+  await expect(cards(page)).toHaveCount(14);
 });
 
 test("兌換助理失敗時跳出視窗並保留提問，可改用關鍵字搜尋", async ({ page }) => {
@@ -148,12 +148,12 @@ test("兌換助理失敗時跳出視窗並保留提問，可改用關鍵字搜�
   await expect(page.getByLabel("想怎麼用點數？")).toHaveValue("拿鐵");
   await expect(cards(page)).toHaveCount(1);
   await page.getByRole("button", { name: "看全部附近商品" }).click();
-  await expect(cards(page)).toHaveCount(12);
+  await expect(cards(page)).toHaveCount(14);
 });
 
 test("各寬度都沒有左右捲動", async ({ page }) => {
   await page.goto("/rewards?view=nearby");
-  await expect(cards(page)).toHaveCount(12);
+  await expect(cards(page)).toHaveCount(14);
   for (const width of [320, 390, 640, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width}`).toBeLessThanOrEqual(0);

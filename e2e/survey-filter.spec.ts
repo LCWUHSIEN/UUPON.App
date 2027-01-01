@@ -21,12 +21,12 @@ test("預設是推薦，畫面和原本一樣；改排序後只有一份清單�
   await expect(bar(page).getByLabel("排序")).toHaveValue("recommended");
   await expect(page.getByRole("heading", { name: "為你推薦" })).toBeVisible();
   const before = page.getByTestId(/^(campaign|recommendation)-/);
-  await expect(before).toHaveCount(4);
+  await expect(before).toHaveCount(6);
   const all = await before.getByRole("heading").allTextContents();
 
   await pick(page, "排序", "點數高到低");
   await expect(page).toHaveURL(/\/surveys\?sort=points$/);
-  await expect(cards(page)).toHaveCount(4);
+  await expect(cards(page)).toHaveCount(6);
   for (const name of ["為你推薦", "精選", "更多問卷"]) await expect(page.getByRole("heading", { name, exact: true })).toHaveCount(0);
   expect((await names(page).allTextContents()).sort()).toEqual(all.sort());
   const points = (await cards(page).allTextContents()).map((t) => Number(t.match(/\+(\d+) 點/)![1]));
@@ -92,7 +92,7 @@ test("320 與 390 寬度可以操作；活動分頁不受影響", async ({ page 
     }
     await page.screenshot({ path: evidence(`survey-filter/${width}.png`) });
     await pick(page, "排序", "點數高到低");
-    await expect(cards(page)).toHaveCount(4);
+    await expect(cards(page)).toHaveCount(6);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
   await page.goto("/tasks?sort=points&brand=brand-haoshi");
