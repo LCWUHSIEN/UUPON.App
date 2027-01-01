@@ -186,3 +186,55 @@ test("模擬產生圖片，重新整理後仍能選用並發布", async ({ page 
   await page.getByRole("button", { name: "核准並發布" }).click();
   await expect(page.getByText("圖片來源：模擬 AI（只驗證操作流程）", { exact: true })).toBeVisible();
 });
+
+test("新活動可以一鍵建立草稿並產生圖片，文案在圖片上方", async ({ page }) => {
+  await page.goto("/admin/campaigns/new");
+  const generate = page.getByRole("button", { name: "建立草稿並產生圖片" });
+  await expect(generate).toBeDisabled();
+  await expect(page.getByText("請先填寫活動名稱或活動文案，才能產生圖片。")).toBeVisible();
+  await page.getByLabel("活動名稱", { exact: true }).fill("緩途車坊手工洗車");
+  const copy = page.getByLabel("活動文案", { exact: true });
+  await copy.fill("專業手工洗車");
+  expect((await copy.boundingBox())!.y).toBeLessThan((await generate.boundingBox())!.y);
+  await generate.scrollIntoViewIfNeeded();
+  await page.screenshot({ animations: "disabled", path: evidence("issue-86/save-and-generate.png") });
+  await generate.click();
+  await expect(page).toHaveURL(/\/admin\/campaigns\/(?!new)[^/]+$/);
+  await expect(page.getByRole("button", { name: "選用第 1 張" })).toBeVisible();
+  await expect(copy).toHaveValue("專業手工洗車");
+  // 重新整理不會再產生一次
+  await page.reload();
+  await expect(page.getByText(/已產生 1／3 張/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "產生圖片", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /選用第/ })).toHaveCount(1);
+});
+
+test("有未儲存的修改時，一鍵儲存並產生或選用圖片", async ({ page }) => {
+  await page.goto("/admin/campaigns/campaign-cloudbean-survey");
+  const copy = page.getByLabel("活動文案", { exact: true });
+  await copy.fill("新品試喝問卷");
+  await page.getByRole("button", { name: "儲存並產生圖片" }).click();
+  await expect(page.getByRole("button", { name: "選用第 1 張" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "儲存修改" })).toBeDisabled();
+  await copy.fill("新品試喝問卷，送 50 點");
+  await page.getByRole("button", { name: "儲存並選用第 1 張" }).click();
+  await expect(page.getByRole("img", { name: "手機預覽" })).toHaveAttribute("src", /^\/api\/images\//);
+  await page.reload();
+  await expect(copy).toHaveValue("新品試喝問卷，送 50 點");
+  await expect(page.getByRole("img", { name: "手機預覽" })).toBeVisible();
+});
+
+test("儲存失敗時不產生圖片，保留填寫的內容", async ({ page }) => {
+  await page.goto("/admin/campaigns/campaign-cloudbean-survey");
+  let generated = 0;
+  await page.route("**/api/admin/campaigns/campaign-cloudbean-survey", (route) => route.request().method() === "PUT"
+    ? route.fulfill({ status: 500, json: { error: "儲存失敗，請稍後再試" } }) : route.fallback());
+  await page.route("**/api/admin/campaigns/*/images", (route) => { generated++; return route.fallback(); });
+  const copy = page.getByLabel("活動文案", { exact: true });
+  await copy.fill("還沒存的文案");
+  await page.getByRole("button", { name: "儲存並產生圖片" }).click();
+  await expect(page.getByText("儲存失敗，請稍後再試")).toBeVisible();
+  await expect(page.getByRole("button", { name: "儲存並產生圖片" })).toBeEnabled();
+  await expect(copy).toHaveValue("還沒存的文案");
+  expect(generated).toBe(0);
+});

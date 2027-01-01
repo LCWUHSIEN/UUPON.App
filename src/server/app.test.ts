@@ -3409,6 +3409,16 @@ describe("品牌與產品的圖片", () => {
     expect((await call("POST", url + "/select", { imageId }, "rv01")).status).toBe(403);
   });
 
+  it("活動名稱與文案都空白時不產生圖片，也不使用額度", async () => {
+    const generate = vi.fn(mockImages.generate);
+    app = createApp(db, undefined, { images: { ...mockImages, generate } });
+    const base = "/api/admin/campaigns";
+    const id = (await call("POST", base, { draft: { ...validDraft, name: " ", copy: "" } })).body.campaign.id;
+    const res = await call("POST", `${base}/${id}/images`, { count: 0 });
+    expect([res.status, res.body.error]).toEqual([422, "請先填寫活動名稱或活動文案，才能產生圖片。"]);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
   it("產生圖片防重送、選定清除其他候選，累計上限不重設", async () => {
     const base = "/api/admin/campaigns";
     const id = (await call("POST", base, { draft: validDraft })).body.campaign.id;
@@ -3624,6 +3634,25 @@ describe("系統問題", () => {
       expect(records).toHaveLength(1);
       expect(records[0]).toMatchObject({ source: "campaign-image", reason, provider: expect.stringMatching(/cloudflare/i) });
       for (const value of Object.values(env)) expect(JSON.stringify([records, res.body]).includes(value)).toBe(false);
+    } finally {
+      send.mockRestore();
+    }
+  });
+
+  it.each([
+    [{ success: false, errors: [{ code: 3030, message: "SECRET" }] }, "Workers AI HTTP 400（錯誤代碼 3030）"],
+    [{ success: false, errors: [{ code: "SECRET", message: "SECRET" }] }, "Workers AI HTTP 400"],
+    ["SECRET 不是 JSON", "Workers AI HTTP 400"],
+  ])("活動圖片被供應商退回時記下錯誤代碼，不記錄供應商的訊息", async (reply, detail) => {
+    app = createApp(db, undefined, { images: imagesFromEnv({ CLOUDFLARE_ACCOUNT_ID: "a", CLOUDFLARE_API_TOKEN: "b" }) });
+    const id = (await call("POST", "/api/admin/campaigns", { draft: validDraft })).body.campaign.id;
+    const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(typeof reply === "string" ? reply : JSON.stringify(reply), { status: 400 }));
+    try {
+      const res = await call("POST", `/api/admin/campaigns/${id}/images`, { count: 0 });
+      const records = await issues();
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({ source: "campaign-image", reason: "unknown", detail });
+      expect(JSON.stringify([records, res.body])).not.toContain("SECRET");
     } finally {
       send.mockRestore();
     }

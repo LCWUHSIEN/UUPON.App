@@ -1,4 +1,4 @@
-import { detectImageType, GENERATION_LIMIT, MAX_GENERATED_IMAGE_BYTES, type ImageGeneration } from "../shared/images";
+import { detectImageType, GENERATION_LIMIT, imageTheme, MAX_GENERATED_IMAGE_BYTES, MISSING_THEME_MESSAGE, type ImageGeneration } from "../shared/images";
 import { canEdit } from "../shared/lifecycle";
 import { AiError, failAi } from "./ai/failure";
 import type { ImageProvider } from "./ai/image";
@@ -34,13 +34,14 @@ export function campaignImages(db: Db, provider: ImageProvider) {
   }
 
   async function generate(id: string, count: number, actor: string) {
-    const campaign = check(id, count);
+    const theme = imageTheme(check(id, count));
+    if (!theme) throw new HttpError(422, MISSING_THEME_MESSAGE);
     if (pending.has(id)) throw new HttpError(409, "圖片產生中，請稍候。");
     pending.add(id);
     try {
       const fail = (error: AiError, message = "圖片產生失敗，保留原圖或示意圖，仍可發布。") =>
         failAi(db, error, { source: "campaign-image", provider: provider.name, message, reasonFor: "admin" });
-      const bytes = await provider.generate([campaign.name, campaign.copy].join(" "), count).catch((error: unknown) => {
+      const bytes = await provider.generate(theme, count).catch((error: unknown) => {
         if (error instanceof AiError) return fail(error);
         // 不記錄原始例外，網路錯誤可能包含網址，解析錯誤可能包含回應片段。
         if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
