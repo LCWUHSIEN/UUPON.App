@@ -34,14 +34,16 @@ export function campaignImages(db: Db, provider: ImageProvider) {
   }
 
   async function generate(id: string, count: number, actor: string) {
-    const theme = imageTheme(check(id, count));
-    if (!theme) throw new HttpError(422, MISSING_THEME_MESSAGE);
+    const { name, copy, brandId } = check(id, count);
+    if (!imageTheme({ name, copy })) throw new HttpError(422, MISSING_THEME_MESSAGE);
     if (pending.has(id)) throw new HttpError(409, "圖片產生中，請稍候。");
+    const brand = db.prepare("SELECT c.name AS category, b.description FROM brands b JOIN categories c ON c.id = b.category_id WHERE b.id = ?")
+      .get(brandId) as { category: string; description: string } | undefined;
     pending.add(id);
     try {
       const fail = (error: AiError, message = "圖片產生失敗，保留原圖或示意圖，仍可發布。") =>
         failAi(db, error, { source: "campaign-image", provider: provider.name, message, reasonFor: "admin" });
-      const bytes = await provider.generate(theme, count).catch((error: unknown) => {
+      const bytes = await provider.generate({ name, copy, brand: brand ?? null }, count).catch((error: unknown) => {
         if (error instanceof AiError) return fail(error);
         // 不記錄原始例外，網路錯誤可能包含網址，解析錯誤可能包含回應片段。
         if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {

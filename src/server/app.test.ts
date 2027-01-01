@@ -3320,7 +3320,7 @@ describe("品牌與產品的圖片", () => {
     const env = { CLOUDFLARE_ACCOUNT_ID: crypto.randomUUID(), CLOUDFLARE_API_TOKEN: crypto.randomUUID() };
     expect(imagesFromEnv({ CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID }).notice).toContain("權杖");
     expect(imagesFromEnv({ CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN }).notice).toContain("帳戶 ID");
-    const bytes = await mockImages.generate("", 0);
+    const bytes = await mockImages.generate({ name: "", copy: "", brand: null }, 0);
     const send = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(Response.json({ success: true, result: { image: Buffer.from(bytes).toString("base64") } }))
       .mockResolvedValue(new Response(null, { status: 429 }));
@@ -3398,7 +3398,7 @@ describe("品牌與產品的圖片", () => {
     app = createApp(db, undefined, { images: { ...mockImages, async generate() {
       notify();
       await release;
-      return mockImages.generate("", 0);
+      return mockImages.generate({ name: "", copy: "", brand: null }, 0);
     } } });
     const first = call("POST", url, { count: 0 });
     await started;
@@ -3407,6 +3407,30 @@ describe("品牌與產品的圖片", () => {
     const imageId = (await first).body.generation.choices[0].id;
     expect((await call("POST", other + "/select", { imageId })).status).toBe(409);
     expect((await call("POST", url + "/select", { imageId }, "rv01")).status).toBe(403);
+  });
+
+  it("產圖指令自動帶入品牌類別與介紹，新增的品牌不用改程式；要求只畫物品、不出現人物", async () => {
+    const image = Buffer.from(await mockImages.generate({ name: "", copy: "", brand: null }, 0)).toString("base64");
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ success: true, result: { image } }));
+    try {
+      app = createApp(db, undefined, { images: imagesFromEnv({ CLOUDFLARE_ACCOUNT_ID: "a", CLOUDFLARE_API_TOKEN: "b" }) });
+      const brand = await call("POST", "/api/admin/brands", { name: "小徑花店", categoryId: "retail", description: "提供當季花束與盆栽" });
+      const base = "/api/admin/campaigns";
+      const promptOf = async (brandId: string | null) => {
+        const id = (await call("POST", base, { draft: { ...validDraft, name: "新春優惠", copy: "歡迎參加", brandId, storeIds: [] } })).body.campaign.id;
+        expect((await call("POST", `${base}/${id}/images`, { count: 0 })).status).toBe(200);
+        return (send.mock.calls.at(-1)![1]?.body as FormData).get("prompt") as string;
+      };
+      const prompt = await promptOf(brand.body.item.id);
+      for (const text of ["新春優惠", "歡迎參加", "生活零售", "提供當季花束與盆栽"]) expect(prompt).toContain(text);
+      expect(prompt).toMatch(/no people/i);
+      // 還沒選品牌也能產生
+      const withoutBrand = await promptOf(null);
+      expect(withoutBrand).toContain("新春優惠");
+      expect(withoutBrand).not.toMatch(/null|undefined/);
+    } finally {
+      send.mockRestore();
+    }
   });
 
   it("活動名稱與文案都空白時不產生圖片，也不使用額度", async () => {
