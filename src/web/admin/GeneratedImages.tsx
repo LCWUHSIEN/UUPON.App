@@ -3,7 +3,7 @@ import { GENERATION_LIMIT, imageTheme, MISSING_THEME_MESSAGE } from "../../share
 import { api, type CampaignDetail } from "../api";
 import { Alert, Button, ImagePreview, Muted, Row, Stack } from "../ui";
 
-/** 依活動名稱與文案產生候選圖片。有未儲存的內容時先儲存；新活動先建立草稿，換到活動頁後再接著產生（autoStart）。 */
+/** 依品牌資料、活動名稱與文案產生候選圖片。有未儲存的內容時先儲存；新活動先建立草稿，換到活動頁後再接著產生（autoStart）。 */
 export function GeneratedImages({ detail, draft, dirty, save, autoStart, onAutoStart, onChange }: {
   detail: CampaignDetail | null;
   draft: { name: string; copy: string };
