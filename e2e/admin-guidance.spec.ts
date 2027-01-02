@@ -93,7 +93,7 @@ test("複製為新活動：帶入內容、日期要重填，建立草稿後才�
   await page.getByRole("link", { name: "複製為新活動" }).click();
   await expect(page.getByText("已帶入「日日選物環保習慣」的內容，請重新填寫日期。")).toBeVisible();
   await expect(page.getByLabel("活動名稱", { exact: true })).toHaveValue("日日選物環保習慣（複製）");
-  await expect(page.getByLabel("選擇題 1", { exact: true })).toHaveValue("你平常會自備購物袋或隨行杯嗎？");
+  await expect(page.getByLabel("選擇題 1 的題目", { exact: true })).toHaveValue("你平常會自備購物袋或隨行杯嗎？");
   await expect(page.getByLabel("開始日", { exact: true })).toHaveValue("");
   expect(await count()).toBe(before);
   await page.getByLabel("開始日", { exact: true }).fill("2026-12-25");

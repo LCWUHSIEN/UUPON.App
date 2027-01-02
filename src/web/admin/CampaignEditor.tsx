@@ -94,7 +94,7 @@ function ChoicesInput({ label, value, onChange }: { label: string; value: unknow
       <Stack>
         {questions.map((q, i) => (
           <Stack key={i} gap={8}>
-            <Field label={`選擇題 ${i + 1}`}>
+            <Field label={`選擇題 ${i + 1} 的題目`}>
               <Input value={q.text} onChange={(e) => update(i, { text: e.target.value })} />
             </Field>
             <Field label={`選擇題 ${i + 1} 的選項（一行一個，${MIN_SURVEY_OPTIONS} 到 ${MAX_SURVEY_OPTIONS} 個）`}>

@@ -13,9 +13,9 @@ test("活動核准並發布後，會員首頁才看得到，並可前往品牌�
   await page.getByLabel("品牌", { exact: true }).selectOption({ label: "雲豆咖啡" });
   await page.getByLabel("雲豆咖啡 信義店", { exact: true }).check();
   await page.getByLabel("任務模板", { exact: true }).selectOption({ label: "品牌問卷" });
-  await page.getByLabel("選擇題 1", { exact: true }).fill("你想試喝冬季新品嗎？");
+  await page.getByLabel("選擇題 1 的題目", { exact: true }).fill("你想試喝冬季新品嗎？");
   await page.getByRole("button", { name: "新增選擇題" }).click();
-  await page.getByLabel("選擇題 2", { exact: true }).fill("你多常喝咖啡？");
+  await page.getByLabel("選擇題 2 的題目", { exact: true }).fill("你多常喝咖啡？");
   await page.getByLabel(/^選擇題 2 的選項/).fill("每天\n偶爾\n很少");
   await page.getByLabel("活動文案", { exact: true }).fill("完成問卷送 50 點");
   await page.getByLabel("開始日", { exact: true }).fill("2026-12-20");
@@ -88,7 +88,7 @@ test("超出預算的活動核准並發布時被擋下並列出原因", async ({
   await page.getByLabel("品牌", { exact: true }).selectOption({ label: "雲豆咖啡" });
   await page.getByLabel("雲豆咖啡 大安店", { exact: true }).check();
   await page.getByLabel("任務模板", { exact: true }).selectOption({ label: "品牌問卷" });
-  await page.getByLabel("選擇題 1", { exact: true }).fill("你想試喝本季新品嗎？");
+  await page.getByLabel("選擇題 1 的題目", { exact: true }).fill("你想試喝本季新品嗎？");
   await page.getByLabel("活動文案", { exact: true }).fill("測試");
   await page.getByLabel("開始日", { exact: true }).fill("2026-12-20");
   await page.getByLabel("結束日", { exact: true }).fill("2027-01-10");
