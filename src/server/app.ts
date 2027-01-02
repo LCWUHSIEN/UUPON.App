@@ -1,5 +1,5 @@
 import { campaignImages } from "./generatedImages";
-import { mockImages, type ImageProvider } from "./ai/image";
+import { mockImages, type ImageProvider, type ImageSceneProvider } from "./ai/image";
 import { generateImageSchema, selectImageSchema } from "../shared/schemas";
 import { bodyLimit } from "hono/body-limit";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
@@ -126,6 +126,8 @@ const operator = (c: Context<AdminEnv>) => signature(c.get("account"));
 
 export interface AppOptions {
   images?: ImageProvider;
+  /** 產圖前寫英文畫面描述的 AI；沒有提供時直接用品牌與活動資料產圖 */
+  imageScene?: ImageSceneProvider;
   /** 折抵搜尋的 AI；預設為規則對照的模擬 AI */
   searchIntent?: SearchIntentProvider;
   smartSearch?: SmartSearchProvider;
@@ -256,7 +258,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   });
 
   // 點鑽管理端：活動
-  const generation = campaignImages(db, options.images ?? mockImages);
+  const generation = campaignImages(db, options.images ?? mockImages, options.imageScene);
   const detail = (id: string) => {
     const campaign = findCampaign(db, id);
     return {

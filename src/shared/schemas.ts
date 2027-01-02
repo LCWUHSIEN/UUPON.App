@@ -329,6 +329,9 @@ export const aiCandidateSchema = z.strictObject({
 });
 export const aiCandidatesSchema = z.strictObject({ candidates: z.array(aiCandidateSchema).min(1).max(CANDIDATE_COUNT) });
 
+/** 活動圖片的英文畫面描述 */
+export const imageSceneSchema = z.strictObject({ scene: z.string().trim().min(1).max(600) });
+
 /** 「換一個版本」：kept 是保留的方案，replaced 是要換掉的那一個 */
 export const candidateReplacementSchema = z.strictObject({
   brief: campaignBriefSchema, kept: z.array(z.object(candidateText)).max(CANDIDATE_COUNT - 1), replaced: z.object(candidateText),

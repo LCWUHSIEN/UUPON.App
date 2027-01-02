@@ -3,17 +3,30 @@ import { readFile } from "node:fs/promises";
 import { imageTheme } from "../../shared/images";
 import { AiError } from "./failure";
 
-/** 要畫的內容。品牌資料來自管理端，新增品牌時自動帶入，不為個別品牌寫指令；還沒選品牌時是 null。 */
-export interface ImageSubject {
+/** 活動與品牌的原始資料。品牌資料來自管理端，新增品牌時自動帶入，不為個別品牌寫指令；還沒選品牌時是 null。 */
+export interface ImageTheme {
   name: string;
   copy: string;
   brand: { category: string; description: string } | null;
+}
+
+/** 要畫的內容。scene 是英文畫面描述；沒有接文字模型或寫不出來時是 null，改用原始資料。 */
+export interface ImageSubject extends ImageTheme {
+  scene: string | null;
+}
+
+/** 把活動與品牌資料寫成英文畫面描述。rejected 是剛才被內容檢查擋下的描述，要換一個畫面。 */
+export interface ImageSceneProvider {
+  name: string;
+  describe(theme: ImageTheme, rejected: string | null): Promise<unknown>;
 }
 
 export interface ImageProvider {
   name: string;
   source: string;
   notice: string;
+  /** 產圖前先由文字模型寫英文畫面描述 */
+  usesScene?: true;
   generate(subject: ImageSubject, index: number): Promise<Uint8Array>;
 }
 
@@ -24,19 +37,24 @@ export const mockImages: ImageProvider = {
   generate: (_, index) => readFile(new URL(`../../shared/${["coffee", "drink", "bakery"][index]}.webp`, import.meta.url)),
 };
 
+/** 內容檢查擋下時的錯誤代碼。沒有設定可以關閉，正常的主題也可能誤判。 */
+const BLOCKED_CODE = 3030;
+
 /**
- * 指令分三層：所有品牌共用的固定規則、品牌的類別與介紹、活動名稱與文案。
- * 小模型畫人與物品的前後位置容易出錯，所以只畫物品與場景；重點是寫清楚要畫什麼，不只寫不要什麼。
+ * 固定規則由所有品牌共用，畫面內容來自 scene 或品牌與活動資料。
+ * 小模型畫人與物品的前後位置容易出錯，所以只畫物品與場景。不列出身體部位等字眼，以免觸發內容檢查。
  */
-function imagePrompt({ name, copy, brand }: ImageSubject): string {
-  return [
-    "Landscape editorial still-life photograph of products, tools and their setting. The scene is unattended: no people, no hands, no body parts.",
+function imagePrompt({ name, copy, brand, scene }: ImageSubject): string {
+  const content = scene ?? [
     brand && `The business: ${[brand.category, brand.description].filter(Boolean).join(", ")}.`,
     `The campaign: ${imageTheme({ name, copy })}.`,
-    "If the business offers a service, show only its tools and the finished result, not anyone doing it.",
-    "Place one clear main object on the right, whole and physically plausible, with a calm uncluttered background on the left. Warm natural light.",
-    "No text, lettering, numbers, logos, trademarks or watermarks.",
   ].filter(Boolean).join(" ");
+  return [
+    "Landscape editorial still-life photograph, an unattended scene of objects with no people.",
+    content,
+    "One clear main object on the right, whole and physically plausible, with a calm uncluttered background on the left. Warm natural light.",
+    "No text, lettering, numbers, logos, trademarks or watermarks.",
+  ].join(" ");
 }
 
 /** Cloudflare 錯誤回應的數字代碼。只取數字，訊息可能包含憑證或活動內容，不記錄。 */
@@ -61,6 +79,7 @@ export function imagesFromEnv(env: NodeJS.ProcessEnv): ImageProvider {
     name: `cloudflare:${model}`,
     source: "AI 產生（Cloudflare Workers AI）",
     notice: "依品牌資料、活動名稱與文案產生 8:5 橫式圖片，只畫物品與場景，不畫人物。",
+    usesScene: true,
     async generate(subject) {
       const body = new FormData();
       body.set("prompt", imagePrompt(subject));
@@ -72,11 +91,12 @@ export function imagesFromEnv(env: NodeJS.ProcessEnv): ImageProvider {
       // 只記錄狀態碼與錯誤代碼，不轉送可能包含憑證或活動內容的供應商回應。
       if (!response.ok) {
         const status = response.status;
-        const reason = status === 401 || status === 403 ? "auth"
+        const code = await errorCode(response);
+        const reason = code === BLOCKED_CODE ? "blocked"
+          : status === 401 || status === 403 ? "auth"
           : status === 429 ? "quota"
           : status === 408 || status === 504 ? "timeout"
           : status >= 500 ? "unavailable" : "unknown";
-        const code = await errorCode(response);
         throw new AiError(reason, `Workers AI HTTP ${status}${code === null ? "" : `（錯誤代碼 ${code}）`}`);
       }
       const data = await response.json() as { success: boolean; result?: { image?: string } } | null;
