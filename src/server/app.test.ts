@@ -1839,8 +1839,7 @@ describe("任務推薦（#8）", () => {
     const [surveys, others] = [await orders(true), await orders(false)];
     for (const ids of [...surveys, ...others]) expect(ids).toHaveLength(3);
     for (const list of [surveys, others]) expect(new Set(list.map(String)).size).toBe(1);
-    const { tasks, personalized } = (await recommend()).body as { tasks: { isSurvey: boolean; reward: number }[]; personalized: boolean };
-    expect(personalized).toBe(false);
+    const { tasks } = (await recommend()).body as { tasks: { isSurvey: boolean; reward: number }[] };
     for (const isSurvey of [true, false]) {
       const rewards = tasks.filter((t) => t.isSurvey === isSurvey).map((t) => t.reward);
       expect(rewards).toEqual([...rewards].sort((a, b) => b - a));
@@ -1860,7 +1859,6 @@ describe("任務推薦（#8）", () => {
     for (const ids of await orders(false)) expect(ids[0]).not.toBe(coffeePurchase);
     credit(200);
     await redeem();
-    expect((await recommend()).body.personalized).toBe(true);
     for (const ids of await orders(false)) expect(ids[0]).toBe(coffeePurchase);
     for (const ids of await orders(true)) expect(ids[0]).toBe(coffeeSurvey);
 
@@ -1868,6 +1866,17 @@ describe("任務推薦（#8）", () => {
     expect((await call("POST", "/api/member/tasks/campaign-sunnytea-survey/survey", { answers })).status).toBe(201);
     const preferred = [coffeePurchase, "campaign-sunnytea-purchase", "campaign-sunnytea-off-peak", "campaign-sunnytea-gift-share"];
     for (const ids of await orders(false)) expect(preferred).toEqual(expect.arrayContaining(ids.slice(1)));
+  });
+
+  it("標明會員有沒有設定興趣；只有使用習慣不算設定過", async () => {
+    expect((await recommend()).body.hasInterests).toBe(false);
+    credit(200);
+    await redeem();
+    expect((await recommend()).body.hasInterests).toBe(false);
+    await call("PUT", "/api/member/interests", { categoryIds: ["coffee"] });
+    expect((await recommend()).body.hasInterests).toBe(true);
+    await call("PUT", "/api/member/interests", { categoryIds: [] });
+    expect((await recommend()).body.hasInterests).toBe(false);
   });
 
   it("推薦不回傳推薦原因", async () => {

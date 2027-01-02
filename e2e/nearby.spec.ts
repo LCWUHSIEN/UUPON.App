@@ -18,8 +18,8 @@ test.afterAll(resetDemoDatabase);
 const earn50 = async (request: APIRequestContext) =>
   expect((await request.post("/api/member/tasks/campaign-dailypick-survey/survey", { data: { answers: habitAnswers } })).ok()).toBe(true);
 const cards = (page: Page) => page.getByTestId(/^redemption-/);
-/** 手機的位置。雲豆咖啡信義店附近 */
-const xinyi = { latitude: 25.033, longitude: 121.5654 };
+/** 手機的位置，和測試位置「信義區」相同 */
+const xinyi = { latitude: 25.0360, longitude: 121.5650 };
 const allowLocation = async (context: BrowserContext, position: { latitude: number; longitude: number }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation(position);

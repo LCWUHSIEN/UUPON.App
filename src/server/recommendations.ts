@@ -86,13 +86,12 @@ export const easyTasks = (db: Db, memberId: string) =>
 
 /**
  * 任務推薦：可參與與否與挑選方式都由平台規則決定，不呼叫 AI（ADR 0016、0030）。
- * personalized：會員有興趣或使用習慣，相符的類別排在前面；畫面用來說明排序方式。
+ * hasInterests：還沒設定興趣的會員，畫面才提醒去設定。
  */
 export function memberRecommendations(db: Db, memberId: string): Recommendations {
-  const preferred = preferredCategoryIds(db, memberId);
   return {
-    personalized: preferred.length > 0,
-    tasks: pickRecommendations(eligibleTasks(db, memberId), preferred)
+    hasInterests: memberInterests(db, memberId).selected.length > 0,
+    tasks: pickRecommendations(eligibleTasks(db, memberId), preferredCategoryIds(db, memberId))
       .map(({ startDate: _start, endDate: _end, questionCount: _count, ...t }) => ({ ...t, eligibility: "eligible" })),
   };
 }

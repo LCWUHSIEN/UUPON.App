@@ -43,6 +43,6 @@ export interface RecommendedTask {
 
 export interface Recommendations {
   tasks: RecommendedTask[];
-  /** 會員有興趣或使用習慣時是 true，相符的類別會排在前面 */
-  personalized: boolean;
+  /** 會員在「個人」設定過興趣。只有使用習慣時是 false */
+  hasInterests: boolean;
 }

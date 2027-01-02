@@ -12,7 +12,7 @@ export const useRecommendations = () => useLoad(() => api<RecommendationList>("/
 export const recommendedFor = (kind: TaskKind, data: { tasks: RecommendedTask[] } | null) =>
   data?.tasks.filter((t) => kindOf(t.isSurvey) === kind) ?? [];
 
-/** 為你推薦：由系統挑選，順序固定並寫出排序方式（ADR 0030）。興趣在「個人」設定。推薦失敗時提示改看下方的清單。 */
+/** 為你推薦：由系統挑選，順序固定（ADR 0030）。還沒設定興趣時才提醒到「個人」設定。推薦失敗時提示改看下方的清單。 */
 export function Recommendations({ recommendations, kind, campaigns }: {
   recommendations: ReturnType<typeof useRecommendations>;
   kind: TaskKind;
@@ -28,11 +28,7 @@ export function Recommendations({ recommendations, kind, campaigns }: {
     <section aria-labelledby="recommend-title">
       <Stack>
         <Heading level={2} id="recommend-title">為你推薦</Heading>
-        {data && (
-          <SceneNote>
-            {data.personalized ? "你常逛或喜歡的類別優先" : "點數高的排前面"}・<TextLink to="/me">{data.personalized ? "調整興趣" : "設定你的興趣"}</TextLink>
-          </SceneNote>
-        )}
+        {data && !data.hasInterests && <SceneNote><TextLink to="/me">設定你的興趣</TextLink></SceneNote>}
         {recommendations.error && <Alert tone="warn">推薦暫時無法提供，請直接看下方的清單。</Alert>}
         {!data && !recommendations.error && <Loading />}
         {data && tasks.length === 0 && <Muted>目前沒有可以參與的任務。</Muted>}
