@@ -24,7 +24,7 @@ export const smartSearchQuestions: SmartSearchQuestion[] = [
   { id: 2, ask: "30 點的問卷有哪些？", expected: "三份 30 點的問卷：酸種麵包、晴茶飲、好食堂", check: (r) => [same(tasks(r), ["wheatfield-demo", "sunnytea-survey", "haoshi-survey"], "任務"), ...only(r, "tasks")] },
   { id: 3, ask: "20 點以內可以換到的東西", expected: "味噌湯與四季春青茶", check: (r) => [same(products(r), ["haoshi-soup", "sunnytea-oolong"], "商品"), ...only(r, "products")] },
   { id: 4, ask: "好冷喔，想喝點熱湯", expected: "找得到味噌湯，不混入環保用品", check: (r) => [[products(r).includes("haoshi-soup"), "沒有味噌湯"], [!products(r).some((p) => p.startsWith("dailypick")), "混入環保用品"]] },
-  { id: 5, ask: "晴茶飲現在有什麼活動", expected: "晴茶飲的 4 個任務，不混入其他品牌", check: (r) => [same(tasks(r), ["sunnytea-survey", "sunnytea-purchase", "sunnytea-off-peak", "sunnytea-gift-share"], "任務")] },
+  { id: 5, ask: "晴茶飲現在有什麼活動", expected: "晴茶飲的 3 個任務，不混入其他品牌", check: (r) => [same(tasks(r), ["sunnytea-survey", "sunnytea-purchase", "sunnytea-off-peak"], "任務")] },
   { id: 6, ask: "我想找賣便當的店", expected: "找得到好食堂", check: (r) => [[r.brands.some((b) => b.id === "brand-haoshi") || products(r).includes("haoshi-bento"), "沒有好食堂或便當"], [r.brands.every((b) => b.id === "brand-haoshi"), "混入其他品牌"]] },
   { id: 7, ask: "有沒有不用花錢就能賺點數的任務", expected: "列出 6 份問卷，不列指定消費", check: (r) => [same(tasks(r), ["wheatfield-demo", "sunnytea-survey", "haoshi-survey", "dailypick-survey", "muhe-survey", "huantu-survey"], "任務")] },
   { id: 8, ask: "三個人各吃一個便當，點數夠嗎？", expected: "列出雞腿便當並轉到兌換助理", check: (r) => [[products(r).includes("haoshi-bento"), "沒有雞腿便當"], calculation(r, true)] },

@@ -5,7 +5,6 @@ import { getTaskTemplate } from "../shared/templates";
 import { findCampaign, type Campaign } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
-import { purchaseHistory } from "./invitations";
 import { getDisplayTime } from "./settings";
 import { completeWithEvidence, evidenceUsed, type EvidenceCheck } from "./task-grants";
 
@@ -32,7 +31,7 @@ function checkPurchase(db: Db, memberId: string, campaign: Campaign, transaction
      WHERE p.id = ? AND p.member_id = ?`,
   ).get(transactionId, memberId) as PurchaseEvidence | undefined;
   if (!evidence) return { reason: "purchase-not-found" };
-  const decision = purchase.verify(campaign, evidence, displayTime, purchaseHistory(db, memberId, campaign.brandId));
+  const decision = purchase.verify(campaign, evidence, displayTime);
   if (decision !== "eligible") return { reason: decision };
   const sourceId = posSourcePrefix + transactionId;
   return evidenceUsed(db, sourceId) ? { reason: "purchase-already-used" } : { sourceId };

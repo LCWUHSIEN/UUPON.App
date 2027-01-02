@@ -82,7 +82,7 @@ describe("智慧搜尋：最長的輸入", () => {
 });
 
 describe("智慧搜尋：什麼時候需要 AI、什麼時候轉到兌換助理", () => {
-  it.each([["有哪些 50 點的問卷", true], ["想喝熱的", true], ["推薦適合送同事的東西", true], ["雲豆咖啡問卷", false], ["拿鐵", false], ["日日選物好久不見", false]])(
+  it.each([["有哪些 50 點的問卷", true], ["想喝熱的", true], ["推薦適合送同事的東西", true], ["雲豆咖啡問卷", false], ["拿鐵", false], ["日日選物環保習慣", false]])(
     "%s：是一句話嗎？%s", (q, sentence) => {
       expect(needsAi(q, 1)).toBe(sentence);
       expect(needsAi(q, 0)).toBe(true);

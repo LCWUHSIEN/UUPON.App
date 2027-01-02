@@ -200,17 +200,9 @@ describe("審核規則", () => {
       expect(codes(offPeak({}, { startDate: "2027-01-09", endDate: "2027-01-11" }))).toEqual([]);
     });
 
-    it("好久不見的天數須為 7–365", () => {
-      const winBack = (inactiveDays: unknown) => surveyCampaign({ templateId: "win-back", templateFields: { minSpend: 100, inactiveDays } });
-      expect(codes(winBack(30))).toEqual([]);
-      for (const bad of [6, 366, null, 7.5]) expect(codes(winBack(bad))).toContain("template-violation");
-    });
-
-    it("用券回饋與好友同享不需要專屬欄位，獎勵最多 50 點", () => {
-      for (const templateId of ["ticket-use", "gift-share"]) {
-        expect(codes(surveyCampaign({ templateId, templateFields: {} }))).toEqual([]);
-        expect(codes(surveyCampaign({ templateId, templateFields: {}, reward: 51, budget: 5100 }))).toEqual(["template-violation"]);
-      }
+    it("用券回饋不需要專屬欄位，獎勵最多 50 點", () => {
+      expect(codes(surveyCampaign({ templateId: "ticket-use", templateFields: {} }))).toEqual([]);
+      expect(codes(surveyCampaign({ templateId: "ticket-use", templateFields: {}, reward: 51, budget: 5100 }))).toEqual(["template-violation"]);
     });
   });
 });

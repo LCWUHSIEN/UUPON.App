@@ -103,7 +103,7 @@ test("開始日已過才核准：先提醒，再選擇今天開始或整段順�
   await expect(fact(page, "結束日")).toHaveText("2027-01-05");
 });
 
-test("會員完成離峰消費與好久不見；小樂看不到好久不見", async ({ page }) => {
+test("會員完成離峰消費", async ({ page }) => {
   await page.setViewportSize(portrait);
   await page.goto("/tasks/campaign-sunnytea-off-peak");
   await expect(fact(page, "完成條件")).toContainText("週一至週五 14:00–17:00");
@@ -113,16 +113,9 @@ test("會員完成離峰消費與好久不見；小樂看不到好久不見", as
   await page.getByRole("button", { name: "確認核銷" }).click();
   await expect(page.getByText("已取得 25 點。")).toBeVisible();
   await page.screenshot({ path: evidence("new-tasks/1-off-peak.png"), fullPage: true });
-
-  await page.goto("/tasks/campaign-dailypick-win-back");
-  await page.getByRole("button", { name: "核銷", exact: true }).click();
-  await expect(page.getByRole("img", { name: "消費編號 demo-pos-dailypick-return 的 QR code" })).toBeVisible();
-  await page.getByRole("button", { name: "確認核銷" }).click();
-  await expect(page.getByText("已取得 50 點。")).toBeVisible();
-  await page.screenshot({ path: evidence("new-tasks/2-win-back.png"), fullPage: true });
 });
 
-test("用券回饋與好友同享：核銷或好友領取後，選擇紀錄領點", async ({ page, request }) => {
+test("用券回饋：核銷後選擇紀錄領點", async ({ page, request }) => {
   const as = (member: string) => ({ "x-member": member });
   const redeem = async (itemId: string, expectedPoints: number) => {
     const res = await request.post("/api/member/redemptions", {
@@ -136,8 +129,6 @@ test("用券回饋與好友同享：核銷或好友領取後，選擇紀錄領�
   await page.setViewportSize(portrait);
   await page.goto("/");
   await switchMember(page, "小樂");
-  await page.goto("/tasks");
-  await expect(page.getByText("日日選物好久不見")).toHaveCount(0);
   await page.goto("/tasks/campaign-haoshi-ticket-use");
   await expect(page.getByText("還沒有可以選擇的紀錄")).toBeVisible();
   await page.screenshot({ path: evidence("new-tasks/3-ticket-use-empty.png"), fullPage: true });
@@ -147,15 +138,5 @@ test("用券回饋與好友同享：核銷或好友領取後，選擇紀錄領�
   await page.getByRole("button", { name: "領取點數" }).click();
   await expect(page.getByText("已取得 10 點。")).toBeVisible();
   await page.screenshot({ path: evidence("new-tasks/4-ticket-use.png"), fullPage: true });
-
-  const giftId = await redeem("redemption-sunnytea-oolong", 20);
-  const gifted = await (await request.post(`/api/member/tickets/${giftId}/gift`, { headers: as("demo-friend"), data: {} })).json();
-  const token = JSON.stringify(gifted).match(/"token":"([^"]+)"/)![1];
-  expect((await request.post(`/api/member/gifts/${token}/claim`, { headers: as("demo-member") })).ok()).toBe(true);
-  await page.goto("/tasks/campaign-sunnytea-gift-share");
-  await page.getByLabel("選擇紀錄").selectOption({ index: 1 });
-  await page.getByRole("button", { name: "領取點數" }).click();
-  await expect(page.getByText("已取得 10 點。")).toBeVisible();
-  await page.screenshot({ path: evidence("new-tasks/5-gift-share.png"), fullPage: true });
   await noSideScroll(page);
 });

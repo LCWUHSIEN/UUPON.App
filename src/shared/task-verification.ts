@@ -15,15 +15,12 @@ export interface GrantUsage {
   claimed: boolean;
   issuedCount: number;
   issuedPoints: number;
-  /** 會員是不是這個任務的對象；只有部分模板會限制 */
-  invited: boolean;
 }
 
 export const taskDecisionLabels = {
   eligible: "可參與",
   inactive: "活動不在有效期間或已停止",
   "not-started": "活動尚未開始",
-  "not-invited": "這個活動只提供給符合條件的會員",
   "unsupported-task": "此活動不提供品牌問卷",
   "invalid-task": "活動任務設定不完整",
   "already-claimed": "已領取點數",
@@ -48,7 +45,6 @@ export function taskGrantEligibility(campaign: GrantCampaign, today: string, usa
     || quota === null || !Number.isSafeInteger(quota) || quota < 1
     || budget === null || !Number.isSafeInteger(budget) || budget < 1) return "invalid-task";
   if (usage.claimed) return "already-claimed";
-  if (!usage.invited) return "not-invited";
   if (usage.issuedCount >= quota) return "quota-exhausted";
   if (reward > budget - usage.issuedPoints) return "budget-insufficient";
   return "eligible";

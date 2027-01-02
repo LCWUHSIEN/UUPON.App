@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isReturningMember, verifyOffPeak, verifyPurchase, verifyReturn, type PurchaseEvidence } from "./purchase";
+import { verifyOffPeak, verifyPurchase, type PurchaseEvidence } from "./purchase";
 
 const campaign = {
   brandId: "coffee", storeIds: ["xinyi"], templateFields: { minSpend: 150 },
@@ -49,28 +49,5 @@ describe("離峰消費證據", () => {
   });
   it("仍要符合指定消費的條件", () => {
     expect(verifyOffPeak(offPeak, { ...evidence, occurredAt: "2026-12-21T15:00", amountNtd: 100 }, later)).toBe("purchase-spend-insufficient");
-  });
-});
-
-describe("好久不見", () => {
-  const winBack = { ...campaign, templateFields: { minSpend: 150, inactiveDays: 30 } };
-  const at = evidence.occurredAt;
-  it.each([
-    [["2026-11-20T18:00", at], "eligible"],
-    [["2026-11-21T08:00", at], "purchase-too-recent"],
-    [["2026-10-01T08:00", "2026-12-18T08:00", at], "purchase-too-recent"],
-    [[at], "purchase-not-returning"],
-  ] as const)("過去消費 %j → %s", (history, expected) => {
-    expect(verifyReturn(winBack, evidence, now, history)).toBe(expected);
-  });
-  it.each([
-    [[], false],
-    [["2026-11-20T18:00"], true],
-    [["2026-12-01T18:00"], false],
-    [["2026-11-20T18:00", at], true],
-    [["2026-12-01T18:00", at], false],
-    [["2026-11-20T18:00", "2026-12-20T10:30"], true],
-  ] as const)("過去消費 %j，看得到活動：%s", (history, expected) => {
-    expect(isReturningMember(winBack, now, history)).toBe(expected);
   });
 });

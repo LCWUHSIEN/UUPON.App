@@ -6,7 +6,6 @@ import { REDEMPTION_SOURCE } from "../shared/redemption";
 import type { GrantUsage } from "../shared/task-verification";
 import type { Campaign } from "./campaigns";
 import type { Db } from "./db";
-import { isInvited } from "./invitations";
 
 export function pointBalance(db: Db, memberId: string): number {
   return db.prepare(
@@ -37,7 +36,7 @@ export function grantUsage(db: Db, memberId: string, campaign: Campaign): GrantU
             COALESCE(MAX(member_id = ?), 0) AS claimed
      FROM point_transactions WHERE campaign_id = ? AND source_kind = '${TASK_GRANT_SOURCE}'`,
   ).get(memberId, campaign.id) as { issuedCount: number; issuedPoints: number; claimed: number };
-  return { ...row, claimed: row.claimed === 1, invited: isInvited(db, memberId, campaign) };
+  return { ...row, claimed: row.claimed === 1 };
 }
 
 interface PointEntry extends Omit<PointTransaction, "id" | "campaignName" | "templateId" | "sourceLabel"> {

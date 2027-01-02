@@ -14,14 +14,14 @@ function resetDemoDatabase() {
   });
 }
 
-/** 逐頁讀完 18 則原文；每頁都不能出現電話或會員編號 */
+/** 逐頁讀完 17 則原文；每頁都不能出現電話或會員編號 */
 async function readAllOriginals(page: Page): Promise<string> {
   const originals = page.getByTestId("survey-responses");
   await expect(originals.getByTestId(/^survey-response-/)).toHaveCount(10);
   const first = await originals.innerText();
   await originals.getByRole("button", { name: "下一頁" }).click();
-  await expect(originals.getByTestId(/^survey-response-/)).toHaveCount(8);
-  await expect(originals.getByTestId("survey-response-18")).toBeVisible();
+  await expect(originals.getByTestId(/^survey-response-/)).toHaveCount(7);
+  await expect(originals.getByTestId("survey-response-17")).toBeVisible();
   await expect(originals.getByRole("button", { name: "下一頁" })).toBeDisabled();
   const text = first + await originals.innerText();
   expect(text).not.toMatch(/0912|demo-survey-member/);
@@ -36,7 +36,7 @@ test("點鑽人員查看已結束問卷的摘要，並從重點開啟相關原�
   const summary = page.getByTestId("survey-summary");
   await expect(summary.getByRole("heading", { name: "問卷摘要" })).toBeVisible();
   await expect(summary).toContainText("目前為模擬 AI（關鍵字對照），只驗證操作流程");
-  await expect(summary).toContainText("共 18 則去識別化回覆");
+  await expect(summary).toContainText("共 17 則去識別化回覆");
   await expect(summary.getByText("我會想試試看", { exact: true })).toBeVisible();
 
   const sweetness = summary.locator("[data-testid^=summary-point-]", { hasText: "甜度偏高" });
@@ -45,16 +45,16 @@ test("點鑽人員查看已結束問卷的摘要，並從重點開啟相關原�
   await expect(sweetness).toContainText("糖漿可以少一點");
   await expect(sweetness).not.toContainText("甜度剛好");
   await expect(sweetness).toContainText("不滿意");
-  await expect(sweetness).toContainText("3 則，佔 17%");
+  await expect(sweetness).toContainText("3 則，佔 18%");
   // 沒有歸入重點的回覆另外列出，點鑽人員可以檢查遺漏
   const uncited = summary.getByTestId("summary-uncited");
   await uncited.getByRole("button", { name: /^查看原文/ }).click();
-  await expect(uncited).toContainText("有新品可以打 [已遮蔽] 通知我。");
+  await expect(uncited).toContainText("店員很親切，服務很好。");
   await page.screenshot({ path: evidence("mvp-09/1-summary-with-originals.png"), fullPage: true });
 
   const originals = page.getByTestId("survey-responses");
-  await page.getByRole("button", { name: "問卷原文（去識別化，共 18 則）" }).click();
-  expect(await readAllOriginals(page)).toContain("有新品可以打 [已遮蔽] 通知我。");
+  await page.getByRole("button", { name: "問卷原文（去識別化，共 17 則）" }).click();
+  expect(await readAllOriginals(page)).toContain("店員很親切，服務很好。");
 });
 
 test("摘要重點可以依意見性質篩選，也可以重新產生", async ({ page }) => {
@@ -127,7 +127,7 @@ for (const width of [390, 1280]) {
     const choice = charts.first();
     const opinions = charts.last();
     await expect(charts.getByRole("button")).toHaveCount(0);
-    await expect(choice).toContainText("10 票");
+    await expect(choice).toContainText("9 票");
     await expect(opinions).toContainText(/共 \d+ 則回覆、\d+ 個意見/);
     expect(await charts.evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth))).toBe(true);
     await summary.screenshot({ path: evidence(`issue-78/charts-${width}.png`) });

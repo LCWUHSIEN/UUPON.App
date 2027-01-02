@@ -1348,14 +1348,6 @@ describe("智慧搜尋（關鍵字，#82）", () => {
     expect((await search("新年早餐")).body.missing.reasons).toEqual(["目前的任務、商品與品牌都沒有「新年早餐」。"]);
   });
 
-  it("只給部分會員的活動，不符合的會員搜尋不到，結束後也不透露", async () => {
-    const asFriend = async () => (await app.request(`/api/member/smart-search?q=${encodeURIComponent("好久不見")}`, { headers: { "x-member": "demo-friend" } })).json();
-    expect(names((await search("好久不見")).body.tasks)).toEqual(["日日選物好久不見"]);
-    expect((await asFriend()).tasks).toEqual([]);
-    await call("PUT", "/api/settings/display-time", { displayTime: "2027-02-10T10:00" });
-    expect(JSON.stringify(await asFriend())).not.toContain("日日選物好久不見");
-  });
-
   it("活動已結束、商品過了兌換期限時說明原因，並列出相近項目", async () => {
     const { body } = await search("秋季飲品");
     expect(body.missing.reasons).toEqual(["「雲豆咖啡秋季飲品回饋」活動已在 2026-11-30 結束。"]);
@@ -1505,7 +1497,7 @@ describe("指定消費 API（正式 Migration 005）", () => {
     expect(detail.status).toBe(200);
     expect(detail.body).toMatchObject({ kind: "purchase", minSpend: 150, balance: 0 });
     expect(detail.body.transactions.map((row: { id: string }) => row.id).sort()).toEqual([
-      "demo-pos-100", "demo-pos-180", "demo-pos-daan", "demo-pos-dailypick", "demo-pos-dailypick-october", "demo-pos-dailypick-return", "demo-pos-haoshi", "demo-pos-refunded",
+      "demo-pos-100", "demo-pos-180", "demo-pos-daan", "demo-pos-dailypick", "demo-pos-haoshi", "demo-pos-huantu-offpeak", "demo-pos-refunded",
       "demo-pos-sunnytea", "demo-pos-sunnytea-offpeak", "demo-pos-voided", "demo-pos-wheatfield",
     ]);
     const grant = await post(id);
@@ -1745,7 +1737,7 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
     seedDemo(db);
     cookies.delete(db); // 重建後要重新登入
     expect(db.pragma("foreign_key_check")).toEqual([]);
-    expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(13);
+    expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(12);
     expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(14);
     expect((await ticketList()).body.tickets).toEqual([]);
     expect((await points()).body).toEqual({ balance: 0, transactions: [] });
@@ -1868,7 +1860,7 @@ describe("任務推薦（#8）", () => {
   });
 
   it("沒選興趣時依使用習慣優先推薦：完成任務與兌換都算，其他會員的紀錄不算", async () => {
-    // 示範資料有 18 位模擬會員完成過雲豆咖啡的問卷，不影響這位會員
+    // 示範資料有 17 位模擬會員完成過雲豆咖啡的問卷，不影響這位會員
     await publishCoffeeTasks();
     for (const ids of await orders(false)) expect(ids[0]).not.toBe(coffeePurchase);
     credit(200);
@@ -1878,7 +1870,7 @@ describe("任務推薦（#8）", () => {
 
     const answers = [{ questionIndex: 0, optionId: "interested" }, { questionIndex: 1, text: "少糖" }];
     expect((await call("POST", "/api/member/tasks/campaign-sunnytea-survey/survey", { answers })).status).toBe(201);
-    const preferred = [coffeePurchase, "campaign-sunnytea-purchase", "campaign-sunnytea-off-peak", "campaign-sunnytea-gift-share"];
+    const preferred = [coffeePurchase, "campaign-sunnytea-purchase", "campaign-sunnytea-off-peak"];
     for (const ids of await orders(false)) expect(preferred).toEqual(expect.arrayContaining(ids.slice(1)));
   });
 
@@ -1953,19 +1945,24 @@ describe("問卷摘要與原文回查（#9）", () => {
   const responses = (id: string) => call("GET", `/api/admin/campaigns/${id}/survey-responses`);
   const summary = (id: string) => call("GET", `/api/admin/campaigns/${id}/survey-summary`);
 
-  it("示範資料有一個已結束的雲豆咖啡問卷，帶 18 則模擬文字回覆，名額與發點紀錄一致", async () => {
+  /** 把其中一則回覆改成留了電話，確認原文與交給 AI 的內容都會遮蔽 */
+  const replyWithPhone = () => db.prepare("UPDATE survey_responses SET answers = ? WHERE rowid = (SELECT MIN(rowid) FROM survey_responses WHERE campaign_id = ?)")
+    .run(JSON.stringify(["我會想試試看", "有新品可以打 0912-345-678 通知我。"]), autumn);
+
+  it("示範資料有一個已結束的雲豆咖啡問卷，帶 17 則模擬文字回覆，名額與發點紀錄一致", async () => {
     const res = await responses(autumn);
     expect(res.status).toBe(200);
     expect(res.body.campaignName).toBe("雲豆咖啡秋季飲品回饋");
-    expect(res.body.responses).toHaveLength(18);
-    expect(res.body.responses.map((r: { number: number }) => r.number)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
+    expect(res.body.responses).toHaveLength(17);
+    expect(res.body.responses.map((r: { number: number }) => r.number)).toEqual(Array.from({ length: 17 }, (_, i) => i + 1));
     const records = (await call("GET", `/api/admin/campaigns/${autumn}/task-records`)).body;
-    expect(records.grants).toHaveLength(18);
+    expect(records.grants).toHaveLength(17);
     expect(records.verifications.every((v: { result: string }) => v.result === "passed")).toBe(true);
     expect(await homeCampaignIds()).not.toContain(autumn);
   });
 
   it("原文只有回覆編號、題目與答案，不含會員、驗證編號與時間，電話已遮蔽", async () => {
+    replyWithPhone();
     const { body } = await responses(autumn);
     for (const response of body.responses) expect(Object.keys(response).sort()).toEqual(["answers", "id", "number"]);
     const text = JSON.stringify(body);
@@ -1981,7 +1978,7 @@ describe("問卷摘要與原文回查（#9）", () => {
       .map((r: { answers: { answer: string }[] }) => r.answers[1].answer);
     const verificationOrder = (await call("GET", `/api/admin/campaigns/${autumn}/task-records`)).body.verifications
       .map((v: { id: number }) => v.id);
-    expect(verificationOrder).toHaveLength(18);
+    expect(verificationOrder).toHaveLength(17);
     expect(texts[0]).not.toBe("楓糖拿鐵太甜了，希望可以選半糖。"); // 示範資料第一位會員的回覆
     expect(JSON.stringify((await responses(autumn)).body)).not.toMatch(/member|-0[1-9]\b/);
   });
@@ -2016,9 +2013,9 @@ describe("問卷摘要與原文回查（#9）", () => {
     const res = await summary(autumn);
     expect(res.status).toBe(200);
     expect(res.body.ai).toEqual({ provider: "mock", simulated: true });
-    expect(res.body.responseCount).toBe(18);
+    expect(res.body.responseCount).toBe(17);
     const counts = res.body.choices[0].counts.map((c: { count: number }) => c.count);
-    expect(counts.reduce((a: number, b: number) => a + b, 0)).toBe(18);
+    expect(counts.reduce((a: number, b: number) => a + b, 0)).toBe(17);
     const ids = new Set((await responses(autumn)).body.responses.map((r: { id: string }) => r.id));
     expect(res.body.points.length).toBeGreaterThanOrEqual(3);
     for (const point of res.body.points) {
@@ -2033,7 +2030,7 @@ describe("問卷摘要與原文回查（#9）", () => {
     const res = await summary(autumn);
     expect(res.status).toBe(503);
     expect(res.body.violations.map((v: { code: string }) => v.code)).toEqual(["ai-unavailable"]);
-    expect((await responses(autumn)).body.responses).toHaveLength(18);
+    expect((await responses(autumn)).body.responses).toHaveLength(17);
   });
 
   it("AI 引用別的活動的回覆時視為摘要失敗", async () => {
@@ -2060,12 +2057,12 @@ describe("問卷摘要與原文回查（#9）", () => {
     expect(points.find((p: { title: string }) => p.title.includes("甜度")).kind).toBe("complaint");
     expect(points).toContainEqual({ title: "假日人很多", kind: "other", responseIds: [expect.any(String)] });
     const cited = new Set(points.flatMap((p: { responseIds: string[] }) => p.responseIds));
-    expect(cited.size + uncited.length).toBe(18);
+    expect(cited.size + uncited.length).toBe(17);
     const texts = uncited.map((id: string) => evidence.find((r: { id: string }) => r.id === id).answers[1].answer);
-    expect(texts).toContain("有新品可以打 [已遮蔽] 通知我。");
+    expect(texts).toContain("店員很親切，服務很好。");
   });
 
-  const allAliases = Array.from({ length: 18 }, (_, i) => `r${i + 1}`);
+  const allAliases = Array.from({ length: 17 }, (_, i) => `r${i + 1}`);
 
   it("AI 漏掉回覆或格式不符時，平台指出問題請它重做一次；採用遺漏較少的結果", async () => {
     const point = (title: string, responseIds: string[]) => ({ points: [{ title, kind: "praise", responseIds }] });
@@ -2080,8 +2077,8 @@ describe("問卷摘要與原文回查（#9）", () => {
       return { ...(await summary(autumn)), problems };
     };
 
-    const missed = await run(point("第一次", allAliases.slice(0, 16)), point("第二次", allAliases));
-    expect(missed.problems[1]).toContain("r17、r18");
+    const missed = await run(point("第一次", allAliases.slice(0, 15)), point("第二次", allAliases));
+    expect(missed.problems[1]).toContain("r16、r17");
     expect(missed.body).toMatchObject({ points: [{ title: "第二次" }], uncited: [] });
 
     const invalid = await run(point("太長".repeat(40), allAliases), point("改短", allAliases));
@@ -2090,7 +2087,7 @@ describe("問卷摘要與原文回查（#9）", () => {
 
     // 重做更差或失敗時，保留第一次的結果，遺漏的回覆照樣列出
     for (const worse of [point("第二次", ["r1"]), { points: "格式不符" }, new Error("timeout")]) {
-      const kept = await run(point("第一次", allAliases.slice(0, 17)), worse);
+      const kept = await run(point("第一次", allAliases.slice(0, 16)), worse);
       expect(kept.body.points[0].title).toBe("第一次");
       expect(kept.body.uncited).toHaveLength(1);
     }
@@ -2118,6 +2115,7 @@ describe("問卷摘要與原文回查（#9）", () => {
   });
 
   it("送給摘要供應商的只有開放式題目的去識別化文字", async () => {
+    replyWithPhone();
     let received: unknown;
     app = createApp(db, undefined, {
       surveySummary: { name: "test", simulated: true, summarize: async (input) => { received = input; return { points: [] }; } },
@@ -2125,6 +2123,7 @@ describe("問卷摘要與原文回查（#9）", () => {
     await summary(autumn);
     const text = JSON.stringify(received);
     expect(text).not.toMatch(/0912|demo-survey-member|我會想試試看/);
+    expect(text).toContain("有新品可以打 [已遮蔽] 通知我。");
     expect(text).toContain("你對這次的秋季飲品有什麼想法？");
   });
 
@@ -2620,10 +2619,10 @@ describe("參與概況與問卷回覆數", () => {
   it("概況只回總數與最近 10 筆，新的在前", async () => {
     const { status, body } = await participation(autumn);
     expect(status).toBe(200);
-    expect(body).toMatchObject({ passed: 18, issuedPoints: 360, quota: 100, budget: 2000, rejections: [] });
+    expect(body).toMatchObject({ passed: 17, issuedPoints: 340, quota: 100, budget: 2000, rejections: [] });
     expect(body.recent).toHaveLength(10);
-    expect(body.recent[0]).toMatchObject({ memberId: "demo-survey-member-18", result: "passed", points: 20 });
-    expect(body.recent[9].memberId).toBe("demo-survey-member-09");
+    expect(body.recent[0]).toMatchObject({ memberId: "demo-survey-member-17", result: "passed", points: 20 });
+    expect(body.recent[9].memberId).toBe("demo-survey-member-08");
   });
 
   it("未通過依原因計數，紀錄不帶問卷答案", async () => {
@@ -2644,14 +2643,14 @@ describe("參與概況與問卷回覆數", () => {
     const { campaigns } = (await call("GET", "/api/admin/campaigns")).body;
     const count = (x: string) => campaigns.find((c: { id: string }) => c.id === x).passedCount;
     expect(count(id)).toBe(1);
-    expect(count(autumn)).toBe(18);
+    expect(count(autumn)).toBe(17);
     expect(count("campaign-haoshi-purchase")).toBe(0);
   });
 
   it("活動清單標明品牌問卷的回覆數；其他任務是 null", async () => {
     const { campaigns } = (await call("GET", "/api/admin/campaigns")).body;
     const count = (id: string) => campaigns.find((c: { id: string }) => c.id === id).responseCount;
-    expect(count(autumn)).toBe(18);
+    expect(count(autumn)).toBe(17);
     expect(count("campaign-dailypick-survey")).toBe(0);
     expect(count("campaign-cloudbean-purchase")).toBeNull();
   });
@@ -2659,9 +2658,9 @@ describe("參與概況與問卷回覆數", () => {
   it("問卷原文可以分頁，編號接續；摘要附上每個重點最多 10 則原文", async () => {
     const page = (n: number) => call("GET", `/api/admin/campaigns/${autumn}/survey-responses?page=${n}`);
     const [first, second] = [(await page(1)).body, (await page(2)).body];
-    expect(first).toMatchObject({ total: 18, pageSize: 10 });
+    expect(first).toMatchObject({ total: 17, pageSize: 10 });
     expect(first.responses).toHaveLength(10);
-    expect(second.responses.map((r: { number: number }) => r.number)).toEqual([11, 12, 13, 14, 15, 16, 17, 18]);
+    expect(second.responses.map((r: { number: number }) => r.number)).toEqual([11, 12, 13, 14, 15, 16, 17]);
     expect((await page(0)).status).toBe(422);
     const summary = (await call("GET", `/api/admin/campaigns/${autumn}/survey-summary`)).body;
     expect((await call("GET", `/api/admin/campaigns/${autumn}/survey-choices`)).body).toEqual(summary.choices);
@@ -3221,12 +3220,12 @@ describe("示範商家與任務：累點與兌點", () => {
   it("美妝與汽車各有一間門市、一份 5 題以內的已發布問卷與一個兌換項目，標明虛構；填完問卷可以累點", async () => {
     const categories = (await call("GET", "/api/categories")).body.categories.map((c: { name: string }) => c.name);
     expect(categories).toEqual(["咖啡", "餐飲", "飲料", "美妝", "汽車", "烘焙甜點", "生活零售"]);
-    for (const [id, category, reward] of [["muhe", "beauty", 25], ["huantu", "auto", 20]] as const) {
+    for (const [id, category, reward, other] of [["muhe", "beauty", 25, "ticket-use"], ["huantu", "auto", 20, "off-peak"]] as const) {
       const { brand, stores } = (await call("GET", `/api/member/brands/brand-${id}`)).body;
       expect(brand).toMatchObject({ description: expect.stringMatching(/虛構.*僅供展示/) });
       expect(stores).toHaveLength(1);
       const campaigns = (await call("GET", `/api/member/home?category=${category}`)).body.campaigns as { id: string }[];
-      expect(campaigns.map((c) => c.id)).toEqual([`campaign-${id}-survey`]);
+      expect(campaigns.map((c) => c.id).sort()).toEqual([`campaign-${id}-survey`, `campaign-${id}-${other}`].sort());
       const items = (await call("GET", "/api/member/redemption-items")).body.items as { brand: { id: string } }[];
       expect(items.filter((i) => i.brand.id === `brand-${id}`)).toHaveLength(1);
 
@@ -3284,13 +3283,13 @@ describe("示範商家與任務：累點與兌點", () => {
 });
 
 describe("示範商家的任務", () => {
-  it("每個品牌都有問卷，美妝與汽車以外也有指定消費任務；指定消費任務在示範會員的模擬 POS 有可驗證的交易", async () => {
+  it("每個品牌都有問卷，也有另一種任務；指定消費任務在示範會員的模擬 POS 有可驗證的交易", async () => {
     const campaigns = (await call("GET", "/api/admin/campaigns")).body.campaigns as { brandId: string; templateId: string }[];
     const brands = (await call("GET", "/api/member/brands")).body.brands as { id: string }[];
     expect(brands.length).toBe(7);
     for (const brand of brands) {
       const kinds = new Set(campaigns.filter((c) => c.brandId === brand.id).map((c) => c.templateId));
-      expect([brand.id, [...kinds]]).toEqual([brand.id, ["brand-muhe", "brand-huantu"].includes(brand.id) ? ["survey"] : expect.arrayContaining(["purchase", "survey"])]);
+      expect([brand.id, [...kinds]]).toEqual([brand.id, expect.arrayContaining(["survey", ({ "brand-muhe": "ticket-use", "brand-huantu": "off-peak" } as Record<string, string>)[brand.id] ?? "purchase"])]);
     }
     for (const [id, pos] of [
       ["campaign-wheatfield-purchase", "demo-pos-wheatfield"],
@@ -4316,7 +4315,7 @@ describe("排程發布（ADR 0023）", () => {
   });
 });
 
-describe("離峰消費、好久不見、用券回饋、好友同享（ADR 0024）", () => {
+describe("離峰消費與用券回饋（ADR 0024）", () => {
   const as = async (memberId: string, method: string, path: string, body?: unknown) => {
     const res = await app.request(`/api/member${path}`, {
       method, headers: { "content-type": "application/json", "x-member": memberId }, body: body === undefined ? undefined : JSON.stringify(body),
@@ -4327,28 +4326,11 @@ describe("離峰消費、好久不見、用券回饋、好友同享（ADR 0024�
   const code = (res: { body: { violations: { code: string }[] } }) => res.body.violations[0].code;
   const redeem = async (memberId: string, itemId: string, expectedPoints: number) =>
     (await as(memberId, "POST", "/redemptions", { itemId, requestId: crypto.randomUUID(), expectedPoints })).body.ticketId as string;
-  const gift = async (from: string, to: string, ticketId: string) => {
-    await as(from, "POST", `/tickets/${ticketId}/gift`, {});
-    const token = db.prepare("SELECT token FROM ticket_gifts WHERE ticket_id = ?").pluck().get(ticketId) as string;
-    expect((await as(to, "POST", `/gifts/${token}/claim`)).status).toBe(200);
-  };
-
   it("離峰消費：指定時段的交易才發點", async () => {
     const path = "/tasks/campaign-sunnytea-off-peak/purchase";
     expect(code(await as(an, "POST", path, { transactionId: "demo-pos-sunnytea" }))).toBe("purchase-outside-hours");
     expect((await as(an, "POST", path, { transactionId: "demo-pos-sunnytea-offpeak" })).body.transaction.delta).toBe(25);
-  });
-
-  it("好久不見：只有久未消費的會員看得到，回訪那一筆才發點", async () => {
-    const id = "campaign-dailypick-win-back";
-    const visible = async (m: string) => (await as(m, "GET", "/home")).body.campaigns.some((c: { id: string }) => c.id === id);
-    expect(await visible(an)).toBe(true);
-    expect(await visible(le)).toBe(false);
-    expect((await as(le, "GET", "/brands/brand-dailypick")).body.campaigns.map((c: { id: string }) => c.id)).not.toContain(id);
-    expect((await as(le, "GET", `/tasks/${id}`)).body.eligibility).toBe("not-invited");
-    expect(code(await as(an, "POST", `/tasks/${id}/purchase`, { transactionId: "demo-pos-dailypick" }))).toBe("purchase-too-recent");
-    expect((await as(an, "POST", `/tasks/${id}/purchase`, { transactionId: "demo-pos-dailypick-return" })).status).toBe(201);
-    expect((await as(an, "GET", `/tasks/${id}`)).body.eligibility).toBe("already-claimed");
+    expect((await as(an, "POST", "/tasks/campaign-huantu-off-peak/purchase", { transactionId: "demo-pos-huantu-offpeak" })).body.transaction.delta).toBe(45);
   });
 
   it("用券回饋：核銷後才有紀錄可選，一筆核銷只能發點一次", async () => {
@@ -4367,19 +4349,13 @@ describe("離峰消費、好久不見、用券回饋、好友同享（ADR 0024�
     expect(code(await as(le, "POST", `/tasks/${other}/ticket`, { recordId: record.id }))).toBe("ticket-already-used");
   });
 
-  it("好友同享：好友領取後贈送者可以領點；同一位好友在同一品牌只算一次", async () => {
-    const id = "campaign-sunnytea-gift-share";
-    await gift(le, an, await redeem(le, "redemption-sunnytea-oolong", 20));
-    const [record] = (await as(le, "GET", `/tasks/${id}`)).body.records;
-    expect(record).toMatchObject({ detail: "送給小安", occurredAt: "2026-12-20T10:00" });
-    expect((await as(an, "GET", `/tasks/${id}`)).body.records).toEqual([]);
-    expect((await as(le, "POST", `/tasks/${id}/ticket`, { recordId: record.id })).status).toBe(201);
-
-    const other = await createDraft({ brandId: "brand-sunnytea", storeIds: ["store-sunnytea-shilin"], templateId: "gift-share", templateFields: {} });
-    await act(other, "approve-and-publish");
-    await gift(le, an, await redeem(le, "redemption-sunnytea-wintermelon", 25));
-    const second = (await as(le, "GET", `/tasks/${other}`)).body.records.find((r: { used: boolean }) => !r.used);
-    expect(code(await as(le, "POST", `/tasks/${other}/ticket`, { recordId: second.id }))).toBe("gift-friend-repeated");
+  it("任務模板只有四種，不能再用移除的模板", async () => {
+    expect((await call("GET", "/api/templates")).body.templates.map((t: { name: string }) => t.name)).toEqual(["品牌問卷", "指定消費", "離峰消費", "用券回饋"]);
+    for (const templateId of ["win-back", "gift-share"]) {
+      const id = await createDraft({ templateId, templateFields: {} });
+      const res = await act(id, "approve-and-publish");
+      expect(res.body.violations.map((v: { code: string }) => v.code)).toContain("unknown-template");
+    }
   });
 
   it("示範的已排程活動在發布日前看不到", async () => {

@@ -11,7 +11,6 @@ import { AiError, failAi, invalidOutput } from "./ai/failure";
 import type { SmartSearchProvider } from "./ai/smart-search";
 import { listCampaigns, type Campaign } from "./campaigns";
 import type { Db } from "./db";
-import { isInvited } from "./invitations";
 import { brandDirectory, memberCampaign, visibleCampaigns } from "./member";
 import { grantUsage } from "./points";
 import { expiredRedemptionItems, redemptionItems } from "./redemptions";
@@ -49,9 +48,9 @@ function searchable(db: Db, memberId: string, q: string) {
       };
     };
 
-    // 只有發布過、已經過了結束日的活動才說明原因；其他看不到的活動一律當作不存在。只給部分會員的，以結束當天判斷是不是對象
+    // 只有發布過、已經過了結束日的活動才說明原因；其他看不到的活動一律當作不存在
     const endedTasks = listCampaigns(db).flatMap((c): PastEntry[] =>
-      c.endDate && displayStatus(c, today) === "ended" && isInvited(db, memberId, c, `${c.endDate}T23:59`)
+      c.endDate && displayStatus(c, today) === "ended"
         ? [{ kind: "task", endedOn: c.endDate, ...taskText(c).text }] : []);
     const expiredItems = expiredRedemptionItems(db).flatMap((item): PastEntry[] =>
       item.expiresOn ? [{ kind: "product", endedOn: item.expiresOn, ...itemText(item) }] : []);
