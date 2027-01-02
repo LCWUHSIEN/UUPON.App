@@ -3467,6 +3467,8 @@ describe("品牌與產品的圖片", () => {
       expect(res.status).toBe(200);
       expect(requests).toHaveLength(1);
       expect(requests[0].input).toMatchObject({ name: "新春優惠", category: "生活零售", description: "提供當季花束與盆栽" });
+      // 只寫「車身表面」時，模型會畫出一片拆下來的車門
+      expect(requests[0].instruction).toMatch(/whole.*never a detached part/);
       expect(prompts).toHaveLength(1);
       expect(prompts[0]).toContain("A spring bouquet in a glass vase");
       expect(prompts[0]).not.toMatch(/[\u4e00-\u9fff]/);
