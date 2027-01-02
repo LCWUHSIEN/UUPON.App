@@ -26,7 +26,7 @@ test("活動清單：待辦排前面，標籤顯示數量；搜尋與品牌篩�
   const total = await names(page).count();
   await expect(page.getByRole("button", { name: `全部 ${total}`, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "待審核 1", exact: true })).toBeVisible();
-  await expect(page.getByRole("row", { name: /雲豆咖啡秋季飲品回饋/ })).toContainText("18／100");
+  await expect(page.getByRole("row", { name: /雲豆咖啡秋季飲品回饋/ })).toContainText("17／100");
   await page.screenshot({ path: evidence("admin-guidance/1-list.png") });
 
   await page.getByLabel("品牌", { exact: true }).selectOption({ label: "雲豆咖啡" });
@@ -68,7 +68,7 @@ test("已發布的活動：最上面是參與概況；下架前說明影響，�
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/admin/campaigns/campaign-cloudbean-autumn-survey");
   const stats = page.getByRole("region", { name: "參與概況" });
-  for (const text of ["名額 100 人，還剩 82 人", "預算 2,000 點，已用 18%", "已結束"]) await expect(stats).toContainText(text);
+  for (const text of ["名額 100 人，還剩 83 人", "預算 2,000 點，已用 17%", "已結束"]) await expect(stats).toContainText(text);
 
   await page.goto(`/admin/campaigns/${published}`);
   await expect(stats).toContainText("42 天");

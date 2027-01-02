@@ -62,7 +62,7 @@ export function memberTask(db: Db, memberId: string, campaignId: string): TaskDe
       return { ...common, kind: "ticket",
         requirement: template.requirement(campaign.templateFields),
         balance: pointBalance(db, memberId),
-        records: memberTicketRecords(db, memberId, campaign, template.ticket.activity),
+        records: memberTicketRecords(db, memberId, campaign),
       };
     }
     throw new HttpError(404, "找不到可參與的任務");

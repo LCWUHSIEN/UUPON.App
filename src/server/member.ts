@@ -4,7 +4,6 @@ import { isOpenAt, type WeeklyHours } from "../shared/hours";
 import { findCampaign, listCampaigns, type Campaign } from "./campaigns";
 import type { Db } from "./db";
 import { imageUrl } from "./images";
-import { isInvited } from "./invitations";
 import { easyTasks } from "./recommendations";
 import { displayDate, getDisplayTime } from "./settings";
 
@@ -30,10 +29,10 @@ const toBrand = (r: BrandRow) => ({
   photoUrl: imageUrl(r.photo_image_id),
 });
 
-/** 會員看得到的活動，包含還沒開始的預告；只給部分會員的任務，不符合的會員看不到 */
+/** 會員看得到的活動，包含還沒開始的預告 */
 export function visibleCampaigns(db: Db, memberId: string): Campaign[] {
   const today = displayDate(db);
-  return listCampaigns(db).filter((c) => isVisibleToMembers(c, today) && isInvited(db, memberId, c));
+  return listCampaigns(db).filter((c) => isVisibleToMembers(c, today));
 }
 
 export function memberCampaign(db: Db, c: Campaign) {

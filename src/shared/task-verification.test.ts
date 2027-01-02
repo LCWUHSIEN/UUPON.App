@@ -13,7 +13,7 @@ const campaign = {
   quota: 2,
   budget: 100,
 };
-const unused = { claimed: false, issuedCount: 0, issuedPoints: 0, invited: true };
+const unused = { claimed: false, issuedCount: 0, issuedPoints: 0 };
 const today = "2026-12-20";
 
 describe("共用發點資格", () => {
@@ -38,9 +38,8 @@ describe("共用發點資格", () => {
     expect(taskGrantEligibility(campaign, today, { ...unused, claimed: true, issuedCount: 2, issuedPoints: 100 })).toBe("already-claimed");
   });
 
-  it("看得到預告但還沒到開始日，或不是邀請對象，都不能發點", () => {
+  it("看得到預告但還沒到開始日，不能發點", () => {
     expect(taskGrantEligibility({ ...campaign, startDate: "2026-12-21", publishDate: today }, today, unused)).toBe("not-started");
-    expect(taskGrantEligibility(campaign, today, { ...unused, invited: false })).toBe("not-invited");
   });
 
   it("品牌問卷與指定消費可沿用同一個發點資格函式", () => {

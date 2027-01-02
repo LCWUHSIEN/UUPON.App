@@ -8,7 +8,6 @@ import drink from "../../shared/drink.webp";
 import lifestyle from "../member/images/lifestyle.webp";
 import cloudbeanPurchase from "../member/images/campaigns/cloudbean-purchase.webp";
 import dailypickSurvey from "../member/images/campaigns/dailypick-survey.webp";
-import dailypickWinBack from "../member/images/campaigns/dailypick-win-back.webp";
 import haoshiSurvey from "../member/images/campaigns/haoshi-survey.webp";
 import haoshiTicketUse from "../member/images/campaigns/haoshi-ticket-use.webp";
 import sunnyteaOffPeak from "../member/images/campaigns/sunnytea-off-peak.webp";
@@ -24,7 +23,6 @@ const categoryImages: Record<string, string> = { coffee, dining, bakery, drinks:
 const campaignImages: Partial<Record<string, string>> = {
   "campaign-cloudbean-purchase": cloudbeanPurchase,
   "campaign-dailypick-survey": dailypickSurvey,
-  "campaign-dailypick-win-back": dailypickWinBack,
   "campaign-haoshi-survey": haoshiSurvey,
   "campaign-haoshi-ticket-use": haoshiTicketUse,
   "campaign-sunnytea-off-peak": sunnyteaOffPeak,

@@ -1,9 +1,6 @@
 import { weekdayOf, weekdaysText } from "./hours";
-import {
-  isReturningMember, verifyOffPeak, verifyPurchase, verifyReturn, type PurchaseCampaign, type PurchaseEvidence, type PurchaseRejection,
-} from "./purchase";
+import { verifyOffPeak, verifyPurchase, type PurchaseCampaign, type PurchaseEvidence, type PurchaseRejection } from "./purchase";
 import { addDays, periodDays } from "./schedule";
-import type { TicketActivity } from "./ticket-task";
 
 /** 模板專屬欄位的描述，點鑽管理端依此畫出表單。lines：一行一筆的文字清單；choices：選擇題的清單，每題有題目與選項（ChoiceQuestion）；weekdays：星期（0 = 星期日）的陣列；time：HH:MM。 */
 export interface TemplateField {
@@ -41,10 +38,7 @@ interface SurveyTemplate {
 }
 
 interface PurchaseTemplate {
-  /** history：會員在活動品牌所有已完成交易的時間 */
-  verify(campaign: PurchaseCampaign, transaction: PurchaseEvidence, displayTime: string, history: readonly string[]): PurchaseRejection | "invalid-task" | "eligible";
-  /** 只給部分會員的任務：不符合的會員看不到活動 */
-  invites?(campaign: PurchaseCampaign, displayTime: string, history: readonly string[]): boolean;
+  verify(campaign: PurchaseCampaign, transaction: PurchaseEvidence, displayTime: string): PurchaseRejection | "invalid-task" | "eligible";
 }
 
 /** 任務模板：任務的種類。新增種類 = 新增一筆登記，點鑽管理端只能從登記表中選擇。 */
@@ -69,8 +63,8 @@ export interface TaskTemplate {
   survey?: SurveyTemplate;
   /** 以模擬 POS 交易驗證的任務 */
   purchase?: PurchaseTemplate;
-  /** 以票券紀錄驗證的任務：核銷票券，或好友領取贈送的票券 */
-  ticket?: { activity: TicketActivity };
+  /** 以票券核銷紀錄驗證的任務 */
+  ticket?: true;
 }
 
 export const MAX_SURVEY_QUESTIONS = 10;
@@ -240,28 +234,6 @@ const offPeak: TaskTemplate = {
   purchase: { verify: verifyOffPeak },
 };
 
-const MIN_INACTIVE_DAYS = 7;
-const MAX_INACTIVE_DAYS = 365;
-
-const winBack: TaskTemplate = {
-  id: "win-back",
-  name: "好久不見",
-  maxDays: 90,
-  minReward: 1,
-  maxReward: 500,
-  fields: [minSpendField, { key: "inactiveDays", label: `多久沒有消費（天，${MIN_INACTIVE_DAYS}–${MAX_INACTIVE_DAYS}）`, kind: "number" }],
-  checkFields(fields) {
-    const { inactiveDays: n } = fields;
-    const valid = typeof n === "number" && Number.isInteger(n) && n >= MIN_INACTIVE_DAYS && n <= MAX_INACTIVE_DAYS;
-    return [...checkMinSpend("好久不見", fields), ...(valid ? [] : [`好久不見的天數須為 ${MIN_INACTIVE_DAYS}–${MAX_INACTIVE_DAYS} 天`])];
-  },
-  suggestedReward: 50,
-  draftFields: ({ constraints }) => ({ minSpend: draftMinSpend(constraints), inactiveDays: Number(constraints.match(/(\d+)\s*天/)?.[1] ?? 30) }),
-  requirement: (fields) =>
-    `距離上次消費滿 ${String(fields.inactiveDays)} 天後，再到適用門市消費滿 NT$${String(fields.minSpend)}，出示 QR code 核銷。`,
-  purchase: { verify: verifyReturn, invites: isReturningMember },
-};
-
 const ticketUse: TaskTemplate = {
   id: "ticket-use",
   name: "用券回饋",
@@ -273,25 +245,11 @@ const ticketUse: TaskTemplate = {
   suggestedReward: 10,
   draftFields: () => ({}),
   requirement: () => "活動期間在適用門市核銷一張這個品牌的票券，再選擇那一筆核銷紀錄。",
-  ticket: { activity: "use" },
-};
-
-const giftShare: TaskTemplate = {
-  id: "gift-share",
-  name: "好友同享",
-  maxDays: 90,
-  minReward: 1,
-  maxReward: 50,
-  fields: [],
-  checkFields: () => [],
-  suggestedReward: 10,
-  draftFields: () => ({}),
-  requirement: () => "活動期間把這個品牌的票券送給好友，好友領取後，再選擇那一筆贈送紀錄。同一位好友在同一個品牌只能計算一次。",
-  ticket: { activity: "gift" },
+  ticket: true,
 };
 
 export const taskTemplates: Record<string, TaskTemplate> = Object.fromEntries(
-  [survey, purchase, offPeak, winBack, ticketUse, giftShare].map((t) => [t.id, t]),
+  [survey, purchase, offPeak, ticketUse].map((t) => [t.id, t]),
 );
 
 export function getTaskTemplate(id: string | null): TaskTemplate | undefined {
