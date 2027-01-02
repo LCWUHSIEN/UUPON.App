@@ -586,9 +586,7 @@ html:has(.ui-save-bar) { scroll-padding-block-end: calc(6rem + env(safe-area-ins
 
 .ui-campaign-photo { display: block; width: 100%; height: clamp(8rem, 30vw, 15rem); object-fit: cover; object-position: right center; border-radius: var(--radius-container); }
 .ui-distribution { margin: 0; min-width: 0; border-top: 1px solid var(--color-border); padding-top: var(--spacing-4); overflow-wrap: anywhere; }
-.ui-distribution-body { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: var(--spacing-4); }
-.ui-distribution-pie { width: min(9rem, 100%); aspect-ratio: 1; border-radius: 50%; }
-.ui-distribution ul { list-style: none; flex: 1 1 16rem; min-width: 0; margin: 0; padding: 0; display: grid; gap: var(--spacing-3); }
+.ui-distribution ul { list-style: none; min-width: 0; margin: 0; padding: 0; display: grid; gap: var(--spacing-3); }
 .ui-distribution li { min-width: 0; font-variant-numeric: tabular-nums; }
 .ui-distribution li > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--spacing-1); }
 .ui-distribution i { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: var(--spacing-2); }

@@ -119,22 +119,18 @@ test("會員填寫開放式題目，點鑽人員在同一活動看到去識別�
 });
 
 for (const width of [390, 1280]) {
-  test(`摘要圖表獨立切換與其他意見篩選 ${width}`, async ({ page }) => {
+  test(`摘要圖表固定為柱狀圖，重點可篩選其他意見 ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/admin/campaigns/${autumn}#survey-summary`);
     const summary = page.getByTestId("survey-summary");
     const charts = summary.getByRole("figure");
     const choice = charts.first();
     const opinions = charts.last();
-    await expect(choice.getByRole("button", { name: "柱狀圖", pressed: true })).toBeVisible();
-    await expect(opinions.getByRole("button", { name: "圓餅圖", pressed: true })).toBeVisible();
+    await expect(charts.getByRole("button")).toHaveCount(0);
     await expect(choice).toContainText("10 票");
     await expect(opinions).toContainText(/共 \d+ 則回覆、\d+ 個意見/);
     expect(await charts.evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth))).toBe(true);
     await summary.screenshot({ path: evidence(`issue-78/charts-${width}.png`) });
-    await choice.getByRole("button", { name: "圓餅圖" }).click();
-    await opinions.getByRole("button", { name: "柱狀圖" }).click();
-    await expect(choice.getByRole("button", { name: "圓餅圖", pressed: true })).toBeVisible();
     await summary.getByRole("button", { name: /^其他意見/ }).click();
     await expect(summary.getByTestId(/^summary-point-/)).toHaveCount(1);
     await expect(summary.getByTestId("summary-uncited")).toBeVisible();
