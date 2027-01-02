@@ -67,7 +67,7 @@ for (const [path, id] of [["/tasks", "campaign-haoshi-purchase"], ["/surveys", "
 
 test("示範活動與問卷各用不同圖片，點圖片也能進入任務", async ({ page }) => {
   const sources = new Set<string>();
-  for (const [route, count] of [["/tasks", 6], ["/surveys", 6]] as const) {
+  for (const [route, count] of [["/tasks", 8], ["/surveys", 6]] as const) {
     await page.goto(route);
     const cards = page.getByRole("main").getByTestId(/^(campaign|recommendation)-/);
     await expect(cards).toHaveCount(count);

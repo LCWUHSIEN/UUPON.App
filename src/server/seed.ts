@@ -162,12 +162,13 @@ export function seedDemo(db: Db): void {
     pos.run("demo-pos-wheatfield", DEMO_MEMBER_ID, "brand-wheatfield", "store-wheatfield-zhongshan", 120, "2026-12-20T09:52", "completed");
     pos.run("demo-pos-sunnytea", DEMO_MEMBER_ID, "brand-sunnytea", "store-sunnytea-shilin", 75, "2026-12-20T09:54", "completed");
     pos.run("demo-pos-dailypick", DEMO_MEMBER_ID, "brand-dailypick", "store-dailypick-nangang", 260, "2026-12-20T09:56", "completed");
-    // 離峰消費：12/17 是星期四下午
+    // 離峰消費：12/17 是星期四下午，12/16 是星期三上午
     pos.run("demo-pos-sunnytea-offpeak", DEMO_MEMBER_ID, "brand-sunnytea", "store-sunnytea-shilin", 90, "2026-12-17T15:10", "completed");
+    pos.run("demo-pos-huantu-offpeak", DEMO_MEMBER_ID, "brand-huantu", "store-huantu-wenshan", 450, "2026-12-16T10:20", "completed");
   })();
 }
 
-/** 離峰消費與用券回饋各一個已發布的活動，以及一個已排程的活動 */
+/** 離峰消費與用券回饋各兩個已發布的活動，以及一個已排程的活動 */
 function seedStickinessTasks(db: Db, now: string) {
   const campaign = db.prepare(
     `INSERT INTO campaigns (id, status, name, brand_id, template_id, template_fields, copy, publish_date, start_date, end_date,
@@ -179,6 +180,12 @@ function seedStickinessTasks(db: Db, now: string) {
     { id: "campaign-sunnytea-off-peak", name: "晴茶飲平日午茶", brandId: "brand-sunnytea", templateId: "off-peak",
       fields: { minSpend: 60, days: [1, 2, 3, 4, 5], from: "14:00", to: "17:00" }, copy: "平日下午來杯茶",
       reward: 25, quota: 200, budget: 5000, storeId: "store-sunnytea-shilin" },
+    { id: "campaign-huantu-off-peak", name: "緩途車坊早晨洗車", brandId: "brand-huantu", templateId: "off-peak",
+      fields: { minSpend: 300, days: [1, 2, 3, 4, 5], from: "09:00", to: "12:00" }, copy: "平日早上把愛車洗乾淨",
+      reward: 45, quota: 100, budget: 4500, storeId: "store-huantu-wenshan" },
+    { id: "campaign-muhe-ticket-use", name: "沐禾日常帶券換身體乳", brandId: "brand-muhe", templateId: "ticket-use",
+      fields: {}, copy: "把兌換好的身體乳帶回家",
+      reward: 20, quota: 150, budget: 3000, storeId: "store-muhe-wenshan" },
     { id: "campaign-haoshi-ticket-use", name: "好食堂用券回饋", brandId: "brand-haoshi", templateId: "ticket-use",
       fields: {}, copy: "用掉票券，再拿點數",
       reward: 10, quota: 200, budget: 2000, storeId: "store-haoshi-neihu" },

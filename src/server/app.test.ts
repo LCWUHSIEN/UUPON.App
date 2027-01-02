@@ -1497,7 +1497,7 @@ describe("指定消費 API（正式 Migration 005）", () => {
     expect(detail.status).toBe(200);
     expect(detail.body).toMatchObject({ kind: "purchase", minSpend: 150, balance: 0 });
     expect(detail.body.transactions.map((row: { id: string }) => row.id).sort()).toEqual([
-      "demo-pos-100", "demo-pos-180", "demo-pos-daan", "demo-pos-dailypick", "demo-pos-haoshi", "demo-pos-refunded",
+      "demo-pos-100", "demo-pos-180", "demo-pos-daan", "demo-pos-dailypick", "demo-pos-haoshi", "demo-pos-huantu-offpeak", "demo-pos-refunded",
       "demo-pos-sunnytea", "demo-pos-sunnytea-offpeak", "demo-pos-voided", "demo-pos-wheatfield",
     ]);
     const grant = await post(id);
@@ -1737,7 +1737,7 @@ describe("Migration 005 初始化、重啟與保留資料", () => {
     seedDemo(db);
     cookies.delete(db); // 重建後要重新登入
     expect(db.pragma("foreign_key_check")).toEqual([]);
-    expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(11);
+    expect(db.prepare("SELECT COUNT(*) FROM pos_transactions").pluck().get()).toBe(12);
     expect((await call("GET", "/api/member/redemption-items")).body.items).toHaveLength(14);
     expect((await ticketList()).body.tickets).toEqual([]);
     expect((await points()).body).toEqual({ balance: 0, transactions: [] });
@@ -3220,12 +3220,12 @@ describe("示範商家與任務：累點與兌點", () => {
   it("美妝與汽車各有一間門市、一份 5 題以內的已發布問卷與一個兌換項目，標明虛構；填完問卷可以累點", async () => {
     const categories = (await call("GET", "/api/categories")).body.categories.map((c: { name: string }) => c.name);
     expect(categories).toEqual(["咖啡", "餐飲", "飲料", "美妝", "汽車", "烘焙甜點", "生活零售"]);
-    for (const [id, category, reward] of [["muhe", "beauty", 25], ["huantu", "auto", 20]] as const) {
+    for (const [id, category, reward, other] of [["muhe", "beauty", 25, "ticket-use"], ["huantu", "auto", 20, "off-peak"]] as const) {
       const { brand, stores } = (await call("GET", `/api/member/brands/brand-${id}`)).body;
       expect(brand).toMatchObject({ description: expect.stringMatching(/虛構.*僅供展示/) });
       expect(stores).toHaveLength(1);
       const campaigns = (await call("GET", `/api/member/home?category=${category}`)).body.campaigns as { id: string }[];
-      expect(campaigns.map((c) => c.id)).toEqual([`campaign-${id}-survey`]);
+      expect(campaigns.map((c) => c.id).sort()).toEqual([`campaign-${id}-survey`, `campaign-${id}-${other}`].sort());
       const items = (await call("GET", "/api/member/redemption-items")).body.items as { brand: { id: string } }[];
       expect(items.filter((i) => i.brand.id === `brand-${id}`)).toHaveLength(1);
 
@@ -3283,13 +3283,13 @@ describe("示範商家與任務：累點與兌點", () => {
 });
 
 describe("示範商家的任務", () => {
-  it("每個品牌都有問卷，美妝與汽車以外也有指定消費任務；指定消費任務在示範會員的模擬 POS 有可驗證的交易", async () => {
+  it("每個品牌都有問卷，也有另一種任務；指定消費任務在示範會員的模擬 POS 有可驗證的交易", async () => {
     const campaigns = (await call("GET", "/api/admin/campaigns")).body.campaigns as { brandId: string; templateId: string }[];
     const brands = (await call("GET", "/api/member/brands")).body.brands as { id: string }[];
     expect(brands.length).toBe(7);
     for (const brand of brands) {
       const kinds = new Set(campaigns.filter((c) => c.brandId === brand.id).map((c) => c.templateId));
-      expect([brand.id, [...kinds]]).toEqual([brand.id, ["brand-muhe", "brand-huantu"].includes(brand.id) ? ["survey"] : expect.arrayContaining(["purchase", "survey"])]);
+      expect([brand.id, [...kinds]]).toEqual([brand.id, expect.arrayContaining(["survey", ({ "brand-muhe": "ticket-use", "brand-huantu": "off-peak" } as Record<string, string>)[brand.id] ?? "purchase"])]);
     }
     for (const [id, pos] of [
       ["campaign-wheatfield-purchase", "demo-pos-wheatfield"],
@@ -4330,6 +4330,7 @@ describe("離峰消費與用券回饋（ADR 0024）", () => {
     const path = "/tasks/campaign-sunnytea-off-peak/purchase";
     expect(code(await as(an, "POST", path, { transactionId: "demo-pos-sunnytea" }))).toBe("purchase-outside-hours");
     expect((await as(an, "POST", path, { transactionId: "demo-pos-sunnytea-offpeak" })).body.transaction.delta).toBe(25);
+    expect((await as(an, "POST", "/tasks/campaign-huantu-off-peak/purchase", { transactionId: "demo-pos-huantu-offpeak" })).body.transaction.delta).toBe(45);
   });
 
   it("用券回饋：核銷後才有紀錄可選，一筆核銷只能發點一次", async () => {
