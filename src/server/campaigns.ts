@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { placements, reviewCampaign, type CampaignDraft, type Violation } from "../shared/campaign";
+import { withDefaultStores } from "../shared/campaign-draft";
 import {
   actionsRequiringReason,
   applyAction,
@@ -184,7 +185,8 @@ function savePhoto(db: Db, id: string, actor: string, photo?: Uint8Array | null,
   log(db, id, actor, photo ? "upload-image" : "remove-image", "活動圖片");
 }
 
-export function createCampaign(db: Db, actor: string, draft: CampaignDraft, photo?: Uint8Array | null, copyFrom?: string): Campaign {
+export function createCampaign(db: Db, actor: string, input: CampaignDraft, photo?: Uint8Array | null, copyFrom?: string): Campaign {
+  const draft = withDefaultStores(input, brandStores(db));
   checkReferences(db, draft);
   const id = randomUUID();
   const now = wallClock();
@@ -197,7 +199,8 @@ export function createCampaign(db: Db, actor: string, draft: CampaignDraft, phot
   return findCampaign(db, id);
 }
 
-export function updateCampaign(db: Db, id: string, actor: string, draft: CampaignDraft, photo?: Uint8Array | null): Campaign {
+export function updateCampaign(db: Db, id: string, actor: string, input: CampaignDraft, photo?: Uint8Array | null): Campaign {
+  const draft = withDefaultStores(input, brandStores(db));
   const before = findCampaign(db, id);
   if (!canEdit(before.status)) throw new HttpError(409, "只有草稿和待審核的活動可以修改");
   checkReferences(db, draft);

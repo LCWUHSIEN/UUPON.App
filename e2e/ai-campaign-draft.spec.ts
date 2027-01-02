@@ -68,7 +68,9 @@ test("留空的選填欄位先告知，可以返回填寫；產生 3 個方案�
 
   await expect(page.getByTestId(/^candidate-/)).toHaveCount(3);
   await expect(page.getByText("模擬 AI：只驗證操作流程")).toBeVisible();
-  await expect(fact(candidate(page, 1), "獎勵")).toHaveText("50 點AI 建議");
+  await expect(fact(candidate(page, 1), "獎勵")).toHaveText("50 點");
+  // 比較方案時不標來源；建立後在活動頁才列出哪些是 AI 建議
+  await expect(candidate(page, 1).getByText("AI 建議")).toHaveCount(0);
   await expect(fact(candidate(page, 1), "文案風格")).toHaveText("品牌專屬");
   await expect(fact(candidate(page, 1), "贈品")).toHaveText("沒有贈品");
   const before = [await title(page, 1), await title(page, 2), await title(page, 3)];

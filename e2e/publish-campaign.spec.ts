@@ -110,3 +110,19 @@ test("超出預算的活動核准並發布時被擋下並列出原因", async ({
   await page.waitForLoadState("networkidle");
   await expect(page.getByText("超支測試活動")).toHaveCount(0);
 });
+
+test("沒有勾選適用門市時，儲存後套用所有門市；取消全部勾選再儲存也一樣", async ({ page }) => {
+  await page.goto("/admin/campaigns/new");
+  await page.getByLabel("活動名稱", { exact: true }).fill("全門市活動");
+  await page.getByLabel("品牌", { exact: true }).selectOption({ label: "雲豆咖啡" });
+  const stores = ["雲豆咖啡 信義店", "雲豆咖啡 大安店"].map((name) => page.getByLabel(name, { exact: true }));
+  await expect(page.getByText("沒有勾選時，所有門市都適用。")).toBeVisible();
+  await page.getByRole("button", { name: "建立草稿" }).click();
+  await expect(page.getByRole("region", { name: "狀態與審核" })).toBeVisible();
+  for (const store of stores) await expect(store).toBeChecked();
+  for (const store of stores) await store.uncheck();
+  await page.getByLabel("活動文案", { exact: true }).fill("歡迎參加");
+  await page.getByRole("button", { name: "儲存修改" }).click();
+  await expect(page.getByText("已儲存")).toBeVisible();
+  for (const store of stores) await expect(store).toBeChecked();
+});

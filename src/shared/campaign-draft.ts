@@ -33,3 +33,7 @@ export function withAutoBudget<T extends BudgetFields>(draft: T, patch: Partial<
   const follows = !("budget" in patch) && ("reward" in patch || "quota" in patch) && (draft.budget === null || draft.budget === cost(draft));
   return follows ? { ...next, budget: cost(next) } : next;
 }
+
+/** 沒有選適用門市時，品牌的所有門市都適用。還沒選品牌或品牌沒有門市時維持空的，由審核規則提醒。 */
+export const withDefaultStores = (draft: CampaignDraft, brandStores: Record<string, string[]>): CampaignDraft =>
+  draft.storeIds.length > 0 || !draft.brandId ? draft : { ...draft, storeIds: brandStores[draft.brandId] ?? [] };
