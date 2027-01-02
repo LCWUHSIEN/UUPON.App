@@ -74,8 +74,9 @@ export function seedDemo(db: Db): void {
     product.run("product-cloudbean-beans", "brand-cloudbean", "季節單品豆", "每季更換的淺焙咖啡豆");
     product.run("product-wheatfield-sourdough", "brand-wheatfield", "鄉村酸種麵包", "長時間發酵的酸種麵包");
 
+    // 目標客群由所有品牌共用，只描述是哪一群人，不寫特定商品
     const audience = db.prepare("INSERT INTO audiences (id, name, description) VALUES (?, ?, ?)");
-    audience.run("audience-office", "上班族咖啡愛好者", "平日早上購買外帶咖啡的上班族");
+    audience.run("audience-office", "上班族", "平日通勤、重視方便與省時");
     audience.run("audience-students", "學生族群", "重視優惠、常在下午時段消費");
 
     const store = db.prepare(

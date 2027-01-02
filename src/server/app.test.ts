@@ -3283,6 +3283,12 @@ describe("示範商家與任務：累點與兌點", () => {
 });
 
 describe("示範商家的任務", () => {
+  it("示範的目標客群由所有品牌共用，不含特定商品", async () => {
+    const { items } = (await call("GET", "/api/admin/audiences")).body as { items: { name: string; description: string }[] };
+    expect(items.map((a) => a.name).sort()).toEqual(["上班族", "學生族群"].sort());
+    for (const a of items) expect(a.name + a.description).not.toMatch(/咖啡|餐|茶|麵包|保養|車/);
+  });
+
   it("每個品牌都有問卷，也有另一種任務；指定消費任務在示範會員的模擬 POS 有可驗證的交易", async () => {
     const campaigns = (await call("GET", "/api/admin/campaigns")).body.campaigns as { brandId: string; templateId: string }[];
     const brands = (await call("GET", "/api/member/brands")).body.brands as { id: string }[];

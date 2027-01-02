@@ -19,7 +19,7 @@ async function fillBrief(page: Page, overrides: { endDate?: string } = {}) {
   await page.goto("/admin/campaigns/generate");
   await expect(page.getByText("模擬 AI：只驗證操作流程")).toBeVisible();
   await page.getByLabel("合作品牌").selectOption({ label: "雲豆咖啡" });
-  await page.getByLabel("目標客群（選填）").selectOption({ label: "上班族咖啡愛好者" });
+  await page.getByLabel("目標客群（選填）").selectOption({ label: "上班族" });
   await page.getByLabel("關鍵字").fill("推廣冬季新品");
   await page.getByLabel("任務模板").selectOption({ label: "品牌問卷" });
   await page.getByLabel("開始日").fill("2026-12-20");
