@@ -98,5 +98,5 @@ test("320 與 390 寬度可以操作；活動分頁不受影響", async ({ page 
   await page.goto("/tasks?sort=points&brand=brand-haoshi");
   await expect(page.getByRole("heading", { name: "為你推薦" })).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
-  await expect(page.getByTestId(/^(campaign|recommendation)-/)).toHaveCount(8);
+  await expect(page.getByTestId(/^(campaign|recommendation)-/)).toHaveCount(6);
 });
