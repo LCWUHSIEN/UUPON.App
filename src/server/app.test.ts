@@ -3320,7 +3320,7 @@ describe("品牌與產品的圖片", () => {
     const env = { CLOUDFLARE_ACCOUNT_ID: crypto.randomUUID(), CLOUDFLARE_API_TOKEN: crypto.randomUUID() };
     expect(imagesFromEnv({ CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID }).notice).toContain("權杖");
     expect(imagesFromEnv({ CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN }).notice).toContain("帳戶 ID");
-    const bytes = await mockImages.generate({ name: "", copy: "", brand: null }, 0);
+    const bytes = await mockImages.generate({ name: "", copy: "", brand: null, scene: null }, 0);
     const send = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(Response.json({ success: true, result: { image: Buffer.from(bytes).toString("base64") } }))
       .mockResolvedValue(new Response(null, { status: 429 }));
@@ -3398,7 +3398,7 @@ describe("品牌與產品的圖片", () => {
     app = createApp(db, undefined, { images: { ...mockImages, async generate() {
       notify();
       await release;
-      return mockImages.generate({ name: "", copy: "", brand: null }, 0);
+      return mockImages.generate({ name: "", copy: "", brand: null, scene: null }, 0);
     } } });
     const first = call("POST", url, { count: 0 });
     await started;
@@ -3410,7 +3410,7 @@ describe("品牌與產品的圖片", () => {
   });
 
   it("產圖指令自動帶入品牌類別與介紹，新增的品牌不用改程式；要求只畫物品、不出現人物", async () => {
-    const image = Buffer.from(await mockImages.generate({ name: "", copy: "", brand: null }, 0)).toString("base64");
+    const image = Buffer.from(await mockImages.generate({ name: "", copy: "", brand: null, scene: null }, 0)).toString("base64");
     const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ success: true, result: { image } }));
     try {
       app = createApp(db, undefined, { images: imagesFromEnv({ CLOUDFLARE_ACCOUNT_ID: "a", CLOUDFLARE_API_TOKEN: "b" }) });
@@ -3431,6 +3431,77 @@ describe("品牌與產品的圖片", () => {
     } finally {
       send.mockRestore();
     }
+  });
+
+  describe("由 Gemini 先寫英文畫面描述", () => {
+    const blocked = () => Response.json({ success: false, errors: [{ code: 3030 }] }, { status: 400 });
+    /** replies 依序是 Cloudflare 的回應，scenes 依序是 Gemini 的回答 */
+    const run = async (replies: ("ok" | "blocked" | "busy")[], scenes: unknown[]) => {
+      const image = Buffer.from(await mockImages.generate({ name: "", copy: "", brand: null, scene: null }, 0)).toString("base64");
+      const requests: Parameters<JsonModel["generate"]>[0][] = [];
+      const model: JsonModel = { async generate(request) {
+        const answer = scenes[requests.push(request) - 1];
+        if (answer instanceof Error) throw answer;
+        return answer;
+      } };
+      const left = [...replies];
+      const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+        const reply = left.shift();
+        return reply === "ok" ? Response.json({ success: true, result: { image } }) : reply === "blocked" ? blocked() : new Response("", { status: 503 });
+      });
+      try {
+        app = createApp(db, undefined, { ...geminiProviders(model, { fast: "fast-model", smart: "smart-model" }),
+          images: imagesFromEnv({ CLOUDFLARE_ACCOUNT_ID: "a", CLOUDFLARE_API_TOKEN: "b" }) });
+        const brand = await call("POST", "/api/admin/brands", { name: "小徑花店", categoryId: "retail", description: "提供當季花束與盆栽" });
+        const id = (await call("POST", "/api/admin/campaigns", { draft: { ...validDraft, name: "新春優惠", brandId: brand.body.item.id, storeIds: [] } })).body.campaign.id;
+        const res = await call("POST", `/api/admin/campaigns/${id}/images`, { count: 0 });
+        const issues = (await call("GET", "/api/admin/issues")).body.items;
+        return { res, issues, requests, prompts: send.mock.calls.map(([, init]) => (init?.body as FormData).get("prompt") as string) };
+      } finally {
+        send.mockRestore();
+      }
+    };
+
+    it("依品牌與活動資料寫描述，指令只用描述，不放中文原文", async () => {
+      const { res, requests, prompts, issues } = await run(["ok"], [{ scene: "A spring bouquet in a glass vase" }]);
+      expect(res.status).toBe(200);
+      expect(requests).toHaveLength(1);
+      expect(requests[0].input).toMatchObject({ name: "新春優惠", category: "生活零售", description: "提供當季花束與盆栽" });
+      expect(prompts).toHaveLength(1);
+      expect(prompts[0]).toContain("A spring bouquet in a glass vase");
+      expect(prompts[0]).not.toMatch(/[\u4e00-\u9fff]/);
+      expect(issues).toEqual([]);
+    });
+
+    it("被內容檢查擋下時換一個描述重試一次，成功只算一張", async () => {
+      const { res, requests, prompts } = await run(["blocked", "ok"], [{ scene: "First scene" }, { scene: "Second scene" }]);
+      expect(res.status).toBe(200);
+      expect(res.body.generation.count).toBe(1);
+      expect(requests[1].input).toMatchObject({ rejected: "First scene" });
+      expect(prompts[1]).toContain("Second scene");
+    });
+
+    it("重試後仍被擋下就停止，說明原因並記錄", async () => {
+      const { res, prompts, issues } = await run(["blocked", "blocked", "ok"], [{ scene: "First scene" }, { scene: "Second scene" }]);
+      expect(res.status).toBe(503);
+      expect(res.body).toMatchObject({ aiReason: "blocked", error: expect.stringContaining("內容檢查") });
+      expect(prompts).toHaveLength(2);
+      expect(issues).toMatchObject([{ source: "campaign-image", reason: "blocked" }]);
+    });
+
+    it("其他失敗不重試", async () => {
+      const { res, prompts } = await run(["busy", "ok"], [{ scene: "First scene" }]);
+      expect(res.body.aiReason).toBe("unavailable");
+      expect(prompts).toHaveLength(1);
+    });
+
+    it.each([["AI 忙碌", Object.assign(new Error("busy"), { status: 503 }), "unavailable"], ["格式不符", { scene: "" }, "invalid-output"]])(
+      "描述寫不出來（%s）時改用品牌與活動資料，仍產生圖片並記錄原因", async (_, answer, reason) => {
+        const { res, prompts, issues } = await run(["ok"], [answer]);
+        expect(res.status).toBe(200);
+        expect(prompts[0]).toContain("提供當季花束與盆栽");
+        expect(issues).toMatchObject([{ source: "campaign-image", reason, provider: "gemini:fast-model" }]);
+      });
   });
 
   it("活動名稱與文案都空白時不產生圖片，也不使用額度", async () => {
@@ -3664,10 +3735,10 @@ describe("系統問題", () => {
   });
 
   it.each([
-    [{ success: false, errors: [{ code: 3030, message: "SECRET" }] }, "Workers AI HTTP 400（錯誤代碼 3030）"],
-    [{ success: false, errors: [{ code: "SECRET", message: "SECRET" }] }, "Workers AI HTTP 400"],
-    ["SECRET 不是 JSON", "Workers AI HTTP 400"],
-  ])("活動圖片被供應商退回時記下錯誤代碼，不記錄供應商的訊息", async (reply, detail) => {
+    [{ success: false, errors: [{ code: 3030, message: "SECRET" }] }, "blocked", "Workers AI HTTP 400（錯誤代碼 3030）"],
+    [{ success: false, errors: [{ code: "SECRET", message: "SECRET" }] }, "unknown", "Workers AI HTTP 400"],
+    ["SECRET 不是 JSON", "unknown", "Workers AI HTTP 400"],
+  ])("活動圖片被供應商退回時記下錯誤代碼，不記錄供應商的訊息", async (reply, reason, detail) => {
     app = createApp(db, undefined, { images: imagesFromEnv({ CLOUDFLARE_ACCOUNT_ID: "a", CLOUDFLARE_API_TOKEN: "b" }) });
     const id = (await call("POST", "/api/admin/campaigns", { draft: validDraft })).body.campaign.id;
     const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(typeof reply === "string" ? reply : JSON.stringify(reply), { status: 400 }));
@@ -3675,7 +3746,7 @@ describe("系統問題", () => {
       const res = await call("POST", `/api/admin/campaigns/${id}/images`, { count: 0 });
       const records = await issues();
       expect(records).toHaveLength(1);
-      expect(records[0]).toMatchObject({ source: "campaign-image", reason: "unknown", detail });
+      expect(records[0]).toMatchObject({ source: "campaign-image", reason, detail });
       expect(JSON.stringify([records, res.body])).not.toContain("SECRET");
     } finally {
       send.mockRestore();

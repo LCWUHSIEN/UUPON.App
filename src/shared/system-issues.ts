@@ -1,6 +1,6 @@
 /** AI 失敗的原因 */
 export const aiFailureReasons = [
-  "timeout", "quota", "connection", "auth", "unavailable", "no-answer", "invalid-output", "unknown",
+  "timeout", "quota", "connection", "auth", "unavailable", "no-answer", "invalid-output", "blocked", "unknown",
 ] as const;
 export type AiFailureReason = (typeof aiFailureReasons)[number];
 export type IssueReason = AiFailureReason | "server-error";
@@ -14,6 +14,7 @@ export const issueReasons: Record<IssueReason, { label: string; hint: string }> 
   unavailable: { label: "AI 服務暫時忙碌或故障", hint: "稍後重試；持續發生時查看供應商的服務狀態。" },
   "no-answer": { label: "AI 沒有回答", hint: "模型可能拒絕回答；檢查輸入的內容後重試。" },
   "invalid-output": { label: "AI 回覆的格式不符", hint: "重試；常發生時檢查提示詞與模型版本。" },
+  blocked: { label: "被圖片服務的內容檢查擋下，可能是誤判", hint: "再試一次，或換個活動名稱、文案的寫法；仍失敗時請直接上傳圖片。" },
   unknown: { label: "原因不明的 AI 錯誤", hint: "依詳細內容與伺服器記錄排查。" },
   "server-error": { label: "伺服器程式錯誤", hint: "依詳細內容的路徑與伺服器記錄排查。" },
 };

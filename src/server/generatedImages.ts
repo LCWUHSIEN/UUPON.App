@@ -1,14 +1,16 @@
 import { detectImageType, GENERATION_LIMIT, imageTheme, MAX_GENERATED_IMAGE_BYTES, MISSING_THEME_MESSAGE, type ImageGeneration } from "../shared/images";
 import { canEdit } from "../shared/lifecycle";
-import { AiError, failAi } from "./ai/failure";
-import type { ImageProvider } from "./ai/image";
+import { imageSceneSchema } from "../shared/schemas";
+import { AiError, failAi, invalidOutput } from "./ai/failure";
+import type { ImageProvider, ImageSceneProvider, ImageTheme } from "./ai/image";
 import { findCampaign, logCampaignEvent } from "./campaigns";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { storeImage } from "./images";
+import { recordIssue } from "./operations";
 import { wallClock } from "./settings";
 
-export function campaignImages(db: Db, provider: ImageProvider) {
+export function campaignImages(db: Db, provider: ImageProvider, sceneProvider?: ImageSceneProvider) {
   const pending = new Set<string>();
   function state(id: string): ImageGeneration {
     const row = db.prepare(`SELECT generated_count AS count, generated_by AS source
@@ -33,6 +35,33 @@ export function campaignImages(db: Db, provider: ImageProvider) {
     return campaign;
   }
 
+  /** 寫不出描述時回傳 null，改用品牌與活動資料產圖，不擋下產圖；原因仍記錄下來 */
+  async function describe(theme: ImageTheme, rejected: string | null): Promise<string | null> {
+    if (!sceneProvider || !provider.usesScene) return null;
+    try {
+      const parsed = imageSceneSchema.safeParse(await sceneProvider.describe(theme, rejected));
+      if (!parsed.success) throw invalidOutput(parsed.error);
+      return parsed.data.scene;
+    } catch (error) {
+      const known = error instanceof AiError ? error : new AiError("unknown", "畫面描述發生未預期錯誤");
+      recordIssue(db, { source: "campaign-image", reason: known.reason, provider: sceneProvider.name, detail: known.message });
+      return null;
+    }
+  }
+
+  /** 被內容檢查擋下時換一個描述重試，最多一次；其他失敗或寫不出新描述時不重試 */
+  async function draw(theme: ImageTheme, index: number): Promise<Uint8Array> {
+    const scene = await describe(theme, null);
+    try {
+      return await provider.generate({ ...theme, scene }, index);
+    } catch (error) {
+      if (!(error instanceof AiError) || error.reason !== "blocked") throw error;
+      const another = await describe(theme, scene);
+      if (another === null) throw error;
+      return provider.generate({ ...theme, scene: another }, index);
+    }
+  }
+
   async function generate(id: string, count: number, actor: string) {
     const { name, copy, brandId } = check(id, count);
     if (!imageTheme({ name, copy })) throw new HttpError(422, MISSING_THEME_MESSAGE);
@@ -43,7 +72,7 @@ export function campaignImages(db: Db, provider: ImageProvider) {
     try {
       const fail = (error: AiError, message = "圖片產生失敗，保留原圖或示意圖，仍可發布。") =>
         failAi(db, error, { source: "campaign-image", provider: provider.name, message, reasonFor: "admin" });
-      const bytes = await provider.generate({ name, copy, brand: brand ?? null }, count).catch((error: unknown) => {
+      const bytes = await draw({ name, copy, brand: brand ?? null }, count).catch((error: unknown) => {
         if (error instanceof AiError) return fail(error);
         // 不記錄原始例外，網路錯誤可能包含網址，解析錯誤可能包含回應片段。
         if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
