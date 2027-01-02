@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { imageTheme } from "../../shared/images";
+import { imageCompositions, imageTheme, type ImageType } from "../../shared/images";
 import { AiError } from "./failure";
 
 /** 活動與品牌的原始資料。品牌資料來自管理端，新增品牌時自動帶入，不為個別品牌寫指令；還沒選品牌時是 null。 */
@@ -15,17 +15,29 @@ export interface ImageSubject extends ImageTheme {
   scene: string | null;
 }
 
-/** 把活動與品牌資料寫成英文畫面描述。rejected 是剛才被內容檢查擋下的描述，要換一個畫面。 */
+/** 剛才不能用的描述。problems 是畫出來的問題；空白表示描述被內容檢查擋下。 */
+export interface RejectedScene {
+  scene: string | null;
+  problems: string[];
+}
+
+/** 把活動與品牌資料寫成英文畫面描述。有 rejected 時要換一個畫面。 */
 export interface ImageSceneProvider {
   name: string;
-  describe(theme: ImageTheme, rejected: string | null): Promise<unknown>;
+  describe(theme: ImageTheme, framing: string, rejected: RejectedScene | null): Promise<unknown>;
+}
+
+/** 檢查畫好的圖片有沒有明顯畫錯 */
+export interface ImageCheckProvider {
+  name: string;
+  check(image: { data: Uint8Array; mimeType: ImageType }, scene: string | null): Promise<unknown>;
 }
 
 export interface ImageProvider {
   name: string;
   source: string;
   notice: string;
-  /** 產圖前先由文字模型寫英文畫面描述 */
+  /** 真實的圖片模型：產圖前先由文字模型寫英文畫面描述，產圖後自動檢查 */
   usesScene?: true;
   generate(subject: ImageSubject, index: number): Promise<Uint8Array>;
 }
@@ -44,7 +56,7 @@ const BLOCKED_CODE = 3030;
  * 固定規則由所有品牌共用，畫面內容來自 scene 或品牌與活動資料。
  * 小模型畫人與物品的前後位置容易出錯，所以只畫物品與場景。不列出身體部位等字眼，以免觸發內容檢查。
  */
-function imagePrompt({ name, copy, brand, scene }: ImageSubject): string {
+function imagePrompt({ name, copy, brand, scene }: ImageSubject, index: number): string {
   const content = scene ?? [
     brand && `The business: ${[brand.category, brand.description].filter(Boolean).join(", ")}.`,
     `The campaign: ${imageTheme({ name, copy })}.`,
@@ -52,7 +64,8 @@ function imagePrompt({ name, copy, brand, scene }: ImageSubject): string {
   return [
     "Landscape editorial still-life photograph, an unattended scene of objects with no people.",
     content,
-    "One clear main object on the right, whole and physically plausible, with a calm uncluttered background on the left. Warm natural light.",
+    imageCompositions[index].framing,
+    "Every object is physically plausible with the correct number of parts. Calm uncluttered background on the left. Warm natural light.",
     "No text, lettering, numbers, logos, trademarks or watermarks.",
   ].join(" ");
 }
@@ -80,9 +93,9 @@ export function imagesFromEnv(env: NodeJS.ProcessEnv): ImageProvider {
     source: "AI 產生（Cloudflare Workers AI）",
     notice: "依品牌資料、活動名稱與文案產生 8:5 橫式圖片，只畫物品與場景，不畫人物。",
     usesScene: true,
-    async generate(subject) {
+    async generate(subject, index) {
       const body = new FormData();
-      body.set("prompt", imagePrompt(subject));
+      body.set("prompt", imagePrompt(subject, index));
       body.set("width", "1024");
       body.set("height", "640");
       const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/ai/run/${model}`, {

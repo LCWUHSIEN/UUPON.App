@@ -312,6 +312,9 @@ h3 > .ui-brand-mark { gap: var(--spacing-2); color: inherit; font-size: inherit;
   overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: var(--spacing-4); scrollbar-width: none; }
 .ui-chip-scroller :is(.ui-chips, .ui-chips button, .ui-chip) { flex: none; flex-wrap: nowrap; max-width: none; white-space: nowrap; }
 
+/* 視窗裡的段落：線與留白都在段落上方，標題才不會和上一段的內文混在一起 */
+.ui-modal-section { padding-top: var(--spacing-4); border-top: var(--border-width) solid var(--color-border); }
+.ui-modal-section .ui-list { margin-top: 0; }
 .ui-list { margin: var(--spacing-1-5) 0 0; padding-inline-start: var(--spacing-5); list-style: disc; }
 
 /* 版面 */

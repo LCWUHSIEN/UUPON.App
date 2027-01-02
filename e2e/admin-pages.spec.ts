@@ -50,9 +50,8 @@ test("活動列表沒有符合的活動時說明，並可以看全部活動", as
 
 test("用關鍵字產生活動：需求分組，說明自動發布的限制", async ({ page }) => {
   await page.goto("/admin/campaigns/generate");
-  for (const name of ["品牌與關鍵字", "任務、期間與預算", "贈品（選填）", "文案與其他限制", "產生後怎麼處理"]) {
-    await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
-  }
+  // 文案緊接在關鍵字後面，要寫的內容一次寫完
+  await expect(main(page).getByRole("heading", { level: 2 })).toHaveText(["品牌與關鍵字", "文案與其他限制", "任務、期間與預算", "贈品（選填）", "產生後怎麼處理"]);
   await page.getByRole("button", { name: /這次改用自動發布/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("獎勵 × 名額不能超過預算")).toBeVisible();

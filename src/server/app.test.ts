@@ -3435,12 +3435,15 @@ describe("品牌與產品的圖片", () => {
 
   describe("由 Gemini 先寫英文畫面描述", () => {
     const blocked = () => Response.json({ success: false, errors: [{ code: 3030 }] }, { status: 400 });
-    /** replies 依序是 Cloudflare 的回應，scenes 依序是 Gemini 的回答 */
-    const run = async (replies: ("ok" | "blocked" | "busy")[], scenes: unknown[]) => {
+    const fine = { observations: "", problems: [] };
+    const flawed = (...problems: string[]) => ({ observations: "", problems });
+    /** replies 依序是 Cloudflare 的回應，scenes 依序是 Gemini 寫的描述，checks 依序是 Gemini 檢查圖片的結果（沒列出的都合格） */
+    const run = async (replies: ("ok" | "blocked" | "busy")[], scenes: unknown[], checks: unknown[] = []) => {
       const image = Buffer.from(await mockImages.generate({ name: "", copy: "", brand: null, scene: null }, 0)).toString("base64");
       const requests: Parameters<JsonModel["generate"]>[0][] = [];
+      const checked: typeof requests = [];
       const model: JsonModel = { async generate(request) {
-        const answer = scenes[requests.push(request) - 1];
+        const answer = request.image ? checks[checked.push(request) - 1] ?? fine : scenes[requests.push(request) - 1];
         if (answer instanceof Error) throw answer;
         return answer;
       } };
@@ -3456,7 +3459,7 @@ describe("品牌與產品的圖片", () => {
         const id = (await call("POST", "/api/admin/campaigns", { draft: { ...validDraft, name: "新春優惠", brandId: brand.body.item.id, storeIds: [] } })).body.campaign.id;
         const res = await call("POST", `/api/admin/campaigns/${id}/images`, { count: 0 });
         const issues = (await call("GET", "/api/admin/issues")).body.items;
-        return { res, issues, requests, prompts: send.mock.calls.map(([, init]) => (init?.body as FormData).get("prompt") as string) };
+        return { id, res, issues, requests, checked, choice: res.body.generation?.choices[0], prompts: send.mock.calls.map(([, init]) => (init?.body as FormData).get("prompt") as string) };
       } finally {
         send.mockRestore();
       }
@@ -3491,6 +3494,62 @@ describe("品牌與產品的圖片", () => {
       expect(issues).toMatchObject([{ source: "campaign-image", reason: "blocked" }]);
     });
 
+    it("檢查合格就不重畫；檢查時附上圖片與描述", async () => {
+      const { choice, checked, prompts } = await run(["ok"], [{ scene: "First scene" }]);
+      expect(checked).toMatchObject([{ model: "smart-model", image: { mimeType: "image/webp" }, input: { scene: "First scene" } }]);
+      expect(prompts).toHaveLength(1);
+      expect(choice.warning).toBeNull();
+    });
+
+    it("檢查發現畫錯就換描述重畫，合格的那張才交給使用者，只算一張", async () => {
+      const { res, requests, prompts, choice } = await run(["ok", "ok"], [{ scene: "First scene" }, { scene: "Second scene" }], [flawed("車身多一個輪子")]);
+      expect(requests[1].input).toMatchObject({ rejected: "First scene", problems: ["車身多一個輪子"] });
+      expect(prompts[1]).toContain("Second scene");
+      expect(res.body.generation).toMatchObject({ count: 1, choices: [{ warning: null }] });
+      expect(choice).toBeDefined();
+    });
+
+    it("最多重畫 2 次；仍有問題時留下問題最少的一張並標示，重新讀取後仍看得到", async () => {
+      const scenes = ["A", "B", "C", "D"].map((scene) => ({ scene }));
+      const { id, prompts, choice } = await run(["ok", "ok", "ok", "ok"], scenes, [flawed("甲", "乙"), flawed("丙"), flawed("丁", "戊")]);
+      expect(prompts).toHaveLength(3);
+      expect(choice.warning).toBe("可能有問題：丙");
+      expect((await call("GET", `/api/admin/campaigns/${id}`)).body.generation.choices[0].warning).toBe("可能有問題：丙");
+    });
+
+    it("重畫時服務失敗，保留已經畫好的圖並標示", async () => {
+      const { res, choice } = await run(["ok", "busy"], [{ scene: "A" }, { scene: "B" }], [flawed("甲")]);
+      expect(res.status).toBe(200);
+      expect(choice.warning).toContain("甲");
+    });
+
+    it("無法檢查時仍交出圖片，標示沒有檢查並記錄原因", async () => {
+      const { res, choice, prompts, issues } = await run(["ok"], [{ scene: "A" }], [Object.assign(new Error("busy"), { status: 503 })]);
+      expect(res.status).toBe(200);
+      expect(prompts).toHaveLength(1);
+      expect(choice.warning).toContain("沒有完成自動檢查");
+      expect(issues).toMatchObject([{ source: "campaign-image", reason: "unavailable", provider: "gemini:smart-model" }]);
+    });
+
+    it("三張用不同構圖，描述與產圖指令都帶入", async () => {
+      const image = Buffer.from(await mockImages.generate({ name: "", copy: "", brand: null, scene: null }, 0)).toString("base64");
+      const requests: Parameters<JsonModel["generate"]>[0][] = [];
+      const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ success: true, result: { image } }));
+      try {
+        app = createApp(db, undefined, { ...geminiProviders({ async generate(r) { if (r.image) return fine; requests.push(r); return { scene: "A" }; } }, { fast: "f", smart: "s" }),
+          images: imagesFromEnv({ CLOUDFLARE_ACCOUNT_ID: "a", CLOUDFLARE_API_TOKEN: "b" }) });
+        const id = (await call("POST", "/api/admin/campaigns", { draft: validDraft })).body.campaign.id;
+        for (const count of [0, 1, 2]) expect((await call("POST", `/api/admin/campaigns/${id}/images`, { count })).status).toBe(200);
+        const prompts = send.mock.calls.map(([, init]) => (init?.body as FormData).get("prompt") as string);
+        expect(new Set(prompts).size).toBe(3);
+        const framings = requests.map((r) => (r.input as { framing: string }).framing);
+        expect(new Set(framings).size).toBe(3);
+        framings.forEach((framing, i) => expect(prompts[i]).toContain(framing));
+      } finally {
+        send.mockRestore();
+      }
+    });
+
     it("其他失敗不重試", async () => {
       const { res, prompts } = await run(["busy", "ok"], [{ scene: "First scene" }]);
       expect(res.body.aiReason).toBe("unavailable");
@@ -3504,6 +3563,75 @@ describe("品牌與產品的圖片", () => {
         expect(prompts[0]).toContain("提供當季花束與盆栽");
         expect(issues).toMatchObject([{ source: "campaign-image", reason, provider: "gemini:fast-model" }]);
       });
+  });
+
+  it("修改還沒儲存時，用畫面上的內容產圖，不儲存活動", async () => {
+    const generate = vi.fn(mockImages.generate);
+    app = createApp(db, undefined, { images: { ...mockImages, generate } });
+    const id = (await call("POST", "/api/admin/campaigns", { draft: validDraft })).body.campaign.id;
+    const res = await call("POST", `/api/admin/campaigns/${id}/images`, { count: 0, theme: { name: "還沒存的名稱", copy: "還沒存的文案", brandId: validDraft.brandId } });
+    expect(res.status).toBe(200);
+    expect(generate.mock.calls[0][0]).toMatchObject({ name: "還沒存的名稱", copy: "還沒存的文案" });
+    expect(res.body.campaign).toMatchObject({ name: validDraft.name, copy: validDraft.copy });
+  });
+
+  describe("還沒建立草稿就產生圖片", () => {
+    const theme = { name: "緩途車坊手工洗車", copy: "", brandId: null };
+    const start = (body: object = {}) => call("POST", "/api/admin/image-batches", { batchId: null, count: 0, theme, ...body });
+    const campaigns = async () => (await call("GET", "/api/admin/campaigns")).body.campaigns.length;
+
+    it("不建立活動，最多 3 張；審核者不能使用", async () => {
+      const before = await campaigns();
+      createAccount(db, { id: "rv01", role: "reviewer" }, "000");
+      expect((await call("POST", "/api/admin/image-batches", { batchId: null, count: 0, theme }, "rv01")).status).toBe(403);
+      const first = await start();
+      expect(first.status).toBe(201);
+      const batchId = first.body.id;
+      for (const count of [1, 2]) expect((await start({ batchId, count })).body.generation.choices).toHaveLength(count + 1);
+      expect((await start({ batchId, count: 3 })).status).toBe(409);
+      expect((await start({ batchId: crypto.randomUUID() })).status).toBe(404);
+      expect((await start({ theme: { ...theme, name: " " } })).status).toBe(422);
+      expect(await campaigns()).toBe(before);
+    });
+
+    it("建立草稿時帶入選用的圖片與已用張數，刪除其餘候選圖片", async () => {
+      const batchId = (await start()).body.id;
+      const { choices } = (await start({ batchId, count: 1 })).body.generation;
+      const stored = storedImages();
+      const res = await call("POST", "/api/admin/campaigns", { draft: validDraft, images: { batchId, imageId: choices[1].id } });
+      expect(res.status).toBe(201);
+      expect(res.body.campaign.photoUrl).toBe(choices[1].url);
+      expect(res.body.generation).toMatchObject({ count: 2, choices: [], source: "模擬 AI（只驗證操作流程）" });
+      expect(storedImages()).toBe(stored - 1);
+      // 已經用掉的批次不能再帶入另一個活動
+      expect((await call("POST", "/api/admin/campaigns", { draft: validDraft, images: { batchId, imageId: choices[1].id } })).status).toBe(409);
+    });
+
+    it("沒有選用時，候選圖片跟著草稿保留，之後仍可選用", async () => {
+      const { id: batchId, generation } = (await start()).body;
+      const created = (await call("POST", "/api/admin/campaigns", { draft: validDraft, images: { batchId, imageId: null } })).body;
+      expect(created.campaign.photoUrl).toBeNull();
+      expect(created.generation).toMatchObject({ count: 1, choices: generation.choices });
+      const res = await call("POST", `/api/admin/campaigns/${created.campaign.id}/images/select`, { imageId: generation.choices[0].id });
+      expect(res.body.campaign.photoUrl).toBe(generation.choices[0].url);
+    });
+
+    it("圖片不屬於這一批時，不建立草稿", async () => {
+      const batchId = (await start()).body.id;
+      const other = (await start()).body.generation.choices[0].id;
+      const before = await campaigns();
+      expect((await call("POST", "/api/admin/campaigns", { draft: validDraft, images: { batchId, imageId: other } })).status).toBe(409);
+      expect(await campaigns()).toBe(before);
+    });
+
+    it("超過一天沒有使用的候選圖片，下次產生時刪除", async () => {
+      const old = (await start()).body.id;
+      db.prepare("UPDATE image_batches SET created_at = '2020-01-01T00:00:00' WHERE id = ?").run(old);
+      const stored = storedImages();
+      await start();
+      expect(storedImages()).toBe(stored);
+      expect((await start({ batchId: old, count: 1 })).status).toBe(404);
+    });
   });
 
   it("活動名稱與文案都空白時不產生圖片，也不使用額度", async () => {
