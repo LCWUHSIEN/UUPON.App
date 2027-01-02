@@ -256,7 +256,7 @@ npm run dev
 | --- | --- |
 | `npm run check`（型別、骨架規則、migration、規則與 API 測試、建置、端到端） | 全部通過：規則與 API 測試 327 項、端到端測試 27 項 |
 | 咖啡品牌主線（`e2e/coffee-mainline.spec.ts`） | 通過，13 張截圖 |
-| GitHub CI（每個 PR 與 main） | 跑同樣的檢查 |
+| GitHub CI | 每個 PR 跑同樣的檢查；合併進 main 後跑端到端測試以外的檢查 |
 
 ### 搜尋比較（#7）
 

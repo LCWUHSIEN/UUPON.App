@@ -1,4 +1,6 @@
-# 每個 PR 和每次合併進 main 都自動跑一次 `npm run check` 的各個步驟。
+# 每個 PR 都跑 `npm run check` 的各個步驟；端到端測試最久，分三份同時跑。
+# 合併進 main 後只跑快速檢查，不重跑端到端測試；線上展示要等它通過才更新（render.yaml）。
+# 所以合併前，分支要先併入最新的 main 並重新通過檢查，兩個 PR 合在一起的問題才抓得到。
 # 任何一步失敗，PR 上會顯示紅色叉叉。
 name: CI
 
@@ -45,16 +47,34 @@ jobs:
       - name: 建置
         run: npm run build
 
+  e2e:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false # 一份失敗時其他份照跑，一次看到全部問題
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
       - name: 安裝 Playwright 瀏覽器
         run: npx playwright install --with-deps chromium
 
       - name: 端到端測試
-        run: npm run e2e
+        run: npm run e2e -- --shard=${{ matrix.shard }}/3
 
       - name: 失敗時上傳截圖與紀錄
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
+          name: test-results-${{ matrix.shard }}
           path: test-results/
           retention-days: 7

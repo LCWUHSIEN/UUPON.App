@@ -136,7 +136,7 @@ npm run check
 | 建置 | `npm run build` | 畫面能不能打包 |
 | 端到端測試 | `npm run e2e` | 真的開瀏覽器，把主要流程走一遍 |
 
-GitHub 上的自動測試（CI，`.github/workflows/ci.yml`）在每個 PR 都會跑同樣的步驟，失敗會顯示紅色叉叉。
+GitHub 上的自動測試（CI，`.github/workflows/ci.yml`）在每個 PR 都會跑同樣的步驟，失敗會顯示紅色叉叉。合併進 `main` 後只跑快速檢查，不重跑端到端測試，所以合併前要先併入最新的 `main`。
 
 ### 截圖
 
