@@ -41,11 +41,21 @@ test("留空的選填欄位先告知，可以返回填寫；產生 3 個方案�
   await expect(page.getByLabel(/^文案字數上限/)).toHaveValue("200");
   await page.screenshot({ path: evidence("campaign-candidates/1-form.png"), fullPage: true });
 
+  // 每人點數超過模板上限時先擋下，不用等 AI 產生後才失敗
+  await page.getByLabel("會員回饋點數（選填）").fill("8000");
+  await page.getByRole("button", { name: "產生 3 個方案" }).click();
+  await expect(page.getByRole("alert")).toContainText("會員回饋點數是每人拿到的點數，品牌問卷須為 1–200 點");
+  await page.getByLabel("會員回饋點數（選填）").fill("");
+
   await page.getByRole("button", { name: "產生 3 個方案" }).click();
   await expect(gapsDialog(page).getByRole("heading", { name: "由 AI 建議" })).toBeVisible();
   await expect(gapsDialog(page).getByRole("listitem")).toHaveText(["會員回饋點數", "文案風格"]);
   await expect(gapsDialog(page).getByRole("heading", { name: "沒有贈品" })).toBeVisible();
   await expect(gapsDialog(page)).toContainText("沒有填贈品，活動不會提到贈品");
+  // 標題離自己的內文比離上一段近
+  const box = async (text: string) => (await gapsDialog(page).getByText(text, { exact: true }).boundingBox())!;
+  const [above, heading, below] = [await box("文案風格"), await box("沒有贈品"), await box("沒有填贈品，活動不會提到贈品。")];
+  expect(below.y - heading.y - heading.height).toBeLessThan((heading.y - above.y - above.height) / 2);
   await settled(page);
   await page.screenshot({ path: evidence("campaign-candidates/2-gaps.png") });
   await gapsDialog(page).getByRole("button", { name: "返回填寫" }).click();
@@ -122,6 +132,39 @@ test("手機直式也能比較與選擇，不必左右捲動", async ({ page }) 
   await page.screenshot({ path: evidence("campaign-candidates/6-candidates-portrait.png"), fullPage: true });
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("選好方案進到活動頁時，自動產生第一張圖片；只做一次，由人決定要不要選用", async ({ page }) => {
+  await fillBrief(page);
+  await generateCandidates(page);
+  await createFromCandidate(page);
+  await expect(page.getByRole("button", { name: "選用第 1 張" })).toBeVisible();
+  await expect(page.getByText(/已產生 1／3 張/)).toBeVisible();
+  await expect(page.getByRole("img", { name: "手機預覽" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/admin\/campaigns\/[^/?]+$/);
+  await page.reload();
+  await expect(page.getByText(/已產生 1／3 張/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "產生圖片", exact: true })).toBeEnabled();
+  await page.screenshot({ path: evidence("campaign-candidates/7-first-image.png"), fullPage: true });
+});
+
+test("一次建立多個活動時，打開每個活動才各自產生第一張；圖片失敗不影響活動", async ({ page }) => {
+  await fillBrief(page);
+  await generateCandidates(page);
+  const names = [await title(page, 1), await title(page, 2)];
+  await page.getByLabel("選擇方案 1").check();
+  await page.getByLabel("選擇方案 2").check();
+  await page.getByRole("button", { name: "建立 2 個活動" }).click();
+  await page.getByRole("link", { name: names[0] }).click();
+  await expect(page.getByText(/已產生 1／3 張/)).toBeVisible();
+  await page.goBack();
+  await page.route("**/api/admin/campaigns/*/images", (route) => route.fulfill({ status: 503, json: { error: "圖片產生失敗" } }));
+  await page.goto("/admin");
+  const href = await page.getByRole("link", { name: names[1] }).first().getAttribute("href");
+  await page.goto(`${href}?generate=image`);
+  await expect(page.getByText("圖片產生失敗")).toBeVisible();
+  await expect(page.getByLabel("活動名稱", { exact: true })).toHaveValue(names[1]);
+  await expect(page.getByRole("button", { name: "核准並發布" })).toBeEnabled();
 });
 
 test("AI 產生的活動直接進入待審核，點鑽人員核准並發布後才會出現在會員端", async ({ page }) => {

@@ -1,20 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { NearbyResponse } from "../../shared/nearby";
 import { DEFAULT_LOCATION_ID } from "../../shared/search";
 import { api } from "../api";
-import { Alert, Button, Chips, Disclosure, Loading, Muted, Row, Stack, TileGrid } from "../ui";
+import { Alert, Button, Disclosure, Loading, Muted, Row, Stack, TileGrid } from "../ui";
 import { useLoad } from "../useLoad";
 import { RedemptionAssistant } from "./RedemptionAssistant";
 import { RedemptionCard } from "./RedemptionCard";
-
-const MY_LOCATION = "me";
-const places = [
-  { value: MY_LOCATION, label: "我的位置" },
-  { value: "xinyi", label: "信義區" },
-  { value: "daan", label: "大安區" },
-  { value: "zhongshan", label: "中山區" },
-];
 
 interface Coordinates { lat: number; lng: number }
 
@@ -30,12 +22,11 @@ function currentPosition(): Promise<Coordinates> {
   });
 }
 
-/** 附近可兌換：依位置與點數餘額列出商品，不必輸入；也可以問兌換助理，對話時先收起清單。 */
+/** 附近可兌換：打開就依會員的位置與點數餘額列出商品，不必輸入。無法定位時先列出信義區附近的；也可以問兌換助理，對話時先收起清單。 */
 export function NearbyOffers({ onRedeemed }: { onRedeemed: () => void }) {
-  const [place, setPlace] = useState<string>(DEFAULT_LOCATION_ID);
-  const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
-  const [locating, setLocating] = useState(false);
-  const [locationFailed, setLocationFailed] = useState(false);
+  /** null 代表正在取得位置 */
+  const [location, setLocation] = useState<Coordinates | typeof DEFAULT_LOCATION_ID | null>(null);
+  const [failed, setFailed] = useState(false);
   // 從智慧搜尋帶來的原句：打開兌換助理並填好，由會員自己送出
   const [params] = useSearchParams();
   const brought = params.get("ask") ?? "";
@@ -44,41 +35,52 @@ export function NearbyOffers({ onRedeemed }: { onRedeemed: () => void }) {
   const [keyword, setKeyword] = useState("");
   const attempt = useRef(0);
 
-  const location = place === MY_LOCATION && coordinates ? coordinates : place;
   const nearby = useLoad(
-    () => api<NearbyResponse>("/member/nearby", { method: "POST", body: { location, text: keyword } }),
+    async () => (location ? api<NearbyResponse>("/member/nearby", { method: "POST", body: { location, text: keyword } }) : null),
     [JSON.stringify(location), keyword],
   );
 
-  const choosePlace = async (next: string) => {
+  const locate = async () => {
     const current = ++attempt.current;
-    setLocationFailed(false);
-    setLocating(next === MY_LOCATION);
-    if (next !== MY_LOCATION) return setPlace(next);
+    setLocation(null);
+    setFailed(false);
     try {
       const position = await currentPosition();
-      if (current !== attempt.current) return; // 等待時已改選其他地區
-      setCoordinates(position);
-      setPlace(MY_LOCATION);
+      if (current === attempt.current) setLocation(position);
     } catch {
-      if (current === attempt.current) setLocationFailed(true);
+      if (current !== attempt.current) return; // 等待時已改看信義區
+      setFailed(true);
+      setLocation(DEFAULT_LOCATION_ID);
     }
-    if (current === attempt.current) setLocating(false);
   };
+  const showDefault = () => {
+    attempt.current++;
+    setFailed(false);
+    setLocation(DEFAULT_LOCATION_ID);
+  };
+  // 切換到「附近可兌換」就取得位置，不必再點一次
+  useEffect(() => { void locate(); return () => { attempt.current++; }; }, []);
 
   const { data, error } = nearby;
   const enough = data?.offers.filter((o) => !o.ticketId && o.pointsShort === 0).length ?? 0;
   const held = data?.offers.filter((o) => o.ticketId).length ?? 0;
 
+  if (!location) {
+    return (
+      <Stack>
+        <Muted>正在取得你的位置，請允許瀏覽器使用位置…</Muted>
+        <Row><Button onClick={showDefault}>先看信義區附近</Button></Row>
+      </Stack>
+    );
+  }
+
   return (
     <Stack gap={16}>
-      <Stack gap={6}>
-        <Muted>從哪裡開始算距離</Muted>
-        <Chips label="從哪裡開始算距離" value={locating ? MY_LOCATION : place} onChange={(next) => void choosePlace(next)} items={places} />
-      </Stack>
-      {locating && <Muted>正在取得你的位置…</Muted>}
-      {locationFailed && (
-        <Alert tone="warn">無法取得你的位置。請允許瀏覽器使用位置後再試一次，或直接選擇地區。</Alert>
+      {location === DEFAULT_LOCATION_ID && (
+        <Stack gap={8}>
+          {failed ? <Alert tone="warn">無法取得你的位置，先列出信義區附近的商品。請允許瀏覽器使用位置後再試一次。</Alert> : <Muted>目前列出信義區附近的商品。</Muted>}
+          <Row><Button onClick={() => void locate()}>改用我的位置</Button></Row>
+        </Stack>
       )}
       <Disclosure summary="問兌換助理（AI）" isOpen={asking} onOpenChange={setAsking}>
         <RedemptionAssistant initialText={brought} location={location} onTalking={setTalking} onRedeemed={() => { nearby.reload(); onRedeemed(); }} onKeyword={setKeyword} />
@@ -96,7 +98,7 @@ export function NearbyOffers({ onRedeemed }: { onRedeemed: () => void }) {
         keyword ? <Alert tone="info">{data.location.name} {data.radiusKm} 公里內找不到符合的商品，關鍵字要出現在品項、品牌或門市的名稱與說明裡，可以縮短再試，例如「便當」。</Alert> : (
           <Stack>
             <Alert tone="info">{data.location.name} {data.radiusKm} 公里內沒有可兌換的商品。示範門市都在台北市。</Alert>
-            {place === MY_LOCATION && <Row><Button variant="primary" onClick={() => void choosePlace(DEFAULT_LOCATION_ID)}>改看信義區附近</Button></Row>}
+            {location !== DEFAULT_LOCATION_ID && <Row><Button variant="primary" onClick={showDefault}>改看信義區附近</Button></Row>}
           </Stack>
         )
       ) : (

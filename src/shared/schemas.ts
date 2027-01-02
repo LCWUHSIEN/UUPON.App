@@ -99,7 +99,11 @@ export const campaignWriteSchema = z.object({
     }).pipe(imageUploadSchema).nullable().optional(),
 });
 
-export const campaignCreateSchema = campaignWriteSchema.extend({ copyFrom: z.string().min(1).optional() });
+export const campaignCreateSchema = campaignWriteSchema.extend({
+  copyFrom: z.string().min(1).optional(),
+  /** 建立草稿前產生的候選圖片；imageId 是選用的那一張，沒有選用時是 null */
+  images: z.strictObject({ batchId: z.uuid(), imageId: z.uuid().nullable() }).optional(),
+});
 
 export const brandSchema = z.object({
   name: z.string().trim().min(1, "請填寫品牌名稱"),
@@ -331,6 +335,8 @@ export const aiCandidatesSchema = z.strictObject({ candidates: z.array(aiCandida
 
 /** 活動圖片的英文畫面描述 */
 export const imageSceneSchema = z.strictObject({ scene: z.string().trim().min(1).max(600) });
+/** 自動檢查活動圖片的結果；problems 空白表示合格 */
+export const imageCheckSchema = z.strictObject({ observations: z.string(), problems: z.array(z.string().trim().min(1)) });
 
 /** 「換一個版本」：kept 是保留的方案，replaced 是要換掉的那一個 */
 export const candidateReplacementSchema = z.strictObject({
@@ -342,5 +348,10 @@ export const candidateCampaignsSchema = z.strictObject({
   candidates: z.array(z.object(aiCandidateSchema.shape)).min(1, "請至少選一個方案").max(CANDIDATE_COUNT),
 });
 
-export const generateImageSchema = z.strictObject({ count: z.number().int().nonnegative() });
+/** 畫面上目前填的內容，可能還沒儲存 */
+const imageThemeSchema = campaignDraftSchema.pick({ name: true, copy: true, brandId: true });
+/** count 是畫面上已產生的張數，用來擋下重複送出。省略 theme 時用活動已儲存的內容。 */
+export const generateImageSchema = z.strictObject({ count: z.number().int().nonnegative(), theme: imageThemeSchema.optional() });
+/** 還沒建立草稿就產生圖片；第一次產生時 batchId 是 null */
+export const batchImageSchema = z.strictObject({ batchId: z.uuid().nullable(), count: z.number().int().nonnegative(), theme: imageThemeSchema });
 export const selectImageSchema = z.strictObject({ imageId: z.uuid() });

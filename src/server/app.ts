@@ -1,6 +1,6 @@
 import { campaignImages } from "./generatedImages";
-import { mockImages, type ImageProvider, type ImageSceneProvider } from "./ai/image";
-import { generateImageSchema, selectImageSchema } from "../shared/schemas";
+import { mockImages, type ImageCheckProvider, type ImageProvider, type ImageSceneProvider } from "./ai/image";
+import { batchImageSchema, generateImageSchema, selectImageSchema } from "../shared/schemas";
 import { bodyLimit } from "hono/body-limit";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -128,6 +128,8 @@ export interface AppOptions {
   images?: ImageProvider;
   /** 產圖前寫英文畫面描述的 AI；沒有提供時直接用品牌與活動資料產圖 */
   imageScene?: ImageSceneProvider;
+  /** 檢查畫好的活動圖片；沒有提供時不檢查 */
+  imageCheck?: ImageCheckProvider;
   /** 折抵搜尋的 AI；預設為規則對照的模擬 AI */
   searchIntent?: SearchIntentProvider;
   smartSearch?: SmartSearchProvider;
@@ -258,7 +260,7 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   });
 
   // 點鑽管理端：活動
-  const generation = campaignImages(db, options.images ?? mockImages, options.imageScene);
+  const generation = campaignImages(db, options.images ?? mockImages, options.imageScene, options.imageCheck);
   const detail = (id: string) => {
     const campaign = findCampaign(db, id);
     return {
@@ -304,8 +306,12 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
   app.get("/admin/campaigns/:id", (c) => c.json(detail(c.req.param("id"))));
   app.post("/admin/campaigns", async (c) => {
     requirePermission(c, "campaign-edit");
-    const { draft, photo, copyFrom } = await parse(c, campaignCreateSchema);
-    const created = createCampaign(db, operator(c), draft, photo, copyFrom);
+    const { draft, photo, copyFrom, images } = await parse(c, campaignCreateSchema);
+    const created = db.transaction(() => {
+      const campaign = createCampaign(db, operator(c), draft, photo, copyFrom);
+      if (images) generation.adopt(campaign.id, images.batchId, images.imageId, operator(c));
+      return campaign;
+    })();
     return c.json(detail(created.id), 201);
   });
   app.put("/admin/campaigns/:id", async (c) => {
@@ -314,11 +320,16 @@ export function createApp(db: Db, memberId = DEMO_MEMBER_ID, options: AppOptions
     updateCampaign(db, c.req.param("id"), operator(c), draft, photo);
     return c.json(detail(c.req.param("id")));
   });
+  app.post("/admin/image-batches", async (c) => {
+    requirePermission(c, "campaign-edit");
+    const { batchId, count, theme } = await parse(c, batchImageSchema);
+    return c.json(await generation.generateForBatch(batchId, count, theme, operator(c)), 201);
+  });
   app.post("/admin/campaigns/:id/images", async (c) => {
     requirePermission(c, "campaign-edit");
-    const { count } = await parse(c, generateImageSchema);
+    const { count, theme } = await parse(c, generateImageSchema);
     const id = c.req.param("id");
-    await generation.generate(id, count, operator(c));
+    await generation.generateForCampaign(id, count, theme, operator(c));
     return c.json(detail(id));
   });
   app.post("/admin/campaigns/:id/images/select", async (c) => {

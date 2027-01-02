@@ -10,7 +10,7 @@ import { AiFailureDialog, isAiFailure } from "../AiFailureDialog";
 import { api, ApiError, type Audience, type Brand, type Campaign, type TemplateInfo } from "../api";
 import { statusLabel, statusTone } from "../labels";
 import {
-  Alert, Badge, BulletList, Button, ButtonLink, Card, Fact, Facts, Field, FieldRow, Heading, Input, Modal, Muted, RecordList, RecordRow, Row, SaveBar, Select,
+  Alert, Badge, BulletList, Button, ButtonLink, Card, Fact, Facts, Field, FieldRow, Heading, Input, Modal, ModalSection, Muted, RecordList, RecordRow, Row, SaveBar, Select,
   Stack, Text, TextArea, TextLink,
 } from "../ui";
 import { useLoad } from "../useLoad";
@@ -19,6 +19,7 @@ import { BackToList } from "./BackToList";
 import { CampaignPeriod } from "./CampaignPeriod";
 import { CandidateList, type Candidate } from "./CandidateList";
 import { GiveawayFields } from "./GiveawayFields";
+import { AUTO_IMAGE } from "./GeneratedImages";
 import { useOperator } from "./operator";
 
 interface Brief {
@@ -34,6 +35,8 @@ const emptyBrief: Brief = {
   brandId: "", audienceId: null, keywords: "", templateId: "", constraints: "", publishDate: null, startDate: null, endDate: null,
   budget: null, reward: null, giveaway: null, copyLimit: COPY_LIMIT_MAX, copyStyle: null, autoPublish: false,
 };
+/** 從方案建立的活動，第一次打開時自動產生一張圖片 */
+const withFirstImage = (id: string) => `/admin/campaigns/${id}?${AUTO_IMAGE}`;
 const num = (value: string) => (value === "" ? null : Number(value));
 const post = <T,>(path: string, body: unknown) => api<T>(`/admin/campaign-candidates${path}`, { method: "POST", body });
 
@@ -105,6 +108,8 @@ export function CampaignGenerator() {
       ...(missing.length > 0 ? [`還沒填寫：${missing.join("、")}`] : []),
       ...(form.copyLimit === null || !Number.isInteger(form.copyLimit) || form.copyLimit < COPY_LIMIT_MIN || form.copyLimit > COPY_LIMIT_MAX
         ? [`文案字數請填 ${COPY_LIMIT_MIN} 到 ${COPY_LIMIT_MAX} 的整數`] : []),
+      ...(template && form.reward !== null && (form.reward < template.minReward || form.reward > template.maxReward)
+        ? [`會員回饋點數是每人拿到的點數，${template.name}須為 ${template.minReward}–${template.maxReward} 點`] : []),
       ...reviewGiveaway(form.giveaway).map((v) => v.message),
     ];
     if (items.length > 0) setError({ text: "還不能產生方案：", items, cause: null });
@@ -128,7 +133,7 @@ export function CampaignGenerator() {
       brief: result.brief,
       candidates: chosen.map(({ angle, name, copy, copyStyle, storeIds, reward, quota, placement }) => ({ angle, name, copy, copyStyle, storeIds, reward, quota, placement })),
     });
-    if (items.length === 1) navigate(`/admin/campaigns/${items[0].campaign.id}`);
+    if (items.length === 1) navigate(withFirstImage(items[0].campaign.id));
     else setCreated({ planId, items });
   });
 
@@ -205,29 +210,6 @@ export function CampaignGenerator() {
       </Card>
       <Card>
         <Stack>
-          <Heading level={2}>任務、期間與預算</Heading>
-          <FieldRow>
-            <Field label="任務模板" required>
-              <Select value={form.templateId} placeholder="請選擇" onChange={(e) => set({ templateId: e.target.value })}
-                options={(refs.data?.templates ?? []).map((t) => ({ value: t.id, label: t.name }))} />
-            </Field>
-            <Field label="會員回饋點數（選填）">
-              <Input type="number" value={form.reward ?? ""} onChange={(e) => set({ reward: num(e.target.value) })} />
-            </Field>
-          </FieldRow>
-          {template && <Muted>{template.name}：獎勵 {template.minReward}–{template.maxReward} 點，活動最長 {template.maxDays} 天。</Muted>}
-          <CampaignPeriod value={form} onChange={set} templateId={form.templateId || null} quota={null} today={refs.data?.today ?? null}>
-            <Field label="預算（點）" required>
-              <Input type="number" value={form.budget ?? ""} onChange={(e) => set({ budget: num(e.target.value) })} />
-            </Field>
-          </CampaignPeriod>
-        </Stack>
-      </Card>
-      <Card>
-        <GiveawayFields value={form.giveaway} onChange={(giveaway) => set({ giveaway })} />
-      </Card>
-      <Card>
-        <Stack>
           <Heading level={2}>文案與其他限制</Heading>
           <FieldRow>
             <Field label={`文案字數上限（${COPY_LIMIT_MIN}–${COPY_LIMIT_MAX}）`}>
@@ -247,6 +229,30 @@ export function CampaignGenerator() {
       </Card>
       <Card>
         <Stack>
+          <Heading level={2}>任務、期間與預算</Heading>
+          <FieldRow>
+            <Field label="任務模板" required>
+              <Select value={form.templateId} placeholder="請選擇" onChange={(e) => set({ templateId: e.target.value })}
+                options={(refs.data?.templates ?? []).map((t) => ({ value: t.id, label: t.name }))} />
+            </Field>
+            <Field label="會員回饋點數（選填）">
+              <Input type="number" value={form.reward ?? ""} onChange={(e) => set({ reward: num(e.target.value) })} />
+            </Field>
+          </FieldRow>
+          {template && <Muted>{template.name}：獎勵 {template.minReward}–{template.maxReward} 點，活動最長 {template.maxDays} 天。</Muted>}
+          <Muted>會員回饋點數是每位會員完成後拿到的點數，預算是整個活動最多發出的總點數。例如每人 50 點、預算 5,000 點，最多 100 人領到。</Muted>
+          <CampaignPeriod value={form} onChange={set} templateId={form.templateId || null} quota={null} today={refs.data?.today ?? null}>
+            <Field label="預算（點）" required>
+              <Input type="number" value={form.budget ?? ""} onChange={(e) => set({ budget: num(e.target.value) })} />
+            </Field>
+          </CampaignPeriod>
+        </Stack>
+      </Card>
+      <Card>
+        <GiveawayFields value={form.giveaway} onChange={(giveaway) => set({ giveaway })} />
+      </Card>
+      <Card>
+        <Stack>
           <Heading level={2}>產生後怎麼處理</Heading>
           {mayPublish ? (
             <AutoPublishChoice value={form.autoPublish} onChange={(autoPublish) => set({ autoPublish })} rules={[
@@ -260,16 +266,10 @@ export function CampaignGenerator() {
       </Card>
       <Modal title="有些欄位沒有填" isOpen={asking} onClose={() => setAsking(false)}>
         {gaps && gaps.ai.length > 0 && (
-          <Stack>
-            <Heading level={3}>由 AI 建議</Heading>
-            <BulletList items={gaps.ai} />
-          </Stack>
+          <ModalSection title="由 AI 建議"><BulletList items={gaps.ai} /></ModalSection>
         )}
         {gaps?.noGiveaway && (
-          <Stack>
-            <Heading level={3}>沒有贈品</Heading>
-            <Text>沒有填贈品，活動不會提到贈品。</Text>
-          </Stack>
+          <ModalSection title="沒有贈品"><Text>沒有填贈品，活動不會提到贈品。</Text></ModalSection>
         )}
         <Row align="end">
           <Button onClick={() => setAsking(false)}>返回填寫</Button>
@@ -301,7 +301,7 @@ function CreatedCampaigns({ planId, items }: Created) {
         <RecordList>
           {items.map(({ campaign: c, violations, toConfirm }) => (
             <RecordRow key={c.id} end={<Badge tone={statusTone[c.displayStatus]}>{statusLabel(c.displayStatus)}</Badge>}>
-              <TextLink to={`/admin/campaigns/${c.id}`}>{c.name}</TextLink>
+              <TextLink to={withFirstImage(c.id)}>{c.name}</TextLink>
               {toConfirm.length > 0 && <Muted>AI 建議，請確認：{toConfirm.join("、")}</Muted>}
               {violations.length > 0 && <Muted>還不能核准：{violations.map((v) => v.message).join("；")}</Muted>}
             </RecordRow>

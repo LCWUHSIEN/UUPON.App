@@ -36,8 +36,8 @@ test("在「個人」選擇咖啡興趣後，活動與 U 問卷優先推薦咖�
   await publishCoffeeTasks(request);
   await page.goto("/surveys");
   expect(await recommendedOrder(page)).toHaveLength(3);
-  // 興趣只在「個人」設定；推薦寫出排序方式，但不寫個別任務的原因
-  await expect(page.getByText("點數高的排前面")).toBeVisible();
+  // 興趣只在「個人」設定；推薦只提醒還沒設定的會員，不寫排序方式與原因
+  await expect(page.getByText("點數高的排前面")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /感興趣的類別/ })).toHaveCount(0);
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByText(/符合你的興趣|你最近有/)).toHaveCount(0);
@@ -51,7 +51,9 @@ test("在「個人」選擇咖啡興趣後，活動與 U 問卷優先推薦咖�
   await expect(page.getByRole("button", { name: "感興趣的類別：咖啡" })).toHaveAttribute("aria-expanded", "false");
   await page.goto("/surveys");
   expect((await recommendedOrder(page))[0]).toBe(coffeeSurvey);
-  await expect(page.getByText("你常逛或喜歡的類別優先")).toBeVisible();
+  const reminder = page.getByRole("main").getByRole("link", { name: "設定你的興趣" });
+  await expect(reminder).toHaveCount(0);
+  await expect(page.getByText("你常逛或喜歡的類別優先")).toHaveCount(0);
   // 沒被推薦的問卷仍在下方清單，不會漏掉
   for (const id of [bakery, "campaign-sunnytea-survey", "campaign-haoshi-survey", "campaign-dailypick-survey"]) {
     await expect(page.locator(`[data-testid="campaign-${id}"], [data-testid="recommendation-${id}"]`).first()).toBeVisible();
@@ -60,6 +62,7 @@ test("在「個人」選擇咖啡興趣後，活動與 U 問卷優先推薦咖�
   // 活動：符合興趣的排最前面
   await page.goto("/tasks");
   expect((await recommendedOrder(page))[0]).toBe(coffeePurchase);
+  await expect(reminder).toHaveCount(0);
   const purchase = page.getByTestId(`recommendation-${coffeePurchase}`);
   await expect(purchase).toContainText("條件：在適用門市消費滿 NT$150");
   await expect(purchase).toContainText("+30 點");

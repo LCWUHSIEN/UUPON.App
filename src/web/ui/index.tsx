@@ -482,6 +482,11 @@ export function Modal({ title, isOpen, busy, onClose, children }: {
   );
 }
 
+/** 視窗裡的一段：標題緊貼自己的內文，段落之間用線隔開 */
+export function ModalSection({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="ui-modal-section"><Stack gap={4}><Heading level={3}>{title}</Heading>{children}</Stack></section>;
+}
+
 /** 選擇圖片檔的按鈕。選完就清空，所以重選同一個檔案也會觸發。 */
 export function ImageFileButton({ label, onPick }: { label: string; onPick: (file: File) => void }) {
   return (

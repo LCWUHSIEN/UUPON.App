@@ -1,6 +1,6 @@
-import { GeneratedImages } from "./GeneratedImages";
+import { AUTO_IMAGE, GeneratedImages, type ImageBatch } from "./GeneratedImages";
 import { useEffect, useState, type ReactNode } from "react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { COPY_MAX, copyLength, reviewCopy, type CampaignDraft, type Placement } from "../../shared/campaign";
 import { copyDraft, emptyDraft, toDraft, withAutoBudget } from "../../shared/campaign-draft";
 import { giveawayText } from "../../shared/giveaway";
@@ -94,7 +94,7 @@ function ChoicesInput({ label, value, onChange }: { label: string; value: unknow
       <Stack>
         {questions.map((q, i) => (
           <Stack key={i} gap={8}>
-            <Field label={`選擇題 ${i + 1}`}>
+            <Field label={`選擇題 ${i + 1} 的題目`}>
               <Input value={q.text} onChange={(e) => update(i, { text: e.target.value })} />
             </Field>
             <Field label={`選擇題 ${i + 1} 的選項（一行一個，${MIN_SURVEY_OPTIONS} 到 ${MAX_SURVEY_OPTIONS} 個）`}>
@@ -278,9 +278,9 @@ const MessageAlert = ({ message }: { message: Message }) =>
 export function CampaignEditor() {
   const { id } = useParams();
   /** 複製為新活動：從哪一個活動帶入內容 */
-  const copyFrom = useSearchParams()[0].get("from");
+  const [search] = useSearchParams();
+  const copyFrom = search.get("from");
   const navigate = useNavigate();
-  const location = useLocation();
   const op = useOperator();
   const refs = useLoad<Refs>(async () => {
     const [b, s, t, settings] = await Promise.all([
@@ -299,6 +299,7 @@ export function CampaignEditor() {
     return () => { if (url) URL.revokeObjectURL(url); };
   }, [images.photo]);
   const [copied, setCopied] = useState<{ from: string; name: string; photoUrl: string | null } | null>(null);
+  const [batch, setBatch] = useState<ImageBatch | null>(null);
   const [dirty, setDirty] = useState(false);
   const [reason, setReason] = useState("");
   /** 按下退回、取消或下架後，等待填寫原因的動作 */
@@ -318,6 +319,7 @@ export function CampaignEditor() {
     setLoadError(null);
     setCopied(null);
     setImages({});
+    setBatch(null);
     if (!id) {
       setDetail(null);
       setDraft(emptyDraft);
@@ -356,30 +358,29 @@ export function CampaignEditor() {
     ? { tone: "danger", text: e.message, items: e.violations.map((v) => v.message) }
     : { tone: "danger", text: String(e) };
 
-  /** 儲存成功時回傳最新的活動；失敗，或建立草稿後換到活動頁時回傳 null。generateImage：換頁後接著產生圖片 */
-  const save = async (generateImage = false): Promise<CampaignDetail | null> => {
+  const save = async () => {
     setActionMessage(null);
     try {
       const photo = images.photo ? await encodePhoto(images.photo.blob) : images.photo;
       if (!detail) {
-        const created = await api<CampaignDetail>("/admin/campaigns", { method: "POST", body: { draft, photo, copyFrom: copied?.from } });
+        const created = await api<CampaignDetail>("/admin/campaigns", {
+          method: "POST",
+          body: { draft, photo, copyFrom: copied?.from, images: batch ? { batchId: batch.id, imageId: batch.selected?.id ?? null } : undefined },
+        });
         setSaveMessage({ tone: "ok", text: "已建立草稿" });
-        navigate(`/admin/campaigns/${created.campaign.id}`, { state: { generateImage } });
+        navigate(`/admin/campaigns/${created.campaign.id}`);
       } else {
-        const updated = await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}`, {
+        setDetail(await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}`, {
           method: "PUT",
           body: { draft, photo },
-        });
-        setDetail(updated);
+        }));
         setImages({});
         setDirty(false);
         setSaveMessage({ tone: "ok", text: "已儲存" });
-        return updated;
       }
     } catch (e) {
       setSaveMessage(failure(e));
     }
-    return null;
   };
 
   const run = async (action: CampaignAction, lateStart?: LateStart) => {
@@ -406,7 +407,7 @@ export function CampaignEditor() {
   if (error) return <Alert tone="danger">{error}</Alert>;
   if (!refs.data || (id ? detail?.campaign.id !== id : detail !== null || (copyFrom ?? undefined) !== copied?.from)) return <Muted>載入中…</Muted>;
   const { brands, stores, templates, placements } = refs.data;
-  const savedPhoto = detail?.campaign.photoUrl ?? copied?.photoUrl ?? null;
+  const savedPhoto = batch?.selected?.url ?? detail?.campaign.photoUrl ?? copied?.photoUrl ?? null;
   const currentPhoto = images.photo === undefined ? savedPhoto : images.photo?.url ?? null;
   const brand = brands.find(b => b.id === draft.brandId);
   const image = campaignImage(id ?? "", currentPhoto, brand?.photoUrl ?? null, brand?.categoryId);
@@ -538,11 +539,16 @@ export function CampaignEditor() {
               <Muted>{copyLength(draft.copy)}／{COPY_MAX} 字</Muted>
               {reviewCopy(draft.copy).map(({ code, message }) => <Alert key={code} tone="warn">{message}</Alert>)}
               <ImageFields slots={campaignSlots} item={{ photoUrl: savedPhoto }} changes={images}
-                onChange={(changes) => { setImages(changes); setDirty(true); }} />
+                onChange={(changes) => {
+                  // 移除選用的圖片時，回到選用前的樣子
+                  setImages(batch?.selected && changes.photo === null ? {} : changes);
+                  setBatch(batch && { ...batch, selected: null });
+                  setDirty(true);
+                }} />
               {detail?.generation.source && images.photo === undefined && <Muted>圖片來源：{detail.generation.source}</Muted>}
-              <GeneratedImages key={detail?.campaign.id ?? "new"} detail={detail} draft={draft} dirty={dirty}
-                save={() => save(true)} autoStart={detail !== null && location.state?.generateImage === true}
-                onAutoStart={() => navigate(location.pathname, { replace: true, state: null })}
+              <GeneratedImages key={detail?.campaign.id ?? "new"} campaignId={detail?.campaign.id ?? null} generation={detail?.generation ?? null}
+                draft={draft} batch={batch} autoStart={search.toString() === AUTO_IMAGE}
+                onAutoStart={() => navigate(`/admin/campaigns/${id}`, { replace: true })} onBatch={setBatch} onSelected={() => setImages({})}
                 onChange={(next) => setDetail(current => current?.campaign.id === next.campaign.id ? next : current)} />
             </Stack>
           </Card>
