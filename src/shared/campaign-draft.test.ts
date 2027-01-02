@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyDraft, estimateBudget, withAutoBudget } from "./campaign-draft";
+import { copyDraft, emptyDraft, estimateBudget, withAutoBudget, withDefaultStores } from "./campaign-draft";
 import { taskTemplates } from "./templates";
 
 describe("預算估算", () => {
@@ -54,5 +54,17 @@ describe("複製為新活動", () => {
   });
   it("只帶活動內容，不帶狀態；複製過的名稱不重複加", () => {
     expect(copyDraft({ ...source, name: "冬季問卷（複製）", id: "x", status: "published" } as typeof source)).toEqual({ ...source, name: "冬季問卷（複製）", publishDate: null, startDate: null, endDate: null });
+  });
+});
+
+describe("沒有選適用門市", () => {
+  const stores = { coffee: ["xinyi", "daan"], bakery: ["zhongshan"] };
+  const storeIds = (patch: { brandId: string | null; storeIds: string[] }) => withDefaultStores({ ...emptyDraft, ...patch }, stores).storeIds;
+
+  it("品牌的所有門市都適用", () => expect(storeIds({ brandId: "coffee", storeIds: [] })).toEqual(["xinyi", "daan"]));
+  it("選了門市就照選的", () => expect(storeIds({ brandId: "coffee", storeIds: ["daan"] })).toEqual(["daan"]));
+  it("還沒選品牌，或品牌沒有門市時維持空的", () => {
+    expect(storeIds({ brandId: null, storeIds: [] })).toEqual([]);
+    expect(storeIds({ brandId: "new-brand", storeIds: [] })).toEqual([]);
   });
 });

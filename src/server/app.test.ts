@@ -418,6 +418,20 @@ describe("維護品牌、產品或服務、目標客群與門市", () => {
     expect((await call("POST", "/api/admin/stores", { brandId: "nope", name: "x", address: "y", hours })).status).toBe(422);
   });
 
+  it("沒有選適用門市時，建立與修改都套用品牌的所有門市，可以核准並發布", async () => {
+    const all = ["store-cloudbean-daan", "store-cloudbean-xinyi"];
+    const id = await createDraft({ storeIds: [] });
+    const saved = (await call("GET", `/api/admin/campaigns/${id}`)).body;
+    expect([...saved.campaign.storeIds].sort()).toEqual(all);
+    expect(saved.violations).toEqual([]);
+    const one = await call("PUT", `/api/admin/campaigns/${id}`, { draft: { ...validDraft, storeIds: [all[0]] } });
+    expect(one.body.campaign.storeIds).toEqual([all[0]]);
+    const none = await call("PUT", `/api/admin/campaigns/${id}`, { draft: { ...validDraft, storeIds: [] } });
+    expect([...none.body.campaign.storeIds].sort()).toEqual(all);
+    await act(id, "submit");
+    expect((await act(id, "approve-and-publish")).status).toBe(200);
+  });
+
   it("適用門市不屬於活動品牌時不能核准並發布", async () => {
     const id = await createDraft({ storeIds: ["store-wheatfield-zhongshan"] });
     await act(id, "submit");

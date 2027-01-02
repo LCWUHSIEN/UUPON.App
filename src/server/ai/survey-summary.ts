@@ -31,7 +31,7 @@ const mentions = (text: string, keyword: string) => text.includes(keyword) && !t
 
 /**
  * 模擬 AI：關鍵字對照主題，沒對到主題的回覆不引用，由畫面列為未歸入重點。
- * 只是文字比對，可能歸錯，所以畫面要求點鑽人員逐項開啟原文覆核。
+ * 只是文字比對，可能歸錯，所以每個重點都附原文，讓點鑽人員覆核。
  */
 export const keywordSurveySummary: SurveySummaryProvider = {
   name: "mock",

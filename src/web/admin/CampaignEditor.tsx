@@ -370,10 +370,12 @@ export function CampaignEditor() {
         setSaveMessage({ tone: "ok", text: "已建立草稿" });
         navigate(`/admin/campaigns/${created.campaign.id}`);
       } else {
-        setDetail(await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}`, {
+        const saved = await api<CampaignDetail>(`/admin/campaigns/${detail.campaign.id}`, {
           method: "PUT",
           body: { draft, photo },
-        }));
+        });
+        setDetail(saved);
+        setDraft(toDraft(saved.campaign));
         setImages({});
         setDirty(false);
         setSaveMessage({ tone: "ok", text: "已儲存" });
@@ -520,7 +522,7 @@ export function CampaignEditor() {
                   options={brands.map((b) => ({ value: b.id, label: b.name }))}
                 />
               </Field>
-              <Fieldset legend="適用門市" required>
+              <Fieldset legend="適用門市">
                 {brandStores.length === 0 && <Muted>請先選擇品牌。</Muted>}
                 {brandStores.map((s) => (
                   <Checkbox
@@ -532,6 +534,7 @@ export function CampaignEditor() {
                     }
                   />
                 ))}
+                {brandStores.length > 0 && <Muted>沒有勾選時，所有門市都適用。</Muted>}
               </Fieldset>
               <Field label="活動文案" required>
                 <TextArea value={draft.copy} onChange={(e) => update({ copy: e.target.value })} />

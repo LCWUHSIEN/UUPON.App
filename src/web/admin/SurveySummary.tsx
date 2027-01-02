@@ -78,7 +78,7 @@ function Evidence({ title, kind, share, ids, byId, testId }: {
 
 function Choices({ choices }: { choices: ChoiceTally[] }) {
   return choices.map(({ question, counts }, i) => (
-    <DistributionChart key={i} title={question} initial="bar" unit="票" data={distribution(counts)} />
+    <DistributionChart key={i} title={question} unit="票" data={distribution(counts)} />
   ));
 }
 
@@ -98,7 +98,7 @@ function SummaryPoints({ summary }: { summary: Summary }) {
   const countOf = (k: OpinionKind) => points.filter((p) => p.kind === k).length;
   return (
     <Stack gap={8}>
-      <DistributionChart title="意見性質分布" initial="pie" data={opinions} unit="個"
+      <DistributionChart title="意見性質分布" data={opinions} unit="個"
         caption={`共 ${opinions.responses} 則回覆、${opinions.total} 個意見。同一則回覆每提到一個重點算一個意見，未歸入重點的回覆不計。`} />
       <Heading level={3}>摘要重點</Heading>
       <Muted>依提到的回覆數由多到少排列。一則回覆可能提到多個重點，所以比例加總可能超過 100%。</Muted>
@@ -149,11 +149,7 @@ function SummaryResult({ campaignId, refresh, onRefresh }: { campaignId: string;
           {!summary.data && !summary.error && <Muted>產生摘要中…</Muted>}
           {summary.data && (
             <>
-              <Alert tone="warn">
-                {summary.data.ai.simulated
-                  ? "目前為模擬 AI（關鍵字對照），只驗證操作流程，不代表真實模型的成效。請逐項開啟原文覆核。"
-                  : "由 AI 產生，請確認內容。請逐項開啟原文覆核。"}
-              </Alert>
+              {summary.data.ai.simulated && <Alert tone="warn">目前為模擬 AI（關鍵字對照），只驗證操作流程，不代表真實模型的成效。</Alert>}
               <Muted>共 {summary.data.responseCount} 則去識別化回覆。圖表數字由平台計算，重點由 AI 歸納。</Muted>
               <Choices choices={summary.data.choices} />
               <SummaryPoints summary={summary.data} />
